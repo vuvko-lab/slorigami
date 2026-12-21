@@ -12,7 +12,7 @@ const table = makeTable($('#table'));
 const hash = new URLSearchParams(location.hash.slice(1));
 const LIFT = Math.PI * 0.88, TOP = [0, -1.5, 4.9], WIN = 0.92;
 // «Свободно» — квадрат ромбом: шаги этих моделей узнаются жестом, подсказка ведёт по выбранной
-const FREE = ['crane', 'dog', 'cat', 'cup', 'plane', 'tulip', 'zmey'];
+const FREE = ['crane', 'dog', 'cat', 'cup', 'plane', 'tulip', 'zmey', 'gull', 'swan'];
 const store = {   // хранилище бывает закрыто или испорчено: тогда всё живёт до перезагрузки
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -590,23 +590,24 @@ addEventListener('keydown', ev => {
 // ---------- уровни: цель в окошке, бумага на выбор, финал и полка ----------
 // Готовая модель в 2D: белая сторона и выбранная бумага, узор идёт по граням. Повёрнута, как в финале (самолёт — боком).
 // У фигур Андрея вместо модели — дырка в пенке, в которую лист должен лечь.
-function drawFigure(cv, id, pp = paper, pad = 0.08) {
+function drawFigure(cv, id, pp = paper, pad = 0.08, flat = MODELS[id].hole) {   // flat — силуэтом, как дырка на доске
   const st = pathOf(id).at(-1), g = cv.getContext('2d'), W = cv.width, H = cv.height, md = MODELS[id];
   const c = Math.cos(md.rot), s = Math.sin(md.rot), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
   const pts = st.facets.flatMap(f => f.poly.map(p => rot(R, ap(f.m, p)))), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const k = Math.min(W, H) * (1 - 2 * pad) / Math.max(x1 - x0, y1 - y0, md.hole ? size(pathOf(id)[0]) / 2 : 0), ox = W / 2 - (x0 + x1) / 2 * k, oy = H / 2 + (y0 + y1) / 2 * k;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round';
-  if (md.hole) { g.fillStyle = '#f3b5a8'; g.fillRect(0, 0, W, H); }
-  const ink = md.hole ? '#331541' : patternIn(g, pp, UVK, !!md.paper);
+  if (flat) { g.fillStyle = '#f3b5a8'; g.fillRect(0, 0, W, H); }
+  const ink = flat ? '#331541' : patternIn(g, pp, UVK, !!md.paper);
   for (const f of [...st.facets].sort((a, b) => a.layer - b.layer)) {
     const m = mul(R, f.m);
     g.setTransform(k * m[0], -k * m[2], k * m[1], -k * m[3], ox + k * m[4], oy - k * m[5]);
     g.beginPath(); f.poly.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath();
-    g.fillStyle = md.hole ? ink : m[0] * m[3] - m[1] * m[2] > 0 ? pp.solid : ink; g.fill();
+    g.fillStyle = flat ? ink : m[0] * m[3] - m[1] * m[2] > 0 ? pp.solid : ink; g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (!md.hole) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, W / 200); g.stroke(); }
+    if (!flat) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, W / 200); g.stroke(); }
   }
+  if (flat) return;
   const P = q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; };   // глаза и нос пса и кота
   g.fillStyle = '#1d1d1d';
   for (const e of md.eyes) { g.beginPath(); g.arc(...P(e), k * 0.05, 0, 7); g.fill(); }
@@ -631,7 +632,7 @@ function finishLevel(f) {
   if ((stars[id] || 0) < n) { stars[id] = n; store.set('origami.stars', stars); }
   redraw();
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
-  if (m.hole || m.stage) return setTimeout(win, 450);   // лист лёг в дырку; глава — ещё не модель
+  if (m.hole || m.stage) return setTimeout(win, 450);   // лист лёг в дырку; ступенька — ещё не модель
   const show = () => {
     table.showcase(st, m.rot - spin(id, st), true);   // фигурка встаёт крутиться в точной позе
     setTimeout(() => { if (mode === 'play' && desk.st === st) { putOnShelf(m.of ?? id, MODELS[m.of ?? id].name); win(); } }, 2200);
@@ -676,7 +677,7 @@ function buildLevels() {
     const m = MODELS[id], s = stars[id] || 0, el = document.createElement('button');
     el.className = 'lv' + (s ? ' done' : ''); el.setAttribute('aria-label', t('Уровень {0}, {1}', i + 1, t(m.name)) + (s ? t(', звёзд: {0}', s) : ''));
     el.innerHTML = `<canvas width="104" height="104"></canvas><small>${t('Уровень {0}', i + 1)}</small><span>${t(m.name)}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u></i>`;
-    drawFigure(el.querySelector('canvas'), id, paper, 0.12);
+    drawFigure(el.querySelector('canvas'), id, paper, 0.12, true);   // все карточки — как дырка на доске
     el.onclick = () => go('play', i);
     return el;
   }));

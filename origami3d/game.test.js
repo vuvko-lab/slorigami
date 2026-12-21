@@ -216,21 +216,6 @@ test('простой шаг рецепта берётся за угол или �
   }
 });
 
-test('главы: каждая начинается там, где кончилась прошлая, в каждой 1–3 сгиба, вместе — модель целиком', () => {
-  const parts = LEVELS.map(id => MODELS[id]).filter(m => m.of);
-  for (const of of new Set(parts.map(m => m.of))) {
-    const run = parts.filter(m => m.of === of), seq = [];   // главы подряд: следующая начинается там, где кончилась прошлая
-    for (const m of run) if (!seq.length ? !m.pre.length : m.pre.length === seq.at(-1).pre.length + seq.at(-1).steps.length) seq.push(m);
-    if (seq.length < 2) continue;   // ступенька, а не главы
-    for (let i = 0; i + 1 < seq.length; i++) {
-      assert.equal(shapeKey(pathOf(seq[i]).at(-1)), shapeKey(pathOf(seq[i + 1])[0]), `${seq[i].name} → ${seq[i + 1].name}`);
-    }
-    for (const m of seq) assert.ok(par(m) >= 1 && par(m) <= 3, `${m.name}: ${par(m)} сгибов`);
-    assert.equal(seq.reduce((n, m) => n + m.steps.length, 0), MODELS[of].steps.length, `${of}: главы покрывают всю модель`);
-    assert.ok(!seq.at(-1).stage && seq.slice(0, -1).every(m => m.stage), `${of}: 3D-финал только у последней главы`);
-  }
-});
-
 test('сложность по эталону растёт не больше чем на метку за уровень', () => {
   const d = LEVELS.map(id => difficulty(MODELS[id]));
   for (let i = 1; i < d.length; i++) assert.ok(d[i] - d[i - 1] <= 1, `${LEVELS[i - 1]} ${d[i - 1]} → ${LEVELS[i]} ${d[i]}`);

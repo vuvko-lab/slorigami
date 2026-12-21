@@ -287,7 +287,7 @@ export function step(st, s) {
   if (s.flip) return flip(st);
   if (s.open) {   // поза: крылья расправляют, новых складок нет
     const ks = s.open.map(k => st.folds.length + k);
-    return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: s.angle } : f)) };
+    return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };   // угол на все или свой каждому
   }
   const next = s.parts ? s.parts.reduce((a, p) => a && fold(a, p.from, p.to, p), st) : fold(st, s.from, s.to, s);
   if (next && s.parts) next.folds = next.folds.map((fd, k) => (k >= st.folds.length ? { ...fd, g: st.folds.length } : fd));   // один жест
