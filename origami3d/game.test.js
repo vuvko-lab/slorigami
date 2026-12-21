@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch } from './paper.js';
-import { MODELS, LEVELS } from './models.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM } from './paper.js';
+import { MODELS, LEVELS, sayTurned } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
 
@@ -138,8 +138,34 @@ test('силуэт не зависит от места и поворота, а �
   assert.ok(shapeMatch(fold(sq, [1, 1], [-1, 1]), fold(sq, [-1, 1], [-1, -1])) > 0.999, 'пополам поперёк — тот же прямоугольник');
   assert.ok(shapeMatch(fold(sq, [1, 1], [0, 0]), tri) < 0.92, 'уголок к центру — не треугольник');
   const C = MODELS.crane.steps, path = C.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet()]);
-  assert.equal(new Set(path.map(shapeKey)).size, path.length, 'все шаги журавлика различимы');
+  assert.equal(new Set(path.map(s => shapeKey(s))).size, path.length, 'все шаги журавлика различимы');
   const valley = fold(path[9], C[9].from, C[9].to);   // тот же сгиб без выворота: кончик ложится сверху, а не внутрь
   assert.notEqual(shapeKey(valley), shapeKey(path[10]));
   assert.equal(shapeKey(JSON.parse(JSON.stringify(path[10]))), shapeKey(path[10]), 'отпечаток считается по самой бумаге');
+});
+
+test('рецепт узнаётся в любую сторону: каждая модель складывается во всех поворотах и отражениях листа', () => {
+  for (const [id, m] of Object.entries(MODELS)) {
+    const path = m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(m.paper)]);
+    for (const g of SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0]))) {
+      const tag = `${id}, симметрия ${SYM.indexOf(g)}`;
+      let st = step(path[0], turn(m.steps[0], g));   // первый сгиб — в эту сторону, дальше как игра: узнать и повернуть шаг
+      for (let i = 1; i < m.steps.length; i++) {
+        const t = onPath(path, st);
+        assert.equal(t?.i, i, `${tag}: шаг ${i} узнан`);
+        st = step(st, turn(m.steps[i], t.g, t.gs));
+        assert.ok(st, `${tag}: шаг ${i} складывается`);
+      }
+      assert.equal(onPath(path, st)?.i, m.steps.length, `${tag}: модель готова`);
+    }
+  }
+});
+
+test('подсказка словами поворачивается вместе с листом', () => {
+  const rot180 = [-1, 0, 0, -1, 0, 0], rot90 = [0, -1, 1, 0, 0, 0], mirror = [-1, 0, 0, 1, 0, 0];
+  assert.equal(sayTurned('Правый угол к левому', rot180), 'Левый угол к правому');
+  assert.equal(sayTurned('Верхний угол к нижнему', rot90), 'Левый угол к правому');
+  assert.equal(sayTurned('Левое ухо вниз', rot90), 'Нижнее ухо вправо');
+  assert.equal(sayTurned('Переднее крыло вниз', mirror), 'Переднее крыло вниз');
+  assert.equal(sayTurned('Лист пополам: верх к низу', rot180), 'Лист пополам: низ к верху');
 });

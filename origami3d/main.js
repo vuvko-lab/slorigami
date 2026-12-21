@@ -1,8 +1,8 @@
 // Shape Up: оригами. Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка и цель: уровень пройден, когда силуэт листа совпал с силуэтом модели (как лист в дырке у Андрея).
 import { makeTable, UVK } from './table.js';
-import { sheet, step, fold, foldError, keyPoints, ap, check, ownersIn, shapeKey, shapeMatch } from './paper.js';
-import { MODELS, LEVELS, par } from './models.js';
+import { sheet, step, fold, foldError, keyPoints, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn } from './paper.js';
+import { MODELS, LEVELS, par, sayTurned } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover } from './papers.js';
 import { sfx } from './audio.js';
 
@@ -19,7 +19,7 @@ const store = {   // хранилище бывает закрыто или ис�
 const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origami.shelf', [])).filter(x => /^data:image\//.test(x?.img));
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
-const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, preview: null, msg: '', hint: false, help: false, target: null, armed: false, done: false };
+const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, preview: null, msg: '', hint: false, help: false, target: null, armed: false, done: false, g: SYM[0] };
 const busy = () => desk.anim || desk.drag;
 const model = () => MODELS[desk.id];   // undefined — «Свободно»
 const colors = () => ({ front: paper.solid, back: paper.color, tile: paper.tile?.(), axis: !!model()?.paper });
@@ -28,20 +28,36 @@ const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : [2
 // ---------- рецепт: где лист сейчас ----------
 const paths = {};
 const pathOf = id => (paths[id] ||= MODELS[id].steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(MODELS[id].paper)]));
-function posOn(id, st = desk.st) {   // сколько шагов рецепта сделано; null — лист ушёл от рецепта
-  const p = pathOf(id), k = shapeKey(st);
-  for (let i = p.length - 1; i >= 0; i--) if (shapeKey(p[i]) === k) return i;
-  return null;
-}
+// Рецепт узнаётся в любую сторону (paper.onPath): лист повёрнут или отражён — шаг поворачивается вместе с ним.
+const track = (id, st = desk.st) => onPath(pathOf(id), st);   // { i, g, gs } или null — лист ушёл от рецепта
+const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
+const nextOf = id => { const t = track(id); return t && (turn(MODELS[id].steps[t.i], t.g, t.gs) ?? null); };
 // Следующие шаги рецептов: на уровне — его модели, в «Свободно» — всех моделей ромба. Простой сгиб и так выходит рукой,
 // а составной (расплющить, лепесток), выворот, гору и расправленные крылья жест по стрелке шага делает за руку.
-const nexts = () => (desk.id ? [desk.id] : FREE).map(id => MODELS[id].steps[posOn(id) ?? -1]).filter(s => s?.from);
+const nexts = () => (desk.id ? [desk.id] : FREE).map(nextOf).filter(s => s?.from);
 const special = s => s.parts || s.place || s.mountain || s.open;
 function hintAt() {   // подсказка: на уровне — по его модели, когда включена; в «Свободно» — по выбранной модели
   const id = desk.id ? desk.hint && desk.id : desk.target;
-  if (!id) return null;
-  const i = posOn(id);
-  return { id, i, s: i == null ? null : MODELS[id].steps[i] ?? null };
+  return id ? { id, i: posOn(id), s: nextOf(id) } : null;
+}
+// Насколько фигурка повёрнута на столе против рецепта: финал разворачивает её к нам, как задумано в модели.
+function spin(id, st) {
+  const k = unturn(track(id, st)?.g ?? SYM[0]);
+  return k[0] * k[3] - k[1] * k[2] > 0 ? Math.atan2(k[2], k[0]) : Math.atan2(-k[2], -k[0]);
+}
+// Дырка под листом, как у Андрея: силуэт цели на столе. Лежит там, куда ведёт рецепт в ту сторону, в которую пошёл
+// лист; ушёл от рецепта — остаётся, где была.
+let holeKey = '';
+function hole() {
+  if (desk.id) { const t = track(desk.id); if (t) desk.g = t.g; }
+  const key = desk.id ? desk.id + SYM.indexOf(desk.g) : '';
+  if (key !== holeKey) {
+    holeKey = key;
+    const back = unturn(desk.g);
+    table.hole(desk.id ? pathOf(desk.id).at(-1).facets.map(f => f.poly.map(p => ap(back, ap(f.m, p)))) : null);
+  }
+  const fig = !!model()?.hole;   // фигура Андрея остаётся лежать в дырке, оригами встаёт над столом — дырка под ним не нужна
+  table.holeShow(!desk.done || fig, !desk.done || fig);
 }
 // готовая фигурка в позе: лист на рецепте и остались только позы (расправить крылья) — они делаются сами
 function posed(st, id) {
@@ -51,11 +67,11 @@ function posed(st, id) {
 
 // ---------- стол ----------
 function say() {
-  const m = model(), h = hintAt(), M = h && MODELS[h.id];
+  const m = model(), h = hintAt(), M = h && MODELS[h.id], tk = h?.s && unturn(track(h.id).g);   // tk — как повёрнут лист против рецепта
   $('#lvNum').textContent = m ? `Уровень ${level + 1} из ${LEVELS.length}` : 'Свободно';
   $('#lvName').textContent = m ? m.name : 'Своя модель';
   $('#stepNum').textContent = h?.s ? `Шаг ${h.i + 1} из ${M.steps.length}` : '';
-  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? h.s.say : `${M.name} готов`)
+  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? sayTurned(h.s.say ?? '', tk) : `${M.name} готов`)
     : m ? (m.hole ? 'Сложи лист в форму дырки' : 'Сложи, как на картинке') : 'Тяни уголок туда, куда его положить';
   $('#tip').textContent = h ? '' : m ? (desk.n ? '' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе';
   const k = m ? par(m) : 0;
@@ -77,7 +93,7 @@ function redraw() {
   table.hint(desk.st, s); table.ghost(desk.st, s ? ghostOf(desk.st, s) : null);
   const pts = desk.anim || desk.done ? [] : keyPoints(desk.st);
   table.dots(desk.st, pts);
-  say();
+  hole(); say();
   if (s?.flip) setTimeout(() => { if (!busy() && hintAt()?.s === s) doStep(s); }, 350);   // переворот по подсказке — сам
 }
 // Какой угол куда: грани после шага, которые стоят не там, где та же бумага до шага, — где они лежат сейчас и где лягут.
@@ -96,7 +112,7 @@ function ghostOf(st, s) {
 }
 function start(id) {   // id — модель уровня, null — «Свободно»
   const st = sheet(MODELS[id]?.paper);
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, preview: null, msg: '', hint: false, help: false, armed: false, done: false });
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, preview: null, msg: '', hint: false, help: false, armed: false, done: false, g: SYM[0] });
   showDesk();
 }
 function showDesk() {
@@ -392,7 +408,7 @@ function finishLevel() {
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
   if (m.hole) return setTimeout(win, 450);   // лист лёг в дырку
   const show = () => {
-    table.showcase(st, m.rot, true);   // фигурка встаёт крутиться в точной позе
+    table.showcase(st, m.rot - spin(id, st), true);   // фигурка встаёт крутиться в точной позе
     setTimeout(() => { if (mode === 'play' && desk.st === st) { putOnShelf(id, m.name); win(); } }, 2200);
   };
   if (st === desk.st) return show();
@@ -462,7 +478,7 @@ function toShelf() {
   const name = known ? MODELS[known].name : 'Своя модель';
   desk.done = true; redraw();
   if (st !== was) { table.model(st, colors()); table.pose(was, st, 1); }   // после redraw: он кладёт лист как есть
-  table.showcase(st, known ? MODELS[known].rot : 0, true);
+  table.showcase(st, known ? MODELS[known].rot - spin(known, was) : 0, true);
   setTimeout(() => {
     desk.done = false;
     if (mode !== 'free' || desk.st !== was) return;

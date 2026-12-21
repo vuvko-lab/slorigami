@@ -504,14 +504,60 @@ export function keyPoints(st) {
 
 // Отпечаток сложенного листа: грани на столе, какой стороной вверх, на какой высоте стопки, и углы поднятых складок.
 // Одинаково сложенная бумага даёт один отпечаток, каким бы жестом её ни сложили: так видно, на каком шаге рецепта лист.
+// g — симметрия листа (SYM): отпечаток того же листа, повёрнутого или отражённого вокруг центра стола.
 const kcache = new WeakMap();
-export function shapeKey(st) {
-  if (kcache.has(st)) return kcache.get(st);
+export function shapeKey(st, g = SYM[0]) {
+  if (!kcache.has(st)) kcache.set(st, new Map());
+  const c = kcache.get(st);
+  if (c.has(g)) return c.get(g);
   const h = heights(st), r = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
-  const k = st.facets.map(f => `${f.poly.map(p => ap(f.m, p).map(r).join()).sort().join(' ')}|${Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2])}|${h.get(f)}`).sort().join(';')
+  const k = st.facets.map(f => `${f.poly.map(p => ap(g, ap(f.m, p)).map(r).join()).sort().join(' ')}|${Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2])}|${h.get(f)}`).sort().join(';')
     + '|' + st.folds.filter(fd => fd.angle !== Math.PI).map(fd => fd.angle.toFixed(3)).join();
-  kcache.set(st, k);
+  c.set(g, k);
   return k;
+}
+
+// Рецепт в любую сторону. Сложил «низ к верху» вместо «верх к низу» — это тот же рецепт в листе, повёрнутом на 180°:
+// подсказка и жесты должны идти за ним дальше. SYM — повороты на 90° и отражения квадрата (матрицы как у граней).
+// Годятся те, при которых чистый лист совпадает сам с собой (ромб — все 8, прямоугольник — 4).
+export const SYM = [[1, 0, 0, 1, 0, 0], [0, -1, 1, 0, 0, 0], [-1, 0, 0, -1, 0, 0], [0, 1, -1, 0, 0, 0],
+  [-1, 0, 0, 1, 0, 0], [1, 0, 0, -1, 0, 0], [0, 1, 1, 0, 0, 0], [0, -1, -1, 0, 0, 0]];
+export const unturn = m => [m[0], m[2], m[1], m[3], -(m[0] * m[4] + m[2] * m[5]), -(m[1] * m[4] + m[3] * m[5])];   // обратная: у граней и SYM матрица ортогональна
+const cat = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2], A[2] * B[1] + A[3] * B[3], ...ap(A, [B[4], B[5]])];
+// Где лист на рецепте (path — состояния после каждого шага): { i — сделано шагов, g — поворот стола, gs — поворот листа }
+// или null. Лист совпал с рецептом, если после поворота g на столе всё то же. Поворот самого листа gs бывает другим:
+// переворот всегда идёт вокруг вертикали, и в листе, повёрнутом на 90°, после него стол и лист повёрнуты по-разному.
+// gs берётся по паре граней, которые совпали: грань рецепта f, грань листа f2, f2.m = g⁻¹ ∘ f.m ∘ gs.
+// При равенстве — без поворота, иначе первая подходящая симметрия.
+const pcache = new WeakMap(), r3 = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
+export function onPath(path, st) {
+  if (!pcache.has(path)) pcache.set(path, { keys: path.map(x => shapeKey(x)), syms: SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0])) });
+  const { keys, syms } = pcache.get(path);
+  let best = null;
+  for (const g of syms) { const i = keys.lastIndexOf(shapeKey(st, g)); if (i >= 0 && (!best || i > best.i)) best = { i, g }; }
+  if (!best) return null;
+  const R = path[best.i], hr = heights(R), hs = heights(st), key = (f, h, g) => f.poly.map(p => ap(g, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
+  const twin = new Map(R.facets.map(f => [key(f, hr, SYM[0]), f]));
+  for (const f2 of st.facets) {
+    const f = twin.get(key(f2, hs, best.g)), m = f && cat(unturn(f.m), cat(best.g, f2.m));   // gs = f.m⁻¹ ∘ g ∘ f2.m
+    const gs = m && syms.find(e => e.every((v, k) => Math.abs(v - m[k]) < 1e-6));
+    if (gs) return { ...best, gs };
+  }
+  return { ...best, gs: best.g };
+}
+// Шаг рецепта для листа, который совпал с рецептом при поворотах g и gs: рука идёт через g⁻¹, а куски листа (sel)
+// узнаются в координатах рецепта. Переворот и позы координат не имеют. Один и тот же объект на шаг и поворот — по нему
+// сравнивается, та ли подсказка ещё на экране.
+const tcache = new WeakMap();
+export function turn(s, g, gs = g) {
+  if (!s || (g === SYM[0] && gs === SYM[0]) || s.flip || s.open) return s;
+  if (!tcache.has(s)) tcache.set(s, new Map());
+  const c = tcache.get(s), k = SYM.indexOf(g) * 8 + SYM.indexOf(gs);
+  if (!c.has(k)) {
+    const to = unturn(g), part = o => ({ ...o, from: o.from && ap(to, o.from), to: o.to && ap(to, o.to), sel: o.sel && (i => o.sel({ ...i, s: ap(gs, i.s), t: ap(g, i.t) })) });
+    c.set(k, { ...part(s), parts: s.parts?.map(part) });
+  }
+  return c.get(k);
 }
 
 // Насколько совпали силуэты двух листов на столе (доля общей площади от объединения, 1 — точь-в-точь). Как дырка у

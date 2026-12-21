@@ -113,7 +113,7 @@ export function makeTable(canvas) {
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
   renderer.shadowMap.autoUpdate = false;   // тень считается один раз за кадр, в проходе фона, где бумага ещё отбрасывает тень
   function draw() {
-    const top = [hintG, dot, ghostM, dotsG], seen = top.map(o => o.visible), bg = scene.background;
+    const top = [hintG, dot, ghostM, dotsG, holeG, inkG], seen = top.map(o => o.visible), bg = scene.background;   // дырка — в полном разрешении
     const ink = on => { for (const m of mats.values()) m.colorWrite = m.depthWrite = on; };
     ink(false); top.forEach(o => { o.visible = false; });   // бумага невидима, но тень отбрасывает
     renderer.shadowMap.needsUpdate = true;
@@ -358,6 +358,30 @@ export function makeTable(canvas) {
     }
   }
 
+  // Дырка под листом (как у Андрея): силуэт цели тёмным на коврике и кайма поверх бумаги — видно, где лист вылезает.
+  // polys — выпуклые многоугольники силуэта на столе или null. Кайма в финале прячется: фигурка встаёт над столом.
+  const holeG = new THREE.Group(), inkG = new THREE.Group(); scene.add(holeG, inkG);
+  const holeM = new THREE.MeshBasicMaterial({ color: '#331541', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const inkM = ['#331541', '#ffddcb'].map(color => new THREE.MeshBasicMaterial({ color, depthTest: false }));
+  const bar = new THREE.PlaneGeometry(1, 1), knot = new THREE.CircleGeometry(0.5, 24);
+  function hole(polys) {
+    for (const o of holeG.children) o.geometry.dispose();
+    holeG.clear(); inkG.clear();
+    if (!polys) return;
+    const geo = new THREE.BufferGeometry();   // грани выпуклые: веером из первой вершины
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(polys.flatMap(q => q.slice(1, -1).flatMap((p, i) => [...q[0], 0, ...p, 0, ...q[i + 2], 0])), 3));
+    const fill = new THREE.Mesh(geo, holeM); fill.position.z = -0.049; holeG.add(fill);
+    const edges = rim(polys);
+    for (const [k, w] of [[0, 0.036], [1, 0.016]]) {
+      for (const [a, b] of edges) {
+        const o = new THREE.Mesh(bar, inkM[k]); o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0);
+        o.scale.set(Math.hypot(b[0] - a[0], b[1] - a[1]), w, 1); o.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); o.renderOrder = 0.4 + k * 0.01; inkG.add(o);
+        for (const p of [a, b]) { const j = new THREE.Mesh(knot, inkM[k]); j.position.set(p[0], p[1], 0); j.scale.setScalar(w); j.renderOrder = 0.4 + k * 0.01; inkG.add(j); }
+      }
+    }
+  }
+  const holeShow = (fill, ink) => { holeG.visible = fill; inkG.visible = ink; };
+
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
   const aim = ev => {
     const r = canvas.getBoundingClientRect();
@@ -421,7 +445,7 @@ export function makeTable(canvas) {
 
   // Снимок фигурки на полку: без коврика, фона и подсказок, квадрат по рамке модели на экране.
   function snap(size = 200, type = 'image/webp') {
-    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = ghostM.visible = dotsG.visible = stuff.visible = false;
+    const bg = scene.background, was = [holeG.visible, inkG.visible]; scene.background = null; mat.visible = hintG.visible = dot.visible = ghostM.visible = dotsG.visible = stuff.visible = holeG.visible = inkG.visible = false;
     renderer.setClearColor(0, 0); draw();
     const r = canvas.getBoundingClientRect(), k = canvas.width / r.width, v = new THREE.Vector3();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -436,7 +460,7 @@ export function makeTable(canvas) {
     });
     const side = Math.max(x1 - x0, y1 - y0) * 1.08 + 8 * k, c = document.createElement('canvas'); c.width = c.height = size;
     c.getContext('2d').drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
-    scene.background = bg; mat.visible = hintG.visible = dotsG.visible = stuff.visible = true;
+    scene.background = bg; mat.visible = hintG.visible = dotsG.visible = stuff.visible = true; [holeG.visible, inkG.visible] = was;
     return c.toDataURL(type, 0.85);
   }
 
@@ -471,5 +495,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, hole, holeShow, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

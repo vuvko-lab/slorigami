@@ -1,7 +1,7 @@
 // Игра мышью, клавишами и касанием в настоящем Chrome: node qa/ui.mjs. Снимки — в qa/shots/ui.
 // Нужен сервер игры на :8765 и Chrome без окна:
 // "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &
-import { open } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs';
+import { open } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS } from '../models.js';
 const U = 'http://127.0.0.1:8765/index.html'; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
 let bad = 0; const ok = (name, cond, extra) => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${extra === undefined ? '' : ' — ' + extra}`); };
 const tick = async (p, n = 30) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
@@ -27,6 +27,15 @@ async function foldAll(p, id, from = 0) {
     await drag(p, await at(p, s.from), await at(p, s.to), s.from && Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) > 0.6 ? 100 : 90);
   }
 }
+// то же, когда лист уже пошёл в другую сторону: следующий шаг берётся у игры — повёрнутый вместе с листом
+async function foldOn(p, id) {
+  const all = await steps(p, id);
+  for (let i = await p.ev(`ori.posOn('${id}')`), was = -1; i != null && i !== was && i < all.length && !all[i].open; was = i, i = await p.ev(`ori.posOn('${id}')`)) {
+    if (all[i].flip) { await key(p, 'f'); await tick(p, 60); continue; }
+    const s = await p.ev('JSON.parse(JSON.stringify(ori.nexts()[0]))');
+    await drag(p, await at(p, s.from), await at(p, s.to), 100);
+  }
+}
 
 let p = await open(U, 1280, 800);
 await p.ev("localStorage.clear()"); await p.close();
@@ -46,13 +55,16 @@ await drag(p, await at(p, [-K, K]), await at(p, [-K, -K]), 120);
 ok('«Пополам»: сложил — победа, три звезды', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, await p.ev("document.querySelector('#winText').textContent"));
 await shot(p, 'half-win', 1280, 800);
 
-// уровень 2 другой диагональю: силуэт тот же — засчитано
+// фигуры и оригами чередуются: после «Пополам» — оригами, перед ним выбор бумаги
 await click(p, '[data-act=next]'); await tick(p, 20);
+ok('после «Пополам» — оригами «Змей» с выбором бумаги', (await p.ev('ori.desk.id')) === 'zmey' && await shown(p, '#intro'));
+// «Угол к углу» другой диагональю: силуэт тот же — засчитано
+await p.ev(`ori.go('play', ${LEVELS.indexOf('corner')})`); await tick(p, 20);
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 120);
 ok('«Угол к углу» другой диагональю — тоже победа', (await p.ev('ori.desk.id')) === 'corner' && await shown(p, '#win'));
 
 // назад и подсказка
-await p.ev("ori.go('play', 6)"); await tick(p, 20);
+await p.ev(`ori.go('play', ${LEVELS.indexOf('blintz')})`); await tick(p, 20);
 await drag(p, await at(p, [K, K]), await at(p, [0, 0]));
 ok('сгиб засчитан в жетоны', (await p.ev('ori.desk.n')) === 1 && (await p.ev("document.querySelectorAll('#tokens i.on').length")) === 1);
 await key(p, 'z'); await tick(p, 30);
@@ -89,12 +101,23 @@ await shot(p, 'crane-win', 1280, 800);
 ok('журавлик на полке', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].id")) === 'crane');
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
+// журавлик в другую сторону: первый сгиб снизу вверх — рецепт тот же, жесты и подсказка идут за листом
+p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
+await click(p, '[data-act=start]'); await tick(p, 10);
+await drag(p, await at(p, [0, -1]), await at(p, [0, 1]), 100);
+ok('журавлик снизу вверх — рецепт узнан', (await p.ev("ori.posOn('crane')")) === 1, `шаг ${await p.ev("ori.posOn('crane')")}`);
+await foldOn(p, 'crane'); await tick(p, 200);
+ok('журавлик снизу вверх сложен жестами до конца', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, `шаг ${await p.ev("ori.posOn('crane')")}`);
+await shot(p, 'crane-turned', 1280, 800);
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
 // «Свободно»: тот же журавлик без уровня и подсказки, потом на полку
 p = await open(U + '#free', 1280, 800); await tick(p, 10);
 await foldAll(p, 'crane');
 ok('в «Свободно» журавлик складывается жестами до конца', (await p.ev("ori.posOn('crane')")) === 14, `шаг ${await p.ev("ori.posOn('crane')")}`);
+const was = await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length");
 await click(p, '[data-act=toShelf]'); await tick(p, 140);
-ok('«На полку» узнаёт журавлика', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].name")) === 'Журавлик' && (await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length")) === 2);
+ok('«На полку» узнаёт журавлика', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].name")) === 'Журавлик' && (await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length")) === was + 1);
 await shot(p, 'free', 1280, 800);
 await p.ev("ori.go('shelf')"); await tick(p, 10); await shot(p, 'shelf', 1280, 800);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();

@@ -1,9 +1,10 @@
-// Видео-демо: меню → «Пополам», «Угол к углу», «Гайка» → журавлик с подсказкой → финал → «Свободно» (пёс) → полка.
+// Видео-демо: меню → «Пополам» (дырка под листом) → «Змей» → «Гайка» → журавлик в другую сторону с подсказкой → финал
+// → «Свободно» (пёс) → полка.
 // Игровые часы по 1/60 с, в ролик каждый второй кадр (30 к/с), 1920×1080. Курсор нарисованный, жесты — настоящие события мыши.
 // Нужны ./play.sh (сервер :8765) и Chrome с --remote-debugging-port=9333 (как для qa/ui.mjs).
 //   node qa/demo.mjs <папка кадров>
 //   ffmpeg -framerate 30 -i <папка>/f%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 19 -preset slow -movflags +faststart demo.mp4
-import { open } from './cdp.mjs';
+import { open } from './cdp.mjs'; import { LEVELS } from '../models.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const OUT = process.argv[2]; mkdirSync(OUT, { recursive: true });
 const U = 'http://127.0.0.1:8765/index.html';
@@ -37,21 +38,27 @@ async function fold(from, to, k = 40, after = 50) { const A = await at(from), B 
 const steps = id => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open })))))`);
 const K = Math.SQRT1_2;
 
-await wait(70);                                              // меню
-await clickAt('[data-go=play]'); await wait(40);             // уровень 1: пополам
+await wait(70);                                              // меню: фигуры и оригами через одну
+await clickAt('[data-go=play]'); await wait(50);             // «Пополам»: дырка под листом
 await fold([-K, K], [-K, -K], 44, 150);
-await clickAt('[data-act=next]'); await wait(30);            // уровень 2: угол к углу
-await fold([K, K], [-K, -K], 44, 150);
-await p.ev("ori.go('play', 5)"); await wait(40);             // гайка: три угла в центр
+await clickAt('[data-act=next]'); await wait(30);            // «Змей» — оригами: выбор бумаги
+await clickAt('#groups button:nth-child(2)'); await wait(14);
+await clickAt('#swatches button:nth-child(1)'); await wait(20);
+await clickAt('[data-act=start]'); await wait(30);
+for (const s of await steps('zmey')) await fold(s.from, s.to, 36, 40);
+await wait(240);                                             // змей встаёт и крутится, звёзды
+await p.ev(`ori.go('play', ${LEVELS.indexOf('hex')})`); await wait(40);   // «Гайка»: три угла в центр
 for (const s of await steps('hex')) await fold(s.from, s.to, 34, 34);
 await wait(130);
-await p.ev("ori.go('play', 15)"); await wait(30);            // журавлик: выбор бумаги
+await p.ev(`ori.go('play', ${LEVELS.indexOf('crane')})`); await wait(30);   // журавлик: выбор бумаги
 await clickAt('#groups button:nth-child(2)'); await wait(16);
 await clickAt('#swatches button:nth-child(3)'); await wait(26);
 await clickAt('[data-act=start]'); await wait(20);
-await clickAt('[data-act=hint]'); await wait(40);            // с подсказкой: шаг, тень и стрелка
-for (const s of await steps('crane')) {
-  if (s.open) break;
+await fold([0, -1], [0, 1], 40, 50);                         // первый сгиб снизу вверх, не как в рецепте
+await clickAt('[data-act=hint]'); await wait(50);            // подсказка всё равно ведёт: шаг повёрнут вместе с листом
+for (let k = 0; k < 20; k++) {
+  const s = await p.ev('JSON.parse(JSON.stringify(ori.hintAt()?.s ?? null))');
+  if (!s || s.open) break;
   if (s.flip) { await wait(70); continue; }                  // переворот подсказка делает сама
   await fold(s.from, s.to, 40, 46);
 }
