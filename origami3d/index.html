@@ -7,39 +7,30 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js",
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev" } }</script>
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
   html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; }
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
-  #logo, #goalCv, #introCv, .lv canvas, #shelfItems img { image-rendering: pixelated; }   /* 2D-фигурки — крупными пикселями, как 3D */
   /* лоу-поли: углы срезаны, а не скруглены; тень — скос внутри (снаружи её срезал бы clip-path) */
-  .btn, #tools button, #tools select, #pause, .overlay .row button, #groups button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #introCv, .card, #judge, body.play #table {
+  .btn, #dock select, .overlay .row button, #groups button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #introCv, #table, #shelfNote, #shelfItems figcaption {
     --c: 8px; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
   }
-  #bubble, .lv, body.play #table { --c: 12px; } #goal, #introCv { --c: 14px; } .card2 { --c: 20px; } #groups button, #toast, .lv canvas { --c: 6px; }
-  h1, h2, #hud b, .lv span, .btn, .overlay .row button, #groups button, #paperName { font-family: Tiny5, Nunito, system-ui, sans-serif; font-weight: 400 !important; letter-spacing: .03em; }   /* у Tiny5 одно начертание: жирное браузер дорисовал бы криво */
-  .btn, #tools button, #tools select, #pause, .overlay .row button { border: 0; background: var(--plum); color: var(--cream); padding: 0 14px; height: 44px; box-shadow: inset 0 -4px 0 rgba(7, 4, 26, .55), inset 0 2px 0 rgba(255, 255, 255, .1); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  #bubble, .lv, #table { --c: 12px; } #goal, #introCv { --c: 14px; } .card2 { --c: 20px; } #groups button, #toast, .lv canvas, #shelfNote { --c: 6px; } #shelfItems figcaption { --c: 3px; }
+  h1, h2, #hud b, .lv span, .btn, .overlay .row button, #groups button, #paperName, #shelfNote, #shelfItems figcaption { font-family: Tiny5, Nunito, system-ui, sans-serif; font-weight: 400 !important; letter-spacing: .03em; }   /* у Tiny5 одно начертание: жирное браузер дорисовал бы криво */
+  .btn, #dock select, .overlay .row button { border: 0; background: var(--plum); color: var(--cream); padding: 0 14px; height: 44px; box-shadow: inset 0 -4px 0 rgba(7, 4, 26, .55), inset 0 2px 0 rgba(255, 255, 255, .1); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .btn:active, .overlay .row button:active { transform: translateY(2px); box-shadow: inset 0 -2px 0 rgba(7, 4, 26, .55); }
   .btn.primary, .overlay .row button.primary { background: var(--rose); color: var(--night); box-shadow: inset 0 -4px 0 var(--wine), inset 0 2px 0 rgba(255, 255, 255, .25); }
   .btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .btn:disabled { opacity: .4; cursor: default; }
-  #app { display: grid; grid-template-rows: 46% 54%; height: 100vh; height: 100dvh; }
-  body.ws #app { grid-template-rows: 100%; }
-  body.ws #field { display: none; }
-  #field { position: relative; min-height: 0; }
-  #battle { width: 100%; height: 100%; display: block; }
-  #desk { display: grid; grid-template-columns: minmax(0, 1fr) 330px; min-height: 0; }
-  body.play #desk { grid-template-columns: minmax(0, 1fr); }
-  body.play #side, body.play #tools, body.play #say { display: none !important; }
-  body:not(.play) .play-only { display: none !important; }
-  #tablebox { position: relative; min-height: 0; display: flex; flex-direction: column; }
+  #app { display: flex; flex-direction: column; gap: 8px; height: 100vh; height: 100dvh; max-width: 1100px; margin: 0 auto; box-sizing: border-box; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
   #stage { position: relative; flex: 1; min-height: 0; }
   #table { width: 100%; height: 100%; display: block; touch-action: none; }
-  body.play #tablebox { max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
-
+  body:not(.free) .free-only { display: none !important; }
 
   /* экран уровня: шапка, подсказка шага, окно цели, кнопки */
   #hud { display: flex; align-items: center; gap: 10px; }
@@ -51,6 +42,7 @@
   #tokens { display: flex; gap: 4px; flex-wrap: wrap; max-width: 46%; justify-content: flex-end; }
   #tokens i { width: 14px; height: 14px; border-radius: 3px; background: var(--grape); clip-path: polygon(0 0, 62% 0, 100% 38%, 100% 100%, 0 100%); }
   #tokens i.on { background: var(--mint); }
+  #tokens i.over { background: var(--rose); }
   #bubble { background: var(--cream); color: var(--night); padding: 9px 16px; box-shadow: inset 0 -4px 0 rgba(115, 45, 114, .25); font-size: 15px; }
   #bubble #stepNum { color: var(--wine); font-weight: 800; margin-right: 6px; }
   #bubble b { font-size: 19px; font-weight: 900; }
@@ -61,7 +53,9 @@
   #goal span { font-size: 12px; color: var(--orchid); }
   #goal.done { box-shadow: inset 0 0 0 3px var(--mint); }
   #goal.done span { color: var(--mint); }
-  #dock { display: flex; gap: 10px; justify-content: center; }
+  #dock { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #dock .btn.on { background: var(--mint); color: var(--night); box-shadow: inset 0 -4px 0 var(--teal); }
+  #dock select { max-width: 150px; font: 800 14px Nunito, system-ui, sans-serif; }
   #toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 10px); background: var(--night); color: var(--cream); padding: 9px 16px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92%; text-align: center; }
   #toast.show { opacity: .95; transform: translate(-50%, 0); }
   #toast.bad { background: var(--wine); }
@@ -92,39 +86,7 @@
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
   .link { background: none; border: 0; color: var(--orchid); margin-top: 10px; text-decoration: underline; }
 
-  /* мастерская и бой */
-  #say { position: absolute; left: 12px; top: 10px; right: 12px; pointer-events: none; text-shadow: 0 1px 3px #000; }
-  #say b { font-size: 18px; }
-  #say .bad { color: #ffb3a8; }
-  #say .good { color: #ffe27a; }
-  #tools { position: absolute; left: 12px; bottom: 10px; display: none; flex-direction: column; gap: 5px; pointer-events: none; }   /* поверх стола: мимо кнопок жест идёт к бумаге */
-  #tools button, #tools select { pointer-events: auto; height: auto; padding: 5px 9px; font: 800 13px/1.2 Nunito, system-ui, sans-serif; --c: 5px; box-shadow: inset 0 -2px 0 rgba(7, 4, 26, .55); }   /* мелко: панель не закрывает стол */
-  #tools > div { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
-  #tools span { text-shadow: 0 1px 3px #000; }
-  body.ws #tools { display: flex; }
-  body:not(.free) .free-only, body.free .guided-only { display: none !important; }
-  #tools button.on { background: var(--rose); color: var(--night); }
-  #side { display: flex; flex-direction: column; min-height: 0; background: var(--plum); }
-  #judge { margin: 0 10px 10px; padding: 8px 10px; background: var(--cream); color: var(--night); font-size: 13px; }
-  #judge p { margin: 4px 0; } #judge ul { margin: 4px 0; padding-left: 18px; }
-  #judge .row { display: flex; gap: 6px; margin-top: 6px; }
-  #judge input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--orchid); border-radius: 8px; }
-  #judge button { background: var(--wine); color: var(--cream); border: 0; border-radius: 8px; padding: 5px 10px; font-weight: 800; }
-  #pause { position: absolute; right: 12px; top: 10px; }
-  #cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; align-content: start; overflow: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--grape) transparent; }
-  .card { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 6px; align-content: start; text-align: left; background: var(--cream); color: var(--night); border: 3px solid transparent; padding: 6px 8px 8px; }
-  .card canvas { grid-row: span 2; width: 36px; height: 36px; }
-  .card.on { border-color: var(--rose); box-shadow: 0 0 0 2px var(--night) inset; }
-  .card small, .card em { font-size: 12px; opacity: .75; font-style: normal; }
-  .card em { grid-column: span 2; }
-  .card .bar { grid-column: span 2; height: 5px; background: var(--peach); border-radius: 3px; margin-top: 3px; overflow: hidden; }
-  .card .bar span { display: block; height: 100%; width: 0; background: var(--wine); }
-  .card b { align-self: end; padding-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* отступ — под номер клавиши */
-  .card .del { position: absolute; right: 4px; bottom: 12px; width: 20px; line-height: 20px; text-align: center; font-style: normal; border-radius: 4px; opacity: .55; }
-  .card .del:hover { background: #d9534f; color: #fff; opacity: 1; }
-  .card kbd { position: absolute; right: 6px; top: 4px; font-size: 11px; opacity: .5; }
-
-  /* экраны: начало, полка, конец боя */
+  /* экраны: начало и полка */
   .overlay { position: fixed; inset: 0; overflow-y: auto; background: radial-gradient(120% 70% at 50% 0, var(--grape), var(--night) 70%); }
   .overlay[hidden] { display: none; }
   .wrap { max-width: 720px; margin: 0 auto; padding: 24px 18px 40px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
@@ -142,19 +104,21 @@
   .lv span { font-size: 17px; line-height: 1.1; color: var(--cream); font-weight: 700; }
   .lv i { font-style: normal; color: #ffd36b; letter-spacing: 1px; font-size: 14px; }
   .lv i u { text-decoration: none; color: var(--grape); }
-  #shelfItems { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 26px 8px; padding: 8px 0 18px; background: repeating-linear-gradient(to bottom, transparent 0 134px, #8a5a3c 134px 150px, #5e3a25 150px 154px, transparent 154px 166px); }
-  #shelfItems figure { margin: 0; height: 140px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-  #shelfItems figure { cursor: pointer; } #shelfItems figure:hover img { animation: wiggle .5s ease-in-out; }
+  #shelf { background: repeating-conic-gradient(#1d1438 0 25%, #171030 0 50%) 0 0 / 24px 24px; }   /* обои в клетку */
+  #shelfNote { background: var(--cream); color: var(--night); padding: 6px 14px; font-size: 16px; box-shadow: inset 0 -3px 0 rgba(115, 45, 114, .3); }
+  /* доски — фоном на каждый ряд во всю ширину: светлая кромка, торец, тень; под доской два кронштейна */
+  #shelfItems { --plank: linear-gradient(transparent 0 134px, #c99263 0 138px, #8a5a3c 0 148px, #5e3a25 0 152px, rgba(7, 4, 26, .45) 0 156px, transparent 0);
+    --bracket: linear-gradient(transparent 0 152px, #5e3a25 0 160px, #4a2d1c 0 168px, transparent 0);
+    width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); grid-auto-rows: 156px; row-gap: 34px; padding: 8px 0 18px;
+    background: var(--bracket) 32px 0 / 12px 190px repeat-y content-box padding-box, var(--bracket) calc(100% - 32px) 0 / 12px 190px repeat-y content-box padding-box, var(--plank) 0 0 / 100% 190px repeat-y content-box padding-box; min-height: 156px; }   /* пустая полка — тоже доска */
+  #shelfItems figure { margin: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 22px; box-sizing: border-box; cursor: pointer; }
+  #shelfItems figure:hover img { animation: wiggle .5s steps(4) ; }
   @keyframes wiggle { 30% { transform: rotate(-6deg) translateY(-4px); } 70% { transform: rotate(5deg); } }
-  #shelfItems img { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .35)); }
-  #shelfItems figcaption { font-size: 12px; color: var(--peach); line-height: 1.1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #shelfItems img { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 6px 0 rgba(7, 4, 26, .45)); }
+  #shelfItems figcaption { position: absolute; bottom: 9px; max-width: 86%; padding: 0 5px; background: var(--cream); color: var(--night); font-size: 11px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* табличка на торце */
 
   @media (max-width: 760px) {   /* телефон */
-    #desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-    #side { max-height: 36vh; }
-    #cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 150px; flex: none; }
-    #judge { overflow: auto; }
-    #tools button, #tools select { padding: 4px 7px; font-size: 12px; }
+    #dock { gap: 6px; } #dock .btn { padding: 0 10px; }
     #hud b { font-size: 19px; }
     #bubble b { font-size: 17px; }
     #goal { width: 84px; } #goal canvas { width: 72px; height: 72px; }
@@ -164,72 +128,47 @@
 </head>
 <body>
 <div id="app">
-  <section id="field"><canvas id="battle"></canvas><button id="pause" data-go="menu">Пауза (Esc)</button></section>
-  <section id="desk">
-    <div id="tablebox">
-      <div id="hud" class="play-only">
-        <button class="btn" data-act="levels" aria-label="К уровням" title="К уровням (Esc)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>
-        <div class="title"><small id="lvNum"></small><b id="lvName"></b></div>
-        <div id="tokens" aria-hidden="true"></div>
-        <button class="btn" data-act="sound" aria-label="Звук" title="Звук"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="w" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="m16 9 6 6m0-6-6 6"/></svg></button>
-        <button class="btn" data-act="restart" aria-label="Начать уровень заново" title="Заново"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
-      </div>
-      <div id="bubble" class="play-only" role="status"><span id="stepNum"></span><b id="stepText"></b><small id="tip"></small></div>
-      <div id="stage">
-        <canvas id="table"></canvas>
-        <div id="goal" class="play-only"><canvas id="goalCv" width="44" height="44"></canvas><span>Цель</span></div>
-        <div id="toast" class="play-only" role="status"></div>
-        <canvas id="fx" class="play-only"></canvas>
-        <div id="intro" class="pop play-only" hidden><div class="card2">
-          <h2 id="introName"></h2><p>Выбери бумагу и складывай</p>
-          <canvas id="introCv" width="64" height="64"></canvas>
-          <div id="groups"></div><div id="swatches"></div><span id="paperName"></span>
-          <div class="row"><button class="btn primary big" data-act="start">Складывать</button></div>
-        </div></div>
-        <div id="win" class="pop play-only" hidden><div class="card2">
-          <div id="winStars"><i></i><i></i><i></i></div>
-          <h2 id="winTitle"></h2><p id="winText"></p>
-          <div class="row"><button class="btn" data-act="again">Ещё раз</button><button class="btn primary" data-act="next">Дальше</button></div>
-          <div><button class="link" data-act="shelf">Полка поделок</button> · <button class="link" data-act="photo">Сохранить картинку</button></div>
-        </div></div>
-      </div>
-      <div id="dock" class="play-only">
-        <button class="btn" data-act="undo" title="Отменить сгиб (Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Назад</button>
-        <button class="btn" data-act="show" title="Сложить этот шаг за меня (H) — минус звезда"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Показать шаг</button>
-      </div>
-      <div id="say"></div>
-      <div id="tools">
-        <div class="free-only">
-          <span title="С чего начать: чистый лист или уже сложенная заготовка">Основа:</span>
-          <select id="bases"></select>
-          <span title="Бумага для своей модели: рисунок снаружи, ровный цвет внутри">Бумага:</span>
-          <select id="paperSel"></select>
-        </div>
-        <div class="free-only">
-          <button data-tool="valley" title="Бумага ложится сверху">Долина (V)</button><button data-tool="mountain" title="Бумага уходит вниз, под лист (или держи Shift)">Гора (M)</button><button data-tool="inside" title="Кончик выворачивается внутрь, между слоями: так делают шею и хвост журавлика">Обратный (R)</button><button data-tool="outside" title="Кончик выворачивается наружу и обнимает флап: так делают голову лебедя">Наружу (O)</button><button data-tool="squash" title="Раскрыть карман флапа из двух слоёв и расплющить его симметрично: так из треугольника выходит квадрат">Расплющить (Q)</button><button data-tool="petal" title="Поднять угол верхнего слоя, бока ложатся к середине: так у журавлика выходит птица">Лепесток (P)</button><button data-tool="lift" title="Приподнять сложенный флап: взять и тянуть вверх или вниз">Поднять (A)</button>
-          <button data-do="depth" title="Сколько верхних слоёв берёт рука">Слои: все (L)</button><button data-do="flip" title="Перевернуть лист на другую сторону">Перевернуть (F)</button>
-          <button data-do="hint" title="Стрелка следующего шага заготовки; жест у стрелки делает этот шаг точно">Подсказка: нет (H)</button>
-        </div>
-        <div>
-          <button data-do="auto" class="guided-only">▶ Сложить само</button>
-          <button data-do="undo">↶ Назад (Z)</button>
-          <button data-do="reset">Сначала</button>
-          <button data-do="spin">Крутить 3D</button>
-          <button data-do="heat" title="Красным — где бумага растянута (как в Origami Simulator)">Натяжение (S)</button>
-          <button data-do="menu">Меню</button>
-        </div>
-      </div>
-    </div>
-    <div id="side"><div id="cards"></div><div id="judge" hidden></div></div>
-  </section>
+  <div id="hud">
+    <button class="btn" data-act="levels" aria-label="Меню" title="Меню (Esc)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>
+    <div class="title"><small id="lvNum"></small><b id="lvName"></b></div>
+    <div id="tokens" aria-hidden="true"></div>
+    <button class="btn" data-act="sound" aria-label="Звук" title="Звук"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="w" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="m16 9 6 6m0-6-6 6"/></svg></button>
+    <button class="btn" data-act="restart" aria-label="Начать заново" title="Заново"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
+  </div>
+  <div id="bubble" role="status"><span id="stepNum"></span><b id="stepText"></b><small id="tip"></small></div>
+  <div id="stage">
+    <canvas id="table"></canvas>
+    <div id="goal"><canvas id="goalCv" width="200" height="200"></canvas><span>Цель</span></div>
+    <div id="toast" role="status"></div>
+    <canvas id="fx"></canvas>
+    <div id="intro" class="pop" hidden><div class="card2">
+      <h2 id="introName"></h2><p>Выбери бумагу и складывай</p>
+      <canvas id="introCv" width="300" height="300"></canvas>
+      <div id="groups"></div><div id="swatches"></div><span id="paperName"></span>
+      <div class="row"><button class="btn primary big" data-act="start">Складывать</button></div>
+    </div></div>
+    <div id="win" class="pop" hidden><div class="card2">
+      <div id="winStars"><i></i><i></i><i></i></div>
+      <h2 id="winTitle"></h2><p id="winText"></p>
+      <div class="row"><button class="btn" data-act="again">Ещё раз</button><button class="btn primary" data-act="next">Дальше</button></div>
+      <div><button class="link" data-act="shelf">Полка поделок</button> · <button class="link" data-act="photo">Сохранить картинку</button></div>
+    </div></div>
+  </div>
+  <div id="dock">
+    <button class="btn" data-act="undo" title="Отменить сгиб (Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Назад</button>
+    <button class="btn" data-act="flip" title="Перевернуть лист (F)"><svg viewBox="0 0 24 24"><path d="M4 9h13l-4-4"/><path d="M20 15H7l4 4"/></svg>Перевернуть</button>
+    <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
+    <select id="paperSel" class="btn free-only" aria-label="Бумага" title="Бумага: рисунок снаружи, ровный цвет внутри"></select>
+    <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>
+  </div>
 </div>
 <div id="menu" class="overlay"><div class="wrap">
-  <canvas id="logo" width="64" height="64"></canvas>
+  <canvas id="logo" width="300" height="300"></canvas>
   <h1>Shape Up</h1>
-  <p>Складывай настоящие оригами: бери уголок у кольца и тяни по стрелке.</p>
+  <p>Сложи лист в нужную форму: сначала простые фигуры, потом настоящие оригами.</p>
   <button class="btn primary big" data-go="play">Играть</button>
   <div id="levels"></div>
-  <div class="row"><button data-go="shelf">Полка поделок</button><button data-go="ws">Свободно</button><button data-go="battle" title="Складывай на скорость: сложенные фигурки воюют">Бой</button><button data-go="resume" hidden>Продолжить бой</button></div>
+  <div class="row"><button data-go="shelf">Полка поделок</button><button data-go="free">Свободно</button></div>
 </div></div>
 <div id="shelf" class="overlay" hidden><div class="wrap">
   <h1>Полка</h1>
@@ -237,11 +176,6 @@
   <div id="shelfItems"></div>
   <div class="row"><button data-go="menu">Назад</button></div>
 </div></div>
-<div id="end" class="overlay" hidden><div class="wrap">
-  <h1 id="endTitle"></h1>
-  <p id="endText"></p>
-  <div class="row"><button data-go="battle">Ещё раз</button><button data-go="menu">Меню</button></div>
-</div></div>
-<script type="module" src="main.js"></script>
+<script type="module">import './main.js';</script>
 </body>
 </html>

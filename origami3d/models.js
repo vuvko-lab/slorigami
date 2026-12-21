@@ -1,6 +1,6 @@
-// Заготовки: рецепты моделей. Лист ромбом: углы B(0,-1), R(1,0), T(0,1), L(-1,0).
-// Шаг — «положи from на to»; layers/mountain/angle/place — см. paper.fold. colorDown — лист кладётся цветом вниз.
-// every — секунды на юнита у линии после первого сгиба модели; rot — поворот фигурки в бою.
+// Модели уровней: рецепты. Лист ромбом: углы B(0,-1), R(1,0), T(0,1), L(-1,0); у фигур Андрея свой лист (paper — выпуклые
+// куски). Шаг — «положи from на to»; layers/mountain/angle/place — см. paper.fold. Рецепт — это и подсказка, и цель:
+// уровень пройден, когда силуэт листа совпал с силуэтом после рецепта. rot — поворот фигурки в финале (самолёт — боком).
 
 const S2 = Math.SQRT2, A = 2 - S2;
 const H = 1 / S2 - 1;                     // линия лепестка: y = 1/√2 − 1 ≈ −0,29
@@ -52,17 +52,16 @@ const petal = (left, right, front, say) => ({
 
 export const MODELS = {
   dog: {
-    name: 'Пёс', color: '#b8834f', colorDown: true, rot: 0,
+    name: 'Пёс', rot: 0,
     steps: [
       { from: [0, 1], to: [0, -1], say: 'Верхний угол к нижнему' },
       { from: [-1, 0], to: [-0.572, -0.611], say: 'Левое ухо вниз' },
       { from: [1, 0], to: [0.572, -0.611], say: 'Правое ухо вниз' },
     ],
     eyes: [[-0.17, -0.22], [0.17, -0.22]], nose: [0, -0.62],
-    unit: { hp: 90, atk: 12, range: 0.5, speed: 1.0, cd: 0.9, every: 5 },
   },
   cat: {
-    name: 'Кот', color: '#e8833a', colorDown: true, rot: 0,
+    name: 'Кот', rot: 0,
     steps: [
       { from: [0, -1], to: [0, 1], say: 'Нижний угол к верхнему' },
       { from: [0, 1], to: [0, -0.1], say: 'Макушку вниз' },
@@ -70,10 +69,9 @@ export const MODELS = {
       { from: [1, 0], to: [0.481, 0.676], say: 'Правое ухо вверх' },
     ],
     eyes: [[-0.19, 0.24], [0.19, 0.24]], nose: [0, 0.04],
-    unit: { hp: 70, atk: 18, range: 0.5, speed: 1.25, cd: 0.7, every: 6 },
   },
   cup: {
-    name: 'Стакан', color: '#4f8fc0', colorDown: true, rot: 0,
+    name: 'Стакан', rot: 0,
     steps: [
       { from: [0, -1], to: [0, 1], say: 'Нижний угол к верхнему' },
       { from: [-1, 0], to: [S2 - 1, A], say: 'Левый угол к правому краю' },
@@ -82,10 +80,9 @@ export const MODELS = {
       { from: [0, 1], to: [0, 2 * A - 1], mountain: true, say: 'Задний клапан назад' },
     ],
     eyes: [[-0.16, 0.3], [0.16, 0.3]], nose: null,
-    unit: { hp: 320, atk: 6, range: 0.5, speed: 0.5, cd: 1.2, every: 9 },
   },
   plane: {
-    name: 'Самолёт', color: '#5aa469', colorDown: true, rot: Math.PI / 2,
+    name: 'Самолёт', rot: Math.PI / 2,
     steps: [
       { from: [-1, 0], to: [0, 1 - S2], say: 'Левый угол к середине' },
       { from: [1, 0], to: [0, 1 - S2], say: 'Правый угол к середине' },
@@ -95,12 +92,11 @@ export const MODELS = {
       { from: [0.1, 0], to: [0.2, 0], open: [-2, -1], angle: Math.PI / 2, say: 'Расправь крылья' },
     ],
     eyes: [], nose: null,
-    unit: { hp: 45, atk: 14, range: 3.5, speed: 1.6, cd: 1.1, every: 8, fly: true },
   },
 };
 
 MODELS.crane = {
-  name: 'Журавлик', color: '#d9534f', colorDown: true, rot: 0,
+  name: 'Журавлик', rot: 0,
   steps: [
     { from: [0, 1], to: [0, -1], say: 'Верхний угол к нижнему' },
     { from: [1, 0], to: [-1, 0], say: 'Правый угол к левому' },
@@ -127,42 +123,66 @@ MODELS.crane = {
     { from: [0, 0.3], to: [0, -0.36], layers: 1, mountain: true, say: 'Заднее крыло вниз' },
     { from: [0, -0.36], to: [0, -0.08], open: [-2, -1], angle: Math.PI * 0.55, say: 'Расправь крылья' },
   ],
-  eyes: [], nose: null,
-  unit: { hp: 160, atk: 20, range: 2.5, speed: 1.1, cd: 1.0, every: 14, fly: true },
+  eyes: [], nose: null, tip: 'Длинная модель: 15 шагов. Подсказка покажет каждый',
 };
 
-export const ORDER = ['dog', 'cat', 'cup', 'plane', 'crane'];
+MODELS.zmey = { name: 'Змей', rot: 0, steps: MODELS.plane.steps.slice(0, 2), eyes: [], nose: null, tip: 'Теперь лист — ромб: углы к средней линии' };
 
-// Уровни: два коротких на жест (пополам, змей), дальше настоящие модели по сложности. tip — строка под шагом.
-// id учебных моделей не совпадают с основами BASES: #ws=kite — основа «змей» в «Свободно», не уровень.
-// У учебных моделей статы пса: в бою их нет, но тесты гоняют бой по всем моделям.
-MODELS.tri = { name: 'Треугольник', color: '#d9534f', colorDown: true, rot: 0, steps: MODELS.dog.steps.slice(0, 1), eyes: [], nose: null, unit: MODELS.dog.unit };
-MODELS.zmey = { name: 'Змей', color: '#d9534f', colorDown: true, rot: 0, steps: MODELS.plane.steps.slice(0, 2), eyes: [], nose: null, unit: MODELS.dog.unit };
-export const LEVELS = [
-  { id: 'tri', tip: 'Возьми угол у кольца и тяни по стрелке до конца' },
-  { id: 'zmey' },
-  { id: 'dog' }, { id: 'cat' }, { id: 'cup' }, { id: 'plane' },
-  { id: 'crane', tip: '15 шагов. Застрял — «Показать шаг»' },
-];
-
-// Основы для свободного режима: с чего начать своё. Шаги основы входят в рецепт и в сложность.
-// Основы «Свободно». Классические: блинчик (углы к центру), шкаф (края к середине), змей, квадрат (предварительная
-// база), птица; и готовые заготовки — переделать пса в лису или журавлика в свою птицу.
-export const BASES = {
-  sheet: { name: 'лист', steps: [] },
-  blintz: { name: 'блинчик', steps: [
-    { from: [0, 1], to: [0, 0], say: 'Верхний угол к центру' }, { from: [0, -1], to: [0, 0], say: 'Нижний угол к центру' },
-    { from: [1, 0], to: [0, 0], say: 'Правый угол к центру' }, { from: [-1, 0], to: [0, 0], say: 'Левый угол к центру' },
-  ] },
-  cupboard: { name: 'шкаф', steps: [
-    { from: [0.5, 0.5], to: [0, 0], say: 'Край к середине' }, { from: [-0.5, -0.5], to: [0, 0], say: 'Второй край к середине' },
-  ] },
-  kite: { name: 'змей', steps: MODELS.plane.steps.slice(0, 2) },
-  square: { name: 'квадрат', steps: MODELS.crane.steps.slice(0, 5) },
-  bird: { name: 'птица', steps: MODELS.crane.steps.slice(0, 8) },
-  dog: { name: 'пёс', steps: MODELS.dog.steps },
-  cat: { name: 'кот', steps: MODELS.cat.steps },
-  cup: { name: 'стакан', steps: MODELS.cup.steps },
-  plane: { name: 'самолёт', steps: MODELS.plane.steps },
-  crane: { name: 'журавлик', steps: MODELS.crane.steps },
+// Тюльпан: треугольник остриём вниз, углы вверх по линиям от нижнего острия — лепестки заходят друг за друга.
+const PETAL = Math.atan2(1, 0.35) * 180 / Math.PI;   // линия от острия B к точке (±0,35; 0) верхнего края
+MODELS.tulip = {
+  name: 'Тюльпан', rot: 0, eyes: [], nose: null, steps: [
+    { from: [0, 1], to: [0, -1], say: 'Верхний угол к нижнему' },
+    byLine([-1, 0], [0, -1], 180 - PETAL, { say: 'Левый угол вверх — лепесток' }),
+    byLine([1, 0], [0, -1], PETAL, { say: 'Правый угол вверх' }),
+  ],
 };
+// Шапка из газеты: лист пополам, верхние углы к середине, полоски внизу вверх — спереди и, перевернув, сзади.
+const HAT = [[-0.75, -1], [0.75, -1], [0.75, 1], [-0.75, 1]];
+MODELS.hat = {
+  name: 'Шапка', rot: 0, eyes: [], nose: null, paper: [HAT], steps: [
+    { from: [-0.75, 1], to: [-0.75, -1], say: 'Лист пополам: верх к низу' },
+    { from: [-0.75, 0], to: [0, -0.75], say: 'Левый верхний угол к середине' },
+    { from: [0.75, 0], to: [0, -0.75], say: 'Правый верхний угол к середине' },
+    { from: [-0.75, -1], to: [-0.75, -0.5], layers: 1, say: 'Переднюю полоску вверх' },
+    { flip: true, say: 'Переверни' },
+    { from: [-0.75, -1], to: [-0.75, -0.5], layers: 1, say: 'Вторую полоску вверх' },
+  ],
+};
+
+// Фигуры Андрея («Fold to fit»): лист любой формы сложить в форму дырки. Тут лист стоит ровно, а не ромбом.
+// Координаты — как у Андрея (квадрат 2×2), на столе лист той же площади, что ромб: квадрат со стороной √2.
+const SQ = [[-1, -1], [1, -1], [1, 1], [-1, 1]], rect = (w, h) => [[-w, -h], [w, -h], [w, h], [-w, h]];
+const HEX = [0, 1, 2, 3, 4, 5].map(i => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]);
+const sc = p => [p[0] * Math.SQRT1_2, p[1] * Math.SQRT1_2];
+const shape = (name, paper, steps, tip) => ({
+  name, hole: true, rot: 0, eyes: [], nose: null, tip, paper: paper.map(P => P.map(sc)), steps: steps.map(s => ({ ...s, from: sc(s.from), to: sc(s.to) })),
+});
+Object.assign(MODELS, {
+  half: shape('Пополам', [SQ], [{ from: [-1, 1], to: [-1, -1], say: 'Верхний край к нижнему' }],
+    'Тяни край туда, где он должен лечь: складка пройдёт ровно посередине'),
+  corner: shape('Угол к углу', [SQ], [{ from: [1, 1], to: [-1, -1], say: 'Угол к противоположному углу' }],
+    'Сгиб по диагонали: один угол на другой'),
+  ell: shape('Уголок', [[[-1, -1], [0, -1], [0, 1], [-1, 1]], [[0, -1], [1, -1], [1, 0], [0, 0]]],
+    [{ from: [1, -1], to: [-1, -1], say: 'Выступ назад на лист' }], 'Лист не обязан быть квадратом'),
+  strip: shape('Вчетверо', [rect(1, 0.25)], [
+    { from: [1, -0.25], to: [-1, -0.25], say: 'Правый край к левому' },
+    { from: [0, -0.25], to: [-1, -0.25], say: 'И ещё раз пополам' },
+  ], 'Сгиб уменьшает лист самое большее вдвое: из четырёх клеток в одну — два сгиба'),
+  house: shape('Домик', [[[-2 / 3, -1], [2 / 3, -1], [2 / 3, 1 / 3], [0, 1], [-2 / 3, 1 / 3]]],
+    [{ from: [0, 1], to: [0, -1 / 3], say: 'Крышу вниз' }], 'Углы и середины краёв притягивают'),
+  hex: shape('Гайка', [HEX], [HEX[1], HEX[3], HEX[5]].map(p => ({ from: p, to: [0, 0], say: 'Угол в центр' })),
+    'Три угла через один — в центр'),
+  blintz: shape('Блинчик', [SQ], [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(p => ({ from: p, to: [0, 0], say: 'Угол в центр' })),
+    'Все четыре угла — в центр'),
+  double: shape('Удвоение', [rect(1, 0.125)], [
+    { from: [1, -0.125], to: [-1, -0.125], say: 'Пополам' },
+    { from: [0, -0.125], to: [-1, -0.125], say: 'Ещё раз' },
+    { from: [-0.5, -0.125], to: [-1, -0.125], say: 'И ещё' },
+  ], 'Из восьми клеток в одну — три сгиба, и стопка уже в восемь слоёв'),
+});
+
+// Уровни: сначала фигуры Андрея, потом оригами по сложности
+export const LEVELS = ['half', 'corner', 'ell', 'strip', 'house', 'hex', 'blintz', 'double', 'zmey', 'tulip', 'dog', 'cat', 'hat', 'cup', 'plane', 'crane'];
+// сколько сгибов в рецепте (перевороты и расправленные крылья не в счёт) — норма на звезду
+export const par = m => m.steps.filter(s => !s.flip && !s.open).length;

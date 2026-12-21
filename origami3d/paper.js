@@ -9,9 +9,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 export const ap = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[4], m[2] * p[0] + m[3] * p[1] + m[5]];
 
 // Квадрат со стороной √2 ромбом: низ (0,-1), право (1,0), верх (0,1), лево (-1,0).
-export function sheet() {
-  const poly = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  return { facets: [{ poly, m: [1, 0, 0, 1, 0, 0], layer: 0, hinges: [] }], folds: [] };
+// Лист: выпуклые куски (у невыпуклого листа их несколько, швы между ними — не складки). По умолчанию — квадрат ромбом.
+export const DIAMOND = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+export function sheet(pieces = [DIAMOND]) {
+  return { facets: pieces.map(poly => ({ poly, m: [1, 0, 0, 1, 0, 0], layer: 0, hinges: [] })), folds: [] };
 }
 
 export function area(poly) {
@@ -284,9 +285,8 @@ export function flip(st) {
 // Шаг рецепта: переворот, простой сгиб или составной (расплющивание, лепесток) — несколько сгибов разом.
 export function step(st, s) {
   if (s.flip) return flip(st);
-  if (s.op) return (s.op === 'petal' ? petalAt : squashAt)(st, s.from)?.next ?? null;   // свой жест: шаг считается по бумаге
-  if (s.open || s.lift !== undefined) {   // поза: флап приподнимают или расправляют, новых складок нет
-    const ks = s.open ? s.open.map(k => st.folds.length + k) : [s.lift];
+  if (s.open) {   // поза: крылья расправляют, новых складок нет
+    const ks = s.open.map(k => st.folds.length + k);
     return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: s.angle } : f)) };
   }
   const next = s.parts ? s.parts.reduce((a, p) => a && fold(a, p.from, p.to, p), st) : fold(st, s.from, s.to, s);
@@ -467,22 +467,6 @@ export const anglesAt = (st, from, t, prev) => st.folds.map(({ angle, rate = 1 }
   return was + (angle - was) * t;
 });
 
-// Какую складку крутит рука, взявшая грань f: последний сгиб, который её двигал. Флап поднимается и опускается
-// вокруг своей линии, если после этого сгиба его не гнули (перевороты не в счёт), к остальной бумаге он пришит
-// только по этой линии и снаружи на нём нет чужих слоёв. Иначе null — так флап не повернуть, не порвав бумагу.
-export function liftable(st, f) {
-  const k = f.hinges.filter(j => !st.folds[j].flip).at(-1), fd = st.folds[k];
-  if (!fd || fd.rib) return null;
-  const M = new Set(st.facets.filter(g => g.hinges.includes(k)));
-  if ([...M].some(g => g.hinges.slice(g.hinges.indexOf(k) + 1).some(j => !st.folds[j].flip))) return null;
-  const odd = st.folds.slice(k + 1).filter(d => d.flip).length % 2, n = odd ? [-fd.n[0], fd.n[1]] : fd.n;
-  const on = (g, q) => Math.abs(dot(ap(g.m, q), n) - fd.c) < 1e-6, F = st.facets;
-  for (const [i, j, a, b] of seams(st)) if (M.has(F[i]) !== M.has(F[j]) && !(on(F[i], a) && on(F[i], b))) return null;
-  const out = (fd.mountain ? -1 : 1) * (odd ? -1 : 1);
-  for (const g of M) for (const h of F) if (!M.has(h) && out * (h.layer - g.layer) > 0 && overlap(g, h)) return null;
-  return k;
-}
-
 export function creaseAngles(st, fin, m = mesh(fin)) {
   const own = ownersIn(st, fin);
   const front = f => {
@@ -518,6 +502,48 @@ export function keyPoints(st) {
   return [...seen.values()];
 }
 
+// Отпечаток сложенного листа: грани на столе, какой стороной вверх, на какой высоте стопки, и углы поднятых складок.
+// Одинаково сложенная бумага даёт один отпечаток, каким бы жестом её ни сложили: так видно, на каком шаге рецепта лист.
+const kcache = new WeakMap();
+export function shapeKey(st) {
+  if (kcache.has(st)) return kcache.get(st);
+  const h = heights(st), r = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
+  const k = st.facets.map(f => `${f.poly.map(p => ap(f.m, p).map(r).join()).sort().join(' ')}|${Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2])}|${h.get(f)}`).sort().join(';')
+    + '|' + st.folds.filter(fd => fd.angle !== Math.PI).map(fd => fd.angle.toFixed(3)).join();
+  kcache.set(st, k);
+  return k;
+}
+
+// Насколько совпали силуэты двух листов на столе (доля общей площади от объединения, 1 — точь-в-точь). Как дырка у
+// Андрея, только место и поворот не важны: силуэт a поворачивается через 45° и отражается, центры рамок совмещаются.
+export function shapeMatch(a, b, h = 0.02) {
+  const polys = st => st.facets.map(f => f.poly.map(p => ap(f.m, p)));
+  const box = P => { const q = P.flat(), xs = q.map(p => p[0]), ys = q.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const A0 = polys(a), B = polys(b), ba = box(A0), bb = box(B);
+  const N = Math.ceil(Math.max(bb[2] - bb[0], bb[3] - bb[1], Math.hypot(ba[2] - ba[0], ba[3] - ba[1])) / h) + 4;
+  const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2, mb = raster(B, h, cx, cy, N);
+  let best = 0;
+  for (let k = 0; k < 8; k++) for (const s of [1, -1]) {
+    const c = Math.cos(k * Math.PI / 4), sn = Math.sin(k * Math.PI / 4);
+    const A = A0.map(P => P.map(([x, y]) => [c * s * x - sn * y, sn * s * x + c * y])), q = box(A);
+    const ma = raster(A, h, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2, N);
+    let i = 0, u = 0;
+    for (let j = 0; j < ma.length; j++) { i += ma[j] & mb[j]; u += ma[j] | mb[j]; }
+    best = Math.max(best, i / u);
+  }
+  return best;
+}
+// Какие клетки сетки N×N с шагом h и центром (cx, cy) накрыты многоугольниками. Грани выпуклые: в строке одна полоса.
+function raster(P, h, cx, cy, N) {
+  const m = new Uint8Array(N * N), col = x => (x - cx) / h + N / 2 - 0.5;
+  for (const poly of P) for (let r = 0; r < N; r++) {
+    const y = cy + (r - N / 2 + 0.5) * h, xs = [];
+    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
+    if (xs.length > 1) m.fill(1, r * N + Math.max(0, Math.ceil(col(Math.min(...xs)))), r * N + Math.min(N - 1, Math.floor(col(Math.max(...xs)))) + 1);
+  }
+  return m;
+}
+
 // Насколько жест игрока (from→to) похож на нужный сгиб: 0 — точно, 1 — на границе допуска, >1 — мимо.
 export function foldError(a, b, tolDeg = 15, tolDist = 0.15) {
   const la = line(a.from, a.to), lb = line(b.from, b.to);
@@ -533,146 +559,6 @@ export function bbox(st) {
     b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]);
   }
   return b;
-}
-
-// ---------- расплющивание и лепесток своими жестами ----------
-// В рецептах составной шаг задан руками: какие куски бумаги куда (sel). Здесь то же считается по самой бумаге, поэтому
-// в «Свободно» эти сгибы делаются жестом: взял флап или угол — тянешь по стрелке. Итог проверяется, как любой шаг.
-const det = m => m[0] * m[3] - m[1] * m[2];
-const unit = v => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
-const mirrorAt = (p, { n, c }) => { const k = 2 * (dot(p, n) - c); return [p[0] - k * n[0], p[1] - k * n[1]]; };
-const lineOf = (a, b) => { const d = unit(sub(b, a)), n = [-d[1], d[0]]; return { n, c: dot(a, n) }; };
-const inAny = (fs, s) => fs.some(f => inPoly(f.poly, s));
-const onTable = (st, i, a, b) => [ap(st.facets[i].m, a), ap(st.facets[i].m, b)];
-const under = (st, p) => st.facets.filter(f => covers(f, p)).sort((a, b) => b.layer - a.layer);   // грани под точкой, верхняя первой
-
-// Флап: грань f0 и всё, что пришито к ней не по линии h. Годится, если лежит по одну сторону h и сверху всего, что
-// накрывает, — тогда его можно поднять вокруг h. Линия — любого шва; из подходящих берётся самый маленький флап.
-function flapAt(st, f0) {
-  const F = st.facets, S = seams(st), lines = [];
-  for (const [i, , a, b] of S) {
-    const l = lineOf(...onTable(st, i, a, b));
-    if (!lines.some(m => Math.abs(cross2(l.n, m.n)) < 1e-6 && Math.abs(l.c - dot(l.n, m.n) * m.c) < 1e-6)) lines.push(l);
-  }
-  let best = null;
-  for (const h of lines) {
-    const on = (i, a, b) => onTable(st, i, a, b).every(q => Math.abs(dot(q, h.n) - h.c) < 1e-6), M = new Set([F.indexOf(f0)]);
-    for (let grow = true; grow;) {
-      grow = false;
-      for (const [i, j, a, b] of S) if (M.has(i) !== M.has(j) && !on(i, a, b)) { M.add(i); M.add(j); grow = true; }
-    }
-    if (M.size === F.length || (best && M.size >= best.M.size)) continue;
-    const d = [...M].flatMap(i => F[i].poly.map(q => dot(ap(F[i].m, q), h.n) - h.c)), s = Math.max(...d) > -Math.min(...d) ? 1 : -1;
-    if (d.some(x => s * x < -1e-6)) continue;                                                     // флап по обе стороны линии
-    if (F.some((g, j) => !M.has(j) && [...M].some(i => g.layer > F[i].layer && overlap(g, F[i])))) continue;   // на нём чужой слой
-    best = { M, h: { n: [s * h.n[0], s * h.n[1]], c: s * h.c } };                                // n смотрит на флап
-  }
-  return best;
-}
-
-// Расплющивание: флап из двух стенок раскрывают, его корешок (шов стенок) ложится на линию флапа h, стенки — по бокам от
-// неё, как кармашек. Обе стенки складываются по биссектрисе угла θ между корешком и h, верхняя перекидывается через h.
-// У вершины четыре складки с углами θ/2 между соседними: тангенсы половин углов сгиба связаны множителем cos(θ/2).
-export function squashAt(st, p) {
-  for (const f0 of under(st, p)) {
-    const fl = flapAt(st, f0);
-    if (!fl) continue;
-    const { M, h } = fl, F = st.facets, ix = [...M], S = seams(st);
-    const ls = [...new Set(ix.map(i => F[i].layer))].sort((a, b) => a - b), lower = new Set(ls.slice(0, ls.length >> 1));
-    const A = ix.filter(i => !lower.has(F[i].layer)), B = ix.filter(i => lower.has(F[i].layer));
-    const onH = q => Math.abs(dot(q, h.n) - h.c) < 1e-6;
-    const spine = S.filter(([i, j]) => (A.includes(i) && B.includes(j)) || (A.includes(j) && B.includes(i)))
-      .map(([i, , a, b]) => onTable(st, i, a, b)).filter(e => !e.every(onH)).flat();
-    const hinge = S.filter(([i, j]) => M.has(i) !== M.has(j)).flatMap(([i, , a, b]) => onTable(st, i, a, b));
-    const O = spine.find(onH);
-    if (!B.length || !O) continue;
-    const E = spine.reduce((e, q) => (Math.hypot(...sub(q, O)) > Math.hypot(...sub(e, O)) ? q : e)), R = Math.hypot(...sub(E, O));
-    const along = [-h.n[1], h.n[0]], side = hinge.reduce((s, q) => s + dot(sub(q, O), along), 0);
-    if (R < 1e-3 || Math.abs(side) < 1e-6 || spine.some(q => Math.abs(cross2(sub(E, O), sub(q, O))) > 1e-6 * R)) continue;   // корешок — прямой отрезок от h
-    const dh = side > 0 ? along : [-along[0], -along[1]], to = [O[0] + dh[0] * R, O[1] + dh[1] * R];
-    const r = Math.cos(Math.acos(Math.max(-1, Math.min(1, dot(sub(E, O), dh) / R))) / 2), hp = [O[0] + h.n[0] * 0.3, O[1] + h.n[1] * 0.3];
-    const inA = i => inAny(A.map(k => F[k]), i.s), inB = i => inAny(B.map(k => F[k]), i.s);
-    const s = { from: E, to, parts: [
-      { from: E, to, sel: inA, mountain: true, rate: r },
-      { from: E, to, sel: inB, rate: r },
-      { from: hp, to: mirrorAt(hp, h), sel: inA },
-    ] };
-    const next = step(st, s);
-    if (next) return { ...s, next };
-  }
-  return null;
-}
-
-// Край лица на столе: рёбра его граней без общих кусков внутри лица.
-function rim(st, face) {
-  const F = st.facets, inner = seams(st).filter(([i, j]) => face.has(i) && face.has(j)).map(([i, , a, b]) => onTable(st, i, a, b)), out = [];
-  for (const i of face) {
-    const v = F[i].poly.map(q => ap(F[i].m, q));
-    v.forEach((a, k) => {
-      const b = v[(k + 1) % v.length], d = sub(b, a), L2 = dot(d, d), at = t => [a[0] + d[0] * t, a[1] + d[1] * t];
-      const cut = inner.filter(e => e.every(q => Math.abs(cross2(d, sub(q, a))) < 1e-6 * Math.sqrt(L2)))
-        .map(e => e.map(q => dot(sub(q, a), d) / L2).sort((x, y) => x - y)).map(([x, y]) => [Math.max(0, x), Math.min(1, y)])
-        .filter(([x, y]) => y > x + 1e-9).sort((x, y) => x[0] - y[0]);
-      let t = 0;
-      for (const [t0, t1] of cut) { if (t0 > t + 1e-6) out.push([at(t), at(t0)]); t = Math.max(t, t1); }
-      if (t < 1 - 1e-6) out.push([at(t), b]);
-    });
-  }
-  return out;
-}
-
-// Лепесток: угол верхнего слоя (лица) поднимают по линии H, бока лица вместе со слоем под ними ложатся к середине.
-// Линии боков — биссектрисы между краями угла и его осью, H проходит там, где они выходят на край лица. Части — как в
-// рецепте журавлика: бока к середине, середина вверх, бока поверх неё. Бок гнётся в sin β от подъёма (β — угол к оси).
-export function petalAt(st, p0) {
-  for (const f0 of under(st, p0)) {
-    const F = st.facets, S = seams(st), face = new Set([F.indexOf(f0)]);
-    for (let grow = true; grow;) {   // лицо — грани, пришитые к f0 плоско, без складки
-      grow = false;
-      for (const [i, j] of S) if (face.has(i) !== face.has(j) && det(F[i].m) * det(F[j].m) > 0) { face.add(i); face.add(j); grow = true; }
-    }
-    const Fs = [...face].map(i => F[i]), edges = rim(st, face);
-    const p = edges.flat().reduce((m, q) => (Math.hypot(...sub(q, p0)) < Math.hypot(...sub(m, p0)) ? q : m)), near = q => Math.hypot(...sub(q, p)) < 1e-6;
-    const us = edges.filter(e => near(e[0]) !== near(e[1])).map(e => unit(sub(near(e[0]) ? e[1] : e[0], p)));
-    if (Math.hypot(...sub(p, p0)) > 0.2 || us.length !== 2 || Math.abs(cross2(us[0], us[1])) < 1e-6) continue;   // у руки нет угла лица
-    const w = unit([us[0][0] + us[1][0], us[0][1] + us[1][1]]);
-    us.sort((a, b) => cross2(w, b) - cross2(w, a));                                                  // левый бок первым, как в рецепте
-    if (!Fs.some(f => covers(f, [p[0] + w[0] * 1e-3, p[1] + w[1] * 1e-3]))) continue;                          // угол вогнутый
-    const exit = k => {   // где линия бока выходит на край лица
-      let best = Infinity;
-      for (const [a, b] of edges) {
-        const d = sub(b, a), den = cross2(k, d);
-        if (Math.abs(den) < 1e-12 || near(a) || near(b)) continue;
-        const s = cross2(sub(a, p), d) / den, t = cross2(sub(a, p), k) / den;
-        if (s > 1e-6 && t > -1e-9 && t < 1 + 1e-9) best = Math.min(best, s);
-      }
-      return best < Infinity ? [p[0] + k[0] * best, p[1] + k[1] * best] : null;
-    };
-    const ks = us.map(u => unit([u[0] + w[0], u[1] + w[1]])), ends = ks.map(exit);
-    if (!ends[0] || !ends[1] || Math.hypot(...sub(ends[0], ends[1])) < 1e-3) continue;
-    let H = lineOf(ends[0], ends[1]);
-    if (dot(p, H.n) < H.c) H = { n: [-H.n[0], -H.n[1]], c: -H.c };
-    const q = mirrorAt(p, H), K = st.folds.length;
-    // бок — всё, что едет со слоем лица за линию бока (как сгиб «1 слой сверху»): само лицо и слой под ним
-    const sides = ks.map((k, i) => {
-      const e = ends[i], u = us[i], l = 0.15 * Math.hypot(...sub(e, p)), X = [p[0] + (u[0] + k[0]) * l, p[1] + (u[1] + k[1]) * l];
-      const X2 = mirrorAt(X, lineOf(p, e)), r = fold(st, X, X2, { layers: 1 });
-      return r && { X, X2, fs: r.facets.filter(f => f.hinges.includes(K)), rate: Math.sin(Math.acos(Math.min(1, dot(k, w)))) };
-    });
-    if (!sides[0] || !sides[1]) continue;
-    const inF = i => inAny(Fs, i.s), inS = i => sides.some(sd => inAny(sd.fs, i.s));
-    const s = { from: p, to: q, parts: [
-      ...sides.flatMap(sd => [
-        { from: sd.X, to: sd.X2, sel: i => inAny(sd.fs, i.s) && inF(i), rate: -sd.rate },
-        { from: sd.X, to: sd.X2, sel: i => inAny(sd.fs, i.s) && !inF(i), rate: sd.rate },
-      ]),
-      { from: p, to: q, sel: i => inF(i) && !inS(i) },
-      { from: p, to: q, sel: i => inF(i) && inS(i) },
-    ] };
-    const next = step(st, s);
-    if (next) return { ...s, next };
-  }
-  return null;
 }
 
 // ---------- проверка физики: бумага не рвётся и не проходит сквозь себя ----------

@@ -314,11 +314,11 @@ export const paperById = id => PAPERS.find(p => p.id === id) || PAPERS[0];
 
 // Узор для 2D-холста в координатах листа: плитка повёрнута на 45°, как на 3D-листе (uv = ((x+y), (y−x))·UVK, сдвиг на
 // полплитки — у картинки на весь лист середина листа в середине картинки).
-export function patternIn(g, paper, UVK) {
+export function patternIn(g, paper, UVK, axis = false) {   // axis — лист лежит ровно, а не ромбом
   if (!paper.tile) return paper.color;
   const t = paper.tile(), r = t.per / 2.5, k = 1 / (2 * UVK * r * t.width), e = t.height / t.width;
   const p = g.createPattern(t, 'repeat');
-  p.setTransform(new DOMMatrix([k, k, -k, k, 0.5 / r * (e - 1) / (2 * UVK), -0.5 / r * (e + 1) / (2 * UVK)]));
+  p.setTransform(new DOMMatrix(axis ? [2 * k, 0, 0, 2 * k, -k * t.width, -k * t.height] : [k, k, -k, k, 0.5 / r * (e - 1) / (2 * UVK), -0.5 / r * (e + 1) / (2 * UVK)]));
   return p;
 }
 

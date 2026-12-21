@@ -89,8 +89,9 @@ export function makeTable(canvas) {
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
   const stuff = props(); scene.add(stuff);
 
-  // Ретро: сцена рисуется в маленькую текстуру — RETRO пикселей по высоте, целое число точек экрана на пиксель, — потом
-  // на весь холст крупными пикселями, с дизерингом Байера и огрублённым цветом, как на консолях девяностых.
+  // Ретро только у фона: стол и предметы рисуются в маленькую текстуру — RETRO пикселей по высоте, целое число точек
+  // экрана на пиксель — и растягиваются крупными пикселями с дизерингом Байера и огрублённым цветом. Бумага и подсказки
+  // идут поверх в полном разрешении, а предметы закрывают их по глубине фона, нарисованной заново в полном разрешении.
   const RETRO = 270, LEVELS = 24;
   const rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -109,9 +110,21 @@ export function makeTable(canvas) {
     depthTest: false, depthWrite: false,
   }));
   const postScene = new THREE.Scene(), postCam = new THREE.Camera(); postScene.add(post);
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  renderer.shadowMap.autoUpdate = false;   // тень считается один раз за кадр, в проходе фона, где бумага ещё отбрасывает тень
   function draw() {
-    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    const top = [hintG, dot, ghostM, dotsG], seen = top.map(o => o.visible), bg = scene.background;
+    const ink = on => { for (const m of mats.values()) m.colorWrite = m.depthWrite = on; };
+    ink(false); top.forEach(o => { o.visible = false; });   // бумага невидима, но тень отбрасывает
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(rt); renderer.render(scene, camera); ink(true);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+    renderer.autoClear = false; scene.background = null;
+    paper.visible = false; scene.overrideMaterial = depthOnly; renderer.render(scene, camera);   // глубина фона
+    scene.overrideMaterial = null; paper.visible = true; top.forEach((o, i) => { o.visible = seen[i]; });
+    const back = [mat, stuff], was = back.map(o => o.visible); back.forEach(o => { o.visible = false; });
+    renderer.render(scene, camera);   // бумага и подсказки
+    back.forEach((o, i) => { o.visible = was[i]; }); scene.background = bg; renderer.autoClear = true;
   }
 
   const fiber = noiseTexture();
@@ -134,12 +147,9 @@ export function makeTable(canvas) {
     return texs.get(c);
   };
   // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
-  let heat = false;
-  // strain — вид «Натяжение» (как в Origami Simulator): −1 — вид выключен, 0 — бумага не растянута (серо-голубая),
-  // 1 — растянута на 1 % и больше (красная). Свой цвет бумаги в этом виде не показывается, иначе красное не видно.
   const inked = sh => {
-    sh.vertexShader = 'attribute float edge;\nattribute float strain;\nvarying float vEdge;\nvarying float vStrain;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vStrain = strain;');
-    sh.fragmentShader = 'varying float vEdge;\nvarying float vStrain;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vStrain >= 0.0) diffuseColor.rgb = mix(vec3(0.8, 0.85, 0.93), vec3(0.95, 0.12, 0.08), clamp(vStrain, 0.0, 1.0));\n  diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 1.6, vEdge / max(fwidth(vEdge), 1e-6)));');
+    sh.vertexShader = 'attribute float edge;\nvarying float vEdge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge;');
+    sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 1.6, vEdge / max(fwidth(vEdge), 1e-6)));');
   };
   const matFor = (side, lvl) => {
     const k = side + ':' + lvl;
@@ -154,7 +164,8 @@ export function makeTable(canvas) {
 
   // Новая основа сетки: fin — состояние со всеми складками, которые будут видны (рецепт целиком или текущий сгиб).
   // Позиции переносятся со старой сетки; at — состояние, в котором лист лежит, если сетки ещё не было.
-  // colors: { front, back, tile? } — tile (холст-плитка узора) ложится на изнанку, цветную сторону листа
+  // colors: { front, back, tile?, axis? } — tile (холст-плитка узора) ложится на изнанку, цветную сторону листа;
+  // axis — лист лежит ровно, а не ромбом (фигуры Андрея), узор идёт по осям
   function model(fin, colors, at = null) {
     sides[0].color = colors.front; sides[1] = colors.tile ? { color: '#fff', map: texOf(colors.tile) } : { color: colors.back, map: fiber };
     for (const [k, m] of mats) { m.color.set(sides[k[0]].color); m.map = sides[k[0]].map; }
@@ -163,11 +174,10 @@ export function makeTable(canvas) {
     if (P && !at) S.x.set(resample(P.m, P.S.x, m));
     else if (at) S.x.set(guide(at, fin, null, m));
     if (P) { paper.remove(P.mesh); P.geo.dispose(); }
-    const geo = new THREE.BufferGeometry(), uv = m.tris.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return [(x + y) * UVK, (y - x) * UVK]; }));
+    const geo = new THREE.BufferGeometry(), uv = m.tris.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return colors.axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK]; }));
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
     geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
-    geo.setAttribute('strain', new THREE.BufferAttribute(new Float32Array(T * 3).fill(heat ? 0 : -1), 1));
     const pm = new THREE.Mesh(geo, []); pm.castShadow = true; paper.add(pm);
     const left = new Map(); m.tris.forEach(([, a, b, f]) => left.set(a + ',' + b, f));
     P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)) };
@@ -225,15 +235,6 @@ export function makeTable(canvas) {
     // флап уходит под лист (гора, выворот, переворот) — рука приподнимает модель, сквозь стол бумага не идёт
     let low = 0; for (let i = 2; i < x.length; i += 3) low = Math.min(low, x[i]);
     P.mesh.position.z = -low;
-    if (heat || P.heated) {   // вид «Натяжение»: у вершины — самое растянутое из её рёбер
-      const vs = new Float64Array(S.n), sa = P.geo.getAttribute('strain');
-      if (heat) for (const { i, j, l } of S.beams) {
-        const e = Math.abs(Math.hypot(x[i * 3] - x[j * 3], x[i * 3 + 1] - x[j * 3 + 1], x[i * 3 + 2] - x[j * 3 + 2]) - l) / l / 0.01;
-        vs[i] = Math.max(vs[i], e); vs[j] = Math.max(vs[j], e);
-      }
-      P.m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) sa.array[i * 3 + k] = heat ? Math.min(1, vs[tr[k]]) : -1; });
-      sa.needsUpdate = true; P.heated = heat;
-    }
   }
 
   // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда».
@@ -411,8 +412,7 @@ export function makeTable(canvas) {
       }
     });
     const side = Math.max(x1 - x0, y1 - y0) * 1.08 + 8 * k, c = document.createElement('canvas'); c.width = c.height = size;
-    const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false;   // пиксели снимка остаются пикселями
-    cg.drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
+    c.getContext('2d').drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
     scene.background = bg; mat.visible = hintG.visible = dotsG.visible = stuff.visible = true;
     return c.toDataURL(type, 0.85);
   }
@@ -447,7 +447,6 @@ export function makeTable(canvas) {
   }
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
-  const strainView = on => { heat = on; if (P) P.still = 0; };
 
-  return { model, pose: setPose, hint, ghost, dots, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, strainView, get z() { return P?.mesh.position.z ?? 0; }, get heat() { return heat; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

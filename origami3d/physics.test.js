@@ -8,7 +8,7 @@ import { MODELS } from './models.js';
 // Проиграть модель; на каждом кадре — seen({ k, t, f, pv, st, fin, m, S, ang, soft, last }). soft — шаг с выворотом.
 const FOLD = 66, HOLD = 6;
 function play(id, seen) {
-  const md = MODELS[id], states = [sheet()]; for (const s of md.steps) states.push(step(states.at(-1), s));
+  const md = MODELS[id], states = [sheet(md.paper)]; for (const s of md.steps) states.push(step(states.at(-1), s));
   const fin = states.at(-1), m = mesh(fin), S = fromMesh(m), targets = st => (setTargets(S, creaseAngles(st, fin, m)), S.creases.map(c => c.target));
   for (let k = 1; k < states.length; k++) {
     const pv = states[k - 1], st = states[k], from = pv.folds.length, a0 = targets(pv), a1 = targets(st);

@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, liftable, guide, keyPoints, squashAt, petalAt } from './paper.js';
-import { MODELS } from './models.js';
-import { newBattle, step as tick, folded, interval, rng } from './battle.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch } from './paper.js';
+import { MODELS, LEVELS } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
 
@@ -51,15 +50,16 @@ test('толстую стопку не согнуть: пополам — 6–7 
   assert.equal(why, 'thick');
 });
 
-test('все заготовки складываются, каждый шаг что-то двигает, 3D сходится с плоской раскладкой', () => {
+test('все модели складываются из своего листа, каждый шаг что-то двигает, 3D сходится с плоской раскладкой', () => {
   for (const [id, m] of Object.entries(MODELS)) {
-    let st = sheet();
+    let st = sheet(m.paper);
+    const was = total(st);
     for (const s of m.steps) {
       const nx = step(st, s);
       assert.ok(nx, `${id}: «${s.say}» ничего не сдвинул`);
       st = nx;
     }
-    assert.ok(Math.abs(total(st) - 2) < 1e-9, `${id}: потерялась бумага`);
+    assert.ok(Math.abs(total(st) - was) < 1e-9, `${id}: потерялась бумага`);
     const flat = st.folds.map(() => Math.PI);
     for (const f of st.facets) for (const p of f.poly) {
       const q = point3(st, f, p, flat), r = ap(f.m, p);
@@ -82,75 +82,19 @@ test('проверка жеста: рядом — принят, поперёк �
   assert.ok(foldError({ from: [0, -1], to: [0, 1] }, want) > 1);
 });
 
-test('повторный сгиб ускоряет линию, но не бесконечно', () => {
-  assert.ok(interval('dog', 2) < interval('dog', 1));
-  assert.equal(interval('dog', 50), interval('dog', 99));
-});
-
-test('бой: враг ждёт первую модель, потом без новых сгибов база падает; сгиб даёт юнита сразу и линию', () => {
-  const idle = newBattle(1);
-  while (idle.t < 120) tick(idle, 1 / 30);
-  assert.ok(!idle.over && !idle.units.length, 'пока игрок читает, никто не нападает');
-  folded(idle, 'p', 'dog');
-  while (!idle.over && idle.t < 900) tick(idle, 1 / 30);
-  assert.equal(idle.over, 'lose');
-
-  const b = newBattle(1);
-  folded(b, 'p', 'dog');
-  assert.equal(b.units.filter(u => u.side === 'p').length, 1);
-  for (let i = 0; i < 30 * 6; i++) tick(b, 1 / 30);
-  assert.ok(b.units.filter(u => u.side === 'p' && u.type === 'dog').length >= 2, 'линия построила ещё пса');
-});
-
-test('бой: игрок, складывающий по модели каждые ~6 с по кругу, побеждает', () => {
-  const b = newBattle(2), order = Object.keys(MODELS);
-  let i = 0, wait = 3;
-  while (!b.over && b.t < 600) {
-    if ((wait -= 1 / 30) <= 0) { const t = order[i++ % order.length]; folded(b, 'p', t); wait = MODELS[t].steps.length * 1.2 + 1; }
-    tick(b, 1 / 30);
-  }
-  assert.equal(b.over, 'win');
-});
-
-import { judge } from './judge.js';
-import { BASES } from './models.js';
-
-test('журавлик: крылья складываются по одному плоско, потом их расправляют; одно крыло можно поднять, тело — нет', () => {
-  const steps = MODELS.crane.steps, flat = steps.slice(0, -1).reduce(step, sheet()), n = flat.folds.length;
+test('журавлик: крылья складываются по одному плоско, потом их расправляют', () => {
+  const steps = MODELS.crane.steps, flat = steps.slice(0, -1).reduce(step, sheet());
   assert.ok(flat.folds.every(f => f.angle === Math.PI), 'до «Расправь» всё сложено плоско');
   const st = step(flat, steps.at(-1));
   assert.deepEqual(st.folds.map(f => f.angle).slice(-3), [Math.PI, Math.PI * 0.55, Math.PI * 0.55]);
-  const wing = st.facets.find(f => f.hinges.at(-1) === n - 2), body = st.facets.find(f => f.hinges.at(-1) < n - 2);
-  assert.equal(liftable(st, wing), n - 2);
-  assert.equal(liftable(st, body), null);
-  const one = step(st, { lift: n - 2, angle: Math.PI });
-  assert.deepEqual(one.folds.map(f => f.angle).slice(-2), [Math.PI, Math.PI * 0.55], 'опустилось только переднее крыло');
 });
 
 test('поднятый флап, который потом ещё гнули, поднимается целиком: грани не расходятся, угол — где у бумаги', () => {
   const half = fold(sheet(), [0.5, 0], [-0.5, 0]), quarter = fold(half, [0, 0.5], [0, -0.5]);
-  const up = step(quarter, { lift: 0, angle: Math.PI / 2 }), g = guide(up, up);
+  const up = { facets: quarter.facets, folds: quarter.folds.map((f, k) => (k ? f : { ...f, angle: Math.PI / 2 })) }, g = guide(up, up);
   assert.ok(Math.max(...g.spread) < 1e-9, `грани разошлись на ${Math.max(...g.spread)}`);
   const f = up.facets.find(h => h.hinges.includes(0) && h.hinges.includes(1)), q = point3(up, f, [1, 1]);   // правый верхний угол листа
   assert.ok(Math.hypot(q[0], q[1] + 1, q[2] - 1) < 0.02, `угол в ${q.map(v => v.toFixed(3))}, а должен стоять в (0, −1, 1)`);
-});
-
-test('все основы «Свободно» складываются', () => {
-  for (const [k, b] of Object.entries(BASES)) assert.ok(b.steps.reduce((st, s) => st && step(st, s), sheet()), `основа ${k} не сложилась`);
-});
-
-test('расплющивание и лепесток своим жестом: считаются по бумаге и дают ровно шаги рецепта журавлика', () => {
-  const C = MODELS.crane.steps, at = n => C.slice(0, n).reduce(step, sheet());
-  const key = st => st.facets.map(f => [...f.poly.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]).map(v => v / f.poly.length), ...f.m, f.layer].map(v => v.toFixed(6)).join()).sort().join(';');
-  for (const [n, op, p] of [[2, squashAt, [-1, 0]], [4, squashAt, [1, 0]], [5, petalAt, [0, -1]], [7, petalAt, [0, -1]]])
-    assert.equal(key(op(at(n), p).next), key(step(at(n), C[n])), `шаг ${n + 1}: ${C[n].say}`);
-  // весь журавлик своими шагами; в журнале { op, from }, после JSON складывается так же
-  const own = [C[0], C[1], { op: 'squash', from: [-1, 0] }, { flip: true }, { op: 'squash', from: [1, 0] }, { op: 'petal', from: [0, -1] }, { flip: true }, { op: 'petal', from: [0, -1] }, ...C.slice(8)];
-  assert.equal(key(JSON.parse(JSON.stringify(own)).reduce(step, sheet())), key(C.reduce(step, sheet())));
-  const frog = squashAt(BASES.square.steps.reduce(step, sheet()), [0.5, -0.5]);   // флап квадрата: корешок под 45° к линии флапа
-  assert.ok(frog && Math.abs(bbox(frog.next)[0] + 0.5) < 1e-9, 'флап квадрата расплющивается');
-  assert.equal(squashAt(sheet(), [0, 0]), null, 'на листе нечего расплющить');
-  assert.equal(petalAt(fold(sheet(), [0, 1], [0, -1]), [0, -1]), null, 'у треугольника нет лепестка');
 });
 
 test('журавлик складывается целиком, крылья в позе торчат вверх и вниз от тела', () => {
@@ -170,87 +114,32 @@ test('обратный сгиб внутрь: кончик ложится меж
 });
 
 test('слой под рукой: половинки, лежащие рядом, — один слой', () => {
-  const bird = BASES.bird.steps.reduce(step, sheet());
+  const bird = MODELS.crane.steps.slice(0, 8).reduce(step, sheet());   // птичья основа
   const st = fold(bird, [0, 0.414], [0, 0], { layers: 1 });
   const moved = st.facets.filter(f => f.hinges.at(-1) === st.folds.length - 1);
   const side = f => Math.sign(f.poly.reduce((s, p) => s + ap(f.m, p)[0], 0));
   assert.equal(new Set(moved.map(side)).size, 2, 'сложились обе половинки');
 });
 
-test('оценка: сложнее — сильнее и реже; длинное бьёт издалека; крылатое летает', () => {
-  const easy = fold(sheet(), [0, 1], [0, -1]), eu = judge(easy, [{}]).unit;
-  const crane = MODELS.crane.steps.reduce(step, sheet()), cj = judge(crane, MODELS.crane.steps);
-  assert.ok(cj.unit.hp > eu.hp && cj.unit.every > eu.every);
-  assert.ok(cj.unit.fly, 'журавль крылатый');
-  const plane = MODELS.plane.steps.reduce(step, sheet());
-  assert.ok(judge(plane, MODELS.plane.steps).unit.range > 1, 'самолёт вытянутый');
-});
 
-test('бой: на летунов враг отвечает самолётом', () => {
-  const b = newBattle(3);
-  folded(b, 'p', 'plane');
-  while (!Object.keys(b.lines.e).length) tick(b, 1 / 30);
-  assert.deepEqual(Object.keys(b.lines.e), ['plane']);
-});
-
-test('баланс: 3 с на жест и разные модели — победа, спам моделью в один сгиб — нет', () => {
-  const half = [{ from: [0, 1], to: [0, -1] }], cost = id => MODELS[id].steps.length * 3.4 + 0.45;
-  MODELS.tst_half = { steps: half, unit: judge(half.reduce(step, sheet()), half).unit };
-  const wins = (...ids) => {
-    let w = 0;
-    for (let s = 1; s <= 10; s++) {
-      const b = newBattle(s * 7919);
-      let k = 0, next = cost(ids[0]);
-      while (!b.over && b.t < 480) {
-        tick(b, 1 / 60);
-        if (b.t >= next) { folded(b, 'p', ids[k++ % ids.length]); next = b.t + cost(ids[k % ids.length]); }
-      }
-      w += b.over === 'win';
-    }
-    return w;
-  };
-  assert.ok(wins('dog', 'cat', 'cup', 'plane') >= 9);
-  assert.equal(wins('tst_half'), 0);
-  delete MODELS.tst_half;
-});
-
-test('оценка: приподнятый флап — ещё не крылья, два отдельных — крылья', () => {
-  const fly = (...steps) => !!judge(steps.reduce(step, sheet()), steps).unit.fly;
-  const half = { from: [0, 1], to: [0, -1] }, L = { from: [-1, 0], to: [0, 0] }, R = { from: [1, 0], to: [0, 0] };
-  assert.ok(!fly(half, { lift: 0, angle: Math.PI - 0.035 }), 'пополам, приподнято на 2°');
-  assert.ok(!fly(half, { lift: 0, angle: Math.PI / 2 }), 'пополам, раскрыто книжкой');
-  assert.ok(!fly(L, R, { lift: 0, angle: Math.PI / 2 }), 'поднято одно крыло');
-  assert.ok(fly(L, R, { lift: 0, angle: Math.PI / 2 }, { lift: 1, angle: Math.PI / 2 }), 'подняты оба');
-  assert.ok(fly(...MODELS.plane.steps) && fly(...MODELS.crane.steps));
-});
-
-test('своя модель после сохранения складывается так же: случайные сгибы на всех основах', () => {
-  const rnd = rng(7), pick = a => a[Math.floor(rnd() * a.length)], key = st => st.facets.map(f => `${f.m}|${f.layer}`).join(';');
-  for (const [id, base] of Object.entries(BASES)) for (let n = 0; n < 4; n++) {
-    const start = base.steps.reduce(step, sheet()), log = [];
-    let st = start;
-    for (let k = 0; k < 12 && log.length < 3; k++) {
-      const pts = keyPoints(st), s = { from: pick(pts), to: pick(pts), ...pick([{}, { mountain: true }, { place: 'inside' }, { layers: 1 }]) }, next = step(st, s);
-      if (next) { st = next; log.push(s); }
-    }
-    const again = JSON.parse(JSON.stringify(log)).reduce((a, s) => a && step(a, s), start);
-    assert.ok(again && key(again) === key(st), `${id}: ${JSON.stringify(log)}`);
+test('уровни: цель — силуэт модели; раньше времени он не складывается, кроме расправленных крыльев', () => {
+  for (const id of LEVELS) {
+    const steps = MODELS[id].steps, path = steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(MODELS[id].paper)]), fin = path.at(-1);
+    assert.ok(shapeMatch(fin, fin) > 0.999, id);
+    path.slice(0, -1).forEach((st, i) => {
+      if (!steps.slice(i).every(s => s.open)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
+    });
   }
 });
 
-test('бой: летуна не бьёт ближний бой, броня режет урон, колючки ранят в ответ', () => {
-  const b = newBattle(1);
-  MODELS.tst_fly = { unit: { hp: 100, atk: 0, range: 0.5, speed: 0, cd: 9, every: 99, fly: true } };
-  MODELS.tst_hit = { unit: { hp: 100, atk: 10, range: 0.5, speed: 0, cd: 1, every: 99 } };
-  MODELS.tst_arm = { unit: { hp: 100, atk: 0, range: 0.5, speed: 0, cd: 9, every: 99, armor: 0.5, thorns: 0.5 } };
-  b.units.push({ id: 90, side: 'e', type: 'tst_fly', x: 8, lane: 0, hp: 100, max: 100, cd: 0, hit: 0 });
-  b.units.push({ id: 91, side: 'p', type: 'tst_hit', x: 8.2, lane: 0, hp: 100, max: 100, cd: 0, hit: 0 });
-  tick(b, 0.01);
-  assert.equal(b.units.find(u => u.id === 90).hp, 100, 'летун цел');
-  b.units = [{ id: 92, side: 'e', type: 'tst_arm', x: 8, lane: 0, hp: 100, max: 100, cd: 0, hit: 0 },
-    { id: 93, side: 'p', type: 'tst_hit', x: 8.2, lane: 0, hp: 100, max: 100, cd: 0, hit: 0 }];
-  tick(b, 0.01);
-  assert.equal(b.units.find(u => u.id === 92).hp, 95);
-  assert.equal(b.units.find(u => u.id === 93).hp, 95);
-  for (const k of ['tst_fly', 'tst_hit', 'tst_arm']) delete MODELS[k];
+test('силуэт не зависит от места и поворота, а отпечаток различает выворот и сгиб долиной', () => {
+  const sq = sheet([[[-1, -1], [1, -1], [1, 1], [-1, 1]]]), tri = fold(sq, [1, 1], [-1, -1]);
+  assert.ok(shapeMatch(fold(sq, [-1, 1], [1, -1]), tri) > 0.999, 'другой диагональю — тот же треугольник');
+  assert.ok(shapeMatch(fold(sq, [1, 1], [-1, 1]), fold(sq, [-1, 1], [-1, -1])) > 0.999, 'пополам поперёк — тот же прямоугольник');
+  assert.ok(shapeMatch(fold(sq, [1, 1], [0, 0]), tri) < 0.92, 'уголок к центру — не треугольник');
+  const C = MODELS.crane.steps, path = C.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet()]);
+  assert.equal(new Set(path.map(shapeKey)).size, path.length, 'все шаги журавлика различимы');
+  const valley = fold(path[9], C[9].from, C[9].to);   // тот же сгиб без выворота: кончик ложится сверху, а не внутрь
+  assert.notEqual(shapeKey(valley), shapeKey(path[10]));
+  assert.equal(shapeKey(JSON.parse(JSON.stringify(path[10]))), shapeKey(path[10]), 'отпечаток считается по самой бумаге');
 });
