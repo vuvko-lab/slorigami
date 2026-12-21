@@ -76,7 +76,7 @@ function redraw() {
   const s = desk.anim || desk.drag || desk.done ? null : hintAt()?.s;
   table.hint(desk.st, s); table.ghost(desk.st, s ? ghostOf(desk.st, s) : null);
   const pts = desk.anim || desk.done ? [] : keyPoints(desk.st);
-  table.dots(desk.st, pts.length > 30 ? [] : pts);   // у сложной фигурки точки привязки — сплошная рябь
+  table.dots(desk.st, pts);
   say();
   if (s?.flip) setTimeout(() => { if (!busy() && hintAt()?.s === s) doStep(s); }, 350);   // переворот по подсказке — сам
 }
@@ -278,10 +278,9 @@ tc.addEventListener('pointermove', ev => {
   const fix = !ev.altKey && spoiled(pv) && tidy(d.from, d.to, o); if (fix) { d.to = fix.to; pv = fix.st; }
   d.opts = o;
   table.marker(d.to);
-  // невозможный сгиб: причина словами и красная линия сгиба
+  // невозможный сгиб: красная линия сгиба, причина словами — если так и отпустит (по пути рука проходит и такие места)
   const bad = pv ? check(pv) : far ? [{ k: 'none' }] : [], ok = pv && !bad.length ? pv : null;
-  const msg = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? 'Так не сложить'}</span>` : '';
-  if (msg !== desk.msg) { desk.msg = msg; say(); }
+  d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? 'Так не сложить'}</span>` : '';
   table.hint(desk.st, bad.length && far ? { from: d.from, to: d.to, bad: true } : null);
   desk.preview = ok;
   table.model(ok || desk.st, colors());
@@ -302,7 +301,7 @@ tc.addEventListener('pointerup', ev => {
     sfx.miss(); desk.msg = '<span class="bad">Тяни дальше, до конца стрелки</span>';
     return animate(desk.st, d.next, d.shown, 0, 0.3, redraw);
   }
-  if (!d.to || !pv) return redraw();
+  if (!d.to || !pv) { if (d.why) { desk.msg = d.why; sfx.miss(); } return redraw(); }
   const s = nexts().find(s => !s.open && foldError(d, s) < 1);   // сложил почти как в рецепте — ложится точно по рецепту
   if (s) return doStep(s, d.shown);
   commit(pv, d.shown, 0.3);

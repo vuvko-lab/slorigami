@@ -83,7 +83,7 @@ export function makeTable(canvas) {
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
   sun.position.set(-2, -3, 6); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 15 });
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
   scene.add(sun);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
@@ -130,7 +130,7 @@ export function makeTable(canvas) {
   const fiber = noiseTexture();
   const paper = new THREE.Group(); scene.add(paper);
   const hintG = new THREE.Group(); hintG.renderOrder = 1; scene.add(hintG);   // подсказки — всегда поверх бумаги
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 20), new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false }));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 40), new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false }));
   dot.renderOrder = 1; dot.visible = false; scene.add(dot);
 
   // Лист — одна сетка с общими вершинами (sim.js), порваться она не может. Рука ведёт лист по шагу движка (paper.guide),
@@ -140,21 +140,25 @@ export function makeTable(canvas) {
   const texs = new Map(), texOf = c => {
     if (!texs.has(c)) {
       const t = new THREE.CanvasTexture(c), r = (c.per ?? 2.5) / 2.5;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       t.repeat.set(r, r * c.width / c.height); t.offset.set(0.5, 0.5);
       texs.set(c, t);
     }
     return texs.get(c);
   };
   // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
+  // Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
   const inked = sh => {
     sh.vertexShader = 'attribute float edge;\nvarying float vEdge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge;');
-    sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 1.6, vEdge / max(fwidth(vEdge), 1e-6)));');
+    sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
+  vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
   };
   const matFor = (side, lvl) => {
     const k = side + ':' + lvl;
     if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshStandardMaterial({
-      map: sides[side].map, color: sides[side].color, side: side ? THREE.BackSide : THREE.FrontSide, roughness: 0.92, flatShading: true,
+      map: sides[side].map, color: sides[side].color, side: side ? THREE.BackSide : THREE.FrontSide, roughness: 0.92,
       polygonOffset: true, polygonOffsetFactor: -LAYER.slope * lvl, polygonOffsetUnits: -LAYER.units * lvl,
     }), { onBeforeCompile: inked, userData: { lvl } }));
     return mats.get(k);
@@ -178,9 +182,11 @@ export function makeTable(canvas) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
     geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
+    const slot = new Map(), sl = Int32Array.from(m.tris.flatMap(t => t.slice(0, 3).map(v => { const k = v + ',' + t[3]; if (!slot.has(k)) slot.set(k, slot.size); return slot.get(k); })));
     const pm = new THREE.Mesh(geo, []); pm.castShadow = true; paper.add(pm);
     const left = new Map(); m.tris.forEach(([, a, b, f]) => left.set(a + ',' + b, f));
-    P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)) };
+    P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)), sl, ns: new Float64Array(slot.size * 3) };
     pose.dirty = true;
   }
   const anglesOf = st => { if (!P.ang.has(st)) P.ang.set(st, creaseAngles(st, P.fin, P.m)); return P.ang.get(st); };
@@ -232,6 +238,18 @@ export function makeTable(canvas) {
     const pos = P.geo.getAttribute('position'), x = S.x;
     P.m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) pos.array[i * 9 + k * 3 + j] = x[tr[k] * 3 + j]; });
     pos.needsUpdate = true; P.geo.computeBoundingSphere();
+    // нормаль вершины — среднее по треугольникам её грани: внутри грани гладко, на складке — излом
+    const nrm = P.geo.getAttribute('normal').array, ns = P.ns.fill(0), sl = P.sl, a = pos.array;
+    for (let i = 0; i < sl.length; i += 3) {
+      const o = i * 3, u = [a[o + 3] - a[o], a[o + 4] - a[o + 1], a[o + 5] - a[o + 2]], w = [a[o + 6] - a[o], a[o + 7] - a[o + 1], a[o + 8] - a[o + 2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) ns[sl[i + k] * 3 + j] += n[j];
+    }
+    for (let i = 0; i < sl.length; i++) {
+      const q = sl[i] * 3, L = Math.hypot(ns[q], ns[q + 1], ns[q + 2]) || 1;
+      for (let j = 0; j < 3; j++) nrm[i * 3 + j] = ns[q + j] / L;
+    }
+    P.geo.getAttribute('normal').needsUpdate = true;
     // флап уходит под лист (гора, выворот, переворот) — рука приподнимает модель, сквозь стол бумага не идёт
     let low = 0; for (let i = 2; i < x.length; i += 3) low = Math.min(low, x[i]);
     P.mesh.position.z = -low;
@@ -258,22 +276,23 @@ export function makeTable(canvas) {
       dash.position.set(p0[0] + d[0] * (t + 0.03), p0[1] + d[1] * (t + 0.03), z); dash.rotation.z = ang;
       hintG.add(dash);
       if (s.mountain) {
-        const pt = new THREE.Mesh(new THREE.CircleGeometry(0.011, 8), dashM);
+        const pt = new THREE.Mesh(new THREE.CircleGeometry(0.011, 16), dashM);
         pt.position.set(p0[0] + d[0] * (t + 0.1), p0[1] + d[1] * (t + 0.1), z); hintG.add(pt);
       }
     }
     if (s.bad) return;
-    const pts = [];
+    // короткий шаг — низкая дуга и мельче кольцо с наконечником, иначе они больше самого хода и сливаются в петлю
+    const pts = [], L = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), h = Math.min(0.35, L / 2), sc = Math.max(0.45, Math.min(1, L / 0.35));
     for (let i = 0; i <= 24; i++) {
       const t = i / 24;
-      pts.push(new THREE.Vector3(s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t, z + Math.sin(Math.PI * t) * 0.35 * (s.mountain ? -0.4 : 1)));
+      pts.push(new THREE.Vector3(s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t, z + Math.sin(Math.PI * t) * h * (s.mountain ? -0.4 : 1)));
     }
     const curve = new THREE.CatmullRomCurve3(pts), end = curve.getPoint(1), tan = curve.getTangent(1), grab = new THREE.Group();
     for (const [color, w] of [['#ffffff', 0.012], [ACCENT, 0]]) {   // белая подложка, сверху акцент
       const arrM = new THREE.MeshBasicMaterial({ color, depthTest: false }), o = w ? 0 : 1;
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.014 + w, 6), arrM), head = new THREE.Mesh(new THREE.ConeGeometry(0.045 + w * 1.6, 0.12 + w * 2, 12), arrM);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, (0.014 + w) * sc, 12), arrM), head = new THREE.Mesh(new THREE.ConeGeometry((0.045 + w * 1.6) * sc, (0.12 + w * 2) * sc, 32), arrM);
       head.position.copy(end); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.05 - w, 0.078 + w, 24), arrM);
+      const ring = new THREE.Mesh(new THREE.RingGeometry((0.05 - w) * sc, (0.078 + w) * sc, 64), arrM);
       for (const x of [tube, head, ring]) x.renderOrder = 1 + o;
       grab.add(ring); hintG.add(tube, head);
     }
@@ -283,8 +302,8 @@ export function makeTable(canvas) {
 
   // Призрак сгиба (как у Андрея): то, что сдвинется, подкрашено, где ляжет — светлое пятно с пунктирной каймой и кольцо
   // в точке, куда класть угол. Холст по рамке пятна лежит плоско над стопкой: поверх бумаги, под стрелкой.
-  const gc = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), gtex = new THREE.CanvasTexture(gc);
-  gtex.colorSpace = THREE.SRGBColorSpace;
+  const G = 2048, gc = Object.assign(document.createElement('canvas'), { width: G, height: G }), gtex = new THREE.CanvasTexture(gc);
+  gtex.colorSpace = THREE.SRGBColorSpace; gtex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const ghostM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: gtex, transparent: true, depthTest: false, depthWrite: false }));
   ghostM.renderOrder = 0.5; ghostM.visible = false; scene.add(ghostM);
   const inConvex = (q, p) => {
@@ -307,11 +326,11 @@ export function makeTable(canvas) {
     if (!ghostM.visible) return;
     const all = [...g.from, ...g.to].flat(), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
     const S = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 0.2, cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-    const c = gc.getContext('2d'), k = 512 / S, P = p => [(p[0] - cx + S / 2) * k, (cy + S / 2 - p[1]) * k];
+    const c = gc.getContext('2d'), k = G / S, P = p => [(p[0] - cx + S / 2) * k, (cy + S / 2 - p[1]) * k];
     const path = polys => { c.beginPath(); for (const q of polys) { q.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...P(p))); c.closePath(); } };
-    c.clearRect(0, 0, 512, 512); c.lineCap = c.lineJoin = 'round';
-    path(g.from); c.fillStyle = 'rgba(115,45,114,.3)'; c.fill();
-    path(g.to); c.fillStyle = 'rgba(255,240,228,.62)'; c.fill();
+    c.clearRect(0, 0, G, G); c.lineCap = c.lineJoin = 'round';
+    path(g.from); c.fillStyle = 'rgba(115,45,114,.22)'; c.fill();
+    path(g.to); c.fillStyle = 'rgba(255,240,228,.32)'; c.fill();
     const edges = rim(g.to);
     c.setLineDash([k * 0.05, k * 0.035]);
     for (const [w, col] of [[k * 0.032, '#fff'], [k * 0.016, ACCENT]]) {
@@ -326,13 +345,17 @@ export function makeTable(canvas) {
   }
   // точки на углах и серединах рёбер — куда липнет рука («Свободно»)
   const dotsG = new THREE.Group(); scene.add(dotsG);
-  const dotGeo = [new THREE.RingGeometry(0.014, 0.022, 12), new THREE.CircleGeometry(0.015, 12)];
-  const dotMat = ['#100b27', '#ffffff'].map((color, i) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: i ? 0.9 : 0.5 }));
+  const dotGeo = [new THREE.CircleGeometry(0.024, 32), new THREE.CircleGeometry(0.016, 32)];
+  const dotMat = ['#100b27', '#ffffff'].map(color => new THREE.MeshBasicMaterial({ color, depthTest: false }));
   function dots(st, pts) {
     dotsG.clear();
     if (!st) return;
     const z = (stackHeight(st) + 2) * THICK + 0.003;
-    for (const p of pts) for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.renderOrder = 1; dotsG.add(o); }
+    for (const p of pts) {   // в тесноте точка мельче, чтобы не закрыть бумагу: не больше трети расстояния до соседней
+      const near = Math.min(...pts.map(q => q === p ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1])));
+      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024));
+      for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; dotsG.add(o); }
+    }
   }
 
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
