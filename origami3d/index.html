@@ -60,6 +60,7 @@
   #goal.done span { color: var(--mint); }
   #dock { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   #dock .btn.on { background: var(--mint); color: var(--night); box-shadow: inset 0 -4px 0 var(--teal); }
+  #dock .btn.no { opacity: .45; }
   #dock select { max-width: 150px; font: 800 14px Nunito, system-ui, sans-serif; }
   #toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 10px); background: var(--night); color: var(--cream); padding: 9px 16px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92%; text-align: center; }
   #toast.show { opacity: .95; transform: translate(-50%, 0); }
@@ -118,7 +119,7 @@
 
   @media (max-height: 760px) { .card2 { padding: 12px 16px; } }
   @media (max-width: 760px) {   /* телефон */
-    #dock { gap: 6px; } #dock .btn { padding: 0 10px; }
+    #dock { gap: 6px; } #dock .btn { padding: 0 10px; } #dock select { max-width: 112px; }   /* док в два ряда */
     #hud b { font-size: 19px; }
     #bubble b { font-size: 17px; }
     #goal { width: 84px; } #goal canvas { width: 72px; height: 72px; }
@@ -154,6 +155,7 @@
     <button class="btn" data-act="left" title="Повернуть на 45° против часовой (Q)" aria-label="Повернуть влево"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M5 4v4h4"/></svg></button>
     <button class="btn" data-act="right" title="Повернуть на 45° по часовой (E)" aria-label="Повернуть вправо"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v4h-4"/></svg></button>
     <button class="btn" data-act="flip" title="Перевернуть лист (F)"><svg viewBox="0 0 24 24"><path d="M4 9h13l-4-4"/><path d="M20 15H7l4 4"/></svg>Перевернуть</button>
+    <button class="btn" data-act="inside" aria-pressed="false" title="Обратный сгиб (I): клапан в два слоя уходит внутрь, между слоями"><svg viewBox="0 0 24 24"><path d="M4 20 12 4l8 16"/><path d="m9 14 3 6 3-6"/></svg>Внутрь</button>
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <select id="paperSel" class="btn" aria-label="Бумага" title="Бумага: рисунок снаружи, ровный цвет внутри"></select>
     <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>

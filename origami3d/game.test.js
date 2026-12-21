@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage } from './paper.js';
-import { MODELS, LEVELS, sayTurned, par } from './models.js';
+import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
 
@@ -229,4 +229,17 @@ test('главы: каждая начинается там, где кончил�
     assert.equal(seq.reduce((n, m) => n + m.steps.length, 0), MODELS[of].steps.length, `${of}: главы покрывают всю модель`);
     assert.ok(!seq.at(-1).stage && seq.slice(0, -1).every(m => m.stage), `${of}: 3D-финал только у последней главы`);
   }
+});
+
+test('сложность по эталону растёт не больше чем на метку за уровень', () => {
+  const d = LEVELS.map(id => difficulty(MODELS[id]));
+  for (let i = 1; i < d.length; i++) assert.ok(d[i] - d[i - 1] <= 1, `${LEVELS[i - 1]} ${d[i - 1]} → ${LEVELS[i]} ${d[i]}`);
+});
+
+test('«Внутрь»: обратный сгиб — тот же силуэт, что у долины, но другой отпечаток; рецепт ступеньки его и ждёт', () => {
+  const m = MODELS.inside, path = pathOf(m), s = m.steps[0];
+  const valley = fold(path[0], s.from, s.to), inside = fold(path[0], s.from, s.to, { place: 'inside' });
+  assert.ok(shapeMatch(valley, inside) > 0.999 && shapeKey(valley) !== shapeKey(inside));
+  assert.equal(shapeKey(inside), shapeKey(path.at(-1)), 'рецепт — обратный сгиб');
+  assert.deepEqual(check(inside), []);
 });

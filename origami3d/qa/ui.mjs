@@ -17,13 +17,14 @@ const at = (p, q) => p.ev(`ori.toScreen(${JSON.stringify(q)})`);
 const click = async (p, sel) => { await p.ev(`document.querySelector('${sel}').click()`); await tick(p, 3); };
 const shown = (p, sel) => p.ev(`!document.querySelector('${sel}').hidden`);
 const shot = async (p, name, width, height) => { const s = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } }); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
-const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open })))))`);
+const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open, place: s.place })))))`);
 const empty = p => p.ev(`(() => { const c = document.querySelector('#table'), r = c.getBoundingClientRect(); for (let y = r.bottom - 40; y > r.top; y -= 15) for (let x = r.left + 10; x < r.right - 140; x += 15) if (document.elementFromPoint(x, y) === c && !ori.table.pick({ clientX: x, clientY: y })) return [x, y]; })()`);   // пустой стол
 // сложить модель одними жестами, как игрок без подсказки: от начала шага до его конца, переворот — клавишей F
 async function foldAll(p, id, from = 0, to = Infinity) {
   for (const s of (await steps(p, id)).slice(from, to)) {
     if (s.open) break;
     if (s.flip) { await key(p, 'f'); await tick(p, 60); continue; }
+    if (s.place) await key(p, 'i');   // обратный сгиб — чипом «Внутрь», как игрок
     await drag(p, await at(p, s.from), await at(p, s.to), s.from && Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) > 0.6 ? 100 : 90);
   }
 }
@@ -184,6 +185,32 @@ await key(p, 'f'); await tick(p, 60);
 {
   const pos = await p.ev("ori.posOn('crane7')"), placed = await toHole(p); await tick(p, 200);
   ok('заднее крыло переворотом и долиной — рецепт на месте, крылья готовы', pos === 2 && placed && await shown(p, '#win'), `шаг ${pos}`);
+}
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
+// «Внутрь» (разбор критика, п. 8): в «Свободно» база и ноги, чип «Внутрь», кончик ноги вверх — шея выворачивается
+p = await open(U + '#free', 1280, 800); await tick(p, 10);
+{
+  const C = await steps(p, 'crane');
+  for (const s of C.slice(0, 9)) { if (s.flip) { await key(p, 'f'); await tick(p, 60); } else await drag(p, await at(p, s.from), await at(p, s.to), 100); }
+  await click(p, '[data-act=inside]');
+  const lit = await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')");
+  await drag(p, await at(p, C[9].from), await at(p, C[9].to), 120);
+  ok('«Внутрь» в «Свободно»: шея журавлика выворачивается без рецепта, чип потом гаснет', lit && (await p.ev("ori.posOn('crane')")) === 10 && !(await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')")), `шаг ${await p.ev("ori.posOn('crane')")}`);
+}
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+// ступенька «Внутрь»: подсказка мигает чипом; обычным сгибом не пройти, обратным — победа
+p = await open(U + '#play=inside', 1280, 800); await tick(p, 10);
+{
+  const [S] = await steps(p, 'inside');
+  await key(p, 'h'); await tick(p, 10);
+  const pulse = await p.ev("document.querySelector('[data-act=inside]').classList.contains('pulse')");
+  await key(p, 'h'); await key(p, 'h');
+  await drag(p, await at(p, S.from), await at(p, S.to), 100);
+  const plain = await p.ev("ori.posOn('inside')"); await key(p, 'z'); await tick(p, 60);
+  await key(p, 'i'); await drag(p, await at(p, S.from), await at(p, S.to), 100);
+  const placed = await toHole(p); await tick(p, 40);
+  ok('ступенька «Внутрь»: чип мигает подсказкой, обычный сгиб не тот, обратный влезает', pulse && plain === null && placed && await shown(p, '#win'), `мигает ${pulse}, обычный ${plain}`);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
