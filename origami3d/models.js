@@ -40,8 +40,14 @@ const squash = (tip, to, mover, stay, hinge, say) => ({
 // Бок — два слоя на одной линии: передний гнётся за середину, нижний навстречу, каждый в sin 22,5° от подъёма.
 const T225 = Math.tan(Math.PI / 8), S225 = Math.sin(Math.PI / 8);
 const MIDDLE = { L: s => Math.abs(s[1]) < T225 * (s[0] + 1), R: s => Math.abs(s[1]) < T225 * (1 - s[0]) };
+// via — как к лепестку приходит настоящая бумага (разбор критика, п. 7): змей (нижние края к середине), верх вниз по
+// линии змея. Лист на этом пути — всё ещё этот шаг; opt — сгиб узнаётся, но подсказка его не предлагает.
 const petal = (left, right, front, say) => ({
-  from: [0, -1], to: [0, 2 * H + 1], say, parts: [
+  from: [0, -1], to: [0, 2 * H + 1], say, via: [
+    { from: [-0.5, -0.5], to: [0, H], layers: 1, say: 'Змей: левый край к середине' },
+    { from: [0.5, -0.5], to: [0, H], layers: 1, say: 'Змей: правый край к середине' },
+    { from: [0, 0], to: [0, 2 * H], layers: 1, opt: true, say: 'Верх вниз по линии змея' },
+  ], parts: [
     ...[[-0.5, left], [0.5, right]].flatMap(([x, q]) => [
       { from: [x, -0.5], to: [0, H], sel: i => quad(q)(i) && AROUND[front](i.s), rate: -S225 },
       { from: [x, -0.5], to: [0, H], sel: i => quad(q)(i) && !AROUND[front](i.s), rate: S225 },

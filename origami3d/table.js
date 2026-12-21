@@ -278,8 +278,10 @@ export function makeTable(canvas) {
     P.mesh.position.z = -low;
   }
 
-  // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда».
-  function hint(st, s) {
+  // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда». lite — только кольцо «бери тут».
+  // Значки (кольцо, пунктир, точки, маркер) меряются в u: камера приблизила место — на экране они того же размера.
+  let u = 1;
+  function hint(st, s, lite = false) {
     for (const o of hintG.children) o.geometry?.dispose();
     hintG.clear();
     if (!st || !s || s.flip || !s.from) return;
@@ -294,18 +296,19 @@ export function makeTable(canvas) {
     // невозможный сгиб — красная линия без стрелки; поза (крылья расправить) — стрелка без линии
     const col = s.bad ? '#ff3b30' : s.mountain ? '#e2574c' : '#2f7fd8', dashM = new THREE.MeshBasicMaterial({ color: col, depthTest: false });
     const ang = Math.atan2(d[1], d[0]);
-    for (let t = lo; t < hi && !s.open; t += s.mountain ? 0.13 : 0.1) {
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(s.mountain ? 0.07 : 0.06, 0.018), dashM);
-      dash.position.set(p0[0] + d[0] * (t + 0.03), p0[1] + d[1] * (t + 0.03), z); dash.rotation.z = ang;
+    for (let t = lo; t < hi && !s.open && !lite; t += (s.mountain ? 0.13 : 0.1) * u) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry((s.mountain ? 0.07 : 0.06) * u, 0.018 * u), dashM);
+      dash.position.set(p0[0] + d[0] * (t + 0.03 * u), p0[1] + d[1] * (t + 0.03 * u), z); dash.rotation.z = ang;
       hintG.add(dash);
       if (s.mountain) {
-        const pt = new THREE.Mesh(new THREE.CircleGeometry(0.011, 16), dashM);
-        pt.position.set(p0[0] + d[0] * (t + 0.1), p0[1] + d[1] * (t + 0.1), z); hintG.add(pt);
+        const pt = new THREE.Mesh(new THREE.CircleGeometry(0.011 * u, 16), dashM);
+        pt.position.set(p0[0] + d[0] * (t + 0.1 * u), p0[1] + d[1] * (t + 0.1 * u), z); hintG.add(pt);
       }
     }
     if (s.bad) return;
     // короткий шаг — низкая дуга и мельче кольцо с наконечником, иначе они больше самого хода и сливаются в петлю
-    const pts = [], L = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), h = Math.min(0.35, L / 2), sc = Math.max(0.45, Math.min(1, L / 0.35));
+    // в уровне камера смотрит сверху: дуга в перспективе гнулась бы вбок — стрелка прямая, лежит на бумаге
+    const pts = [], L = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), h = fit ? 0 : Math.min(0.35 * u, L / 2), sc = Math.max(0.45, Math.min(1, L / 0.35 / u)) * u;
     for (let i = 0; i <= 24; i++) {
       const t = i / 24;
       pts.push(new THREE.Vector3(s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t, z + Math.sin(Math.PI * t) * h * (s.mountain ? -0.4 : 1)));
@@ -317,7 +320,7 @@ export function makeTable(canvas) {
       head.position.copy(end); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
       const ring = new THREE.Mesh(new THREE.RingGeometry((0.05 - w) * sc, (0.078 + w) * sc, 64), arrM);
       for (const x of [tube, head, ring]) x.renderOrder = 1 + o;
-      grab.add(ring); hintG.add(tube, head);
+      grab.add(ring); if (!lite) hintG.add(tube, head);
     }
     grab.position.set(s.from[0], s.from[1], z); grab.name = 'grab';
     hintG.add(grab);
@@ -340,14 +343,14 @@ export function makeTable(canvas) {
     path(g.from); c.fillStyle = 'rgba(115,45,114,.22)'; c.fill();
     path(g.to); c.fillStyle = 'rgba(255,240,228,.32)'; c.fill();
     const edges = rim(g.to);
-    c.setLineDash([k * 0.05, k * 0.035]);
-    for (const [w, col] of [[k * 0.032, '#fff'], [k * 0.016, ACCENT]]) {
+    c.setLineDash([k * 0.05 * u, k * 0.035 * u]);
+    for (const [w, col] of [[k * 0.032 * u, '#fff'], [k * 0.016 * u, ACCENT]]) {
       c.lineWidth = w; c.strokeStyle = col; c.beginPath();
       for (const [a, b] of edges) { c.moveTo(...P(a)); c.lineTo(...P(b)); }
       c.stroke();
     }
     c.setLineDash([]);
-    if (g.at) for (const [w, col] of [[k * 0.034, '#fff'], [k * 0.017, ACCENT]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(...P(g.at), k * 0.055, 0, 7); c.stroke(); }
+    if (g.at) for (const [w, col] of [[k * 0.034 * u, '#fff'], [k * 0.017 * u, ACCENT]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(...P(g.at), k * 0.055 * u, 0, 7); c.stroke(); }
     gtex.needsUpdate = true;
     ghostM.scale.set(S, S, 1); ghostM.position.set(cx, cy, (stackHeight(st) + 2) * THICK + 0.003);
   }
@@ -355,13 +358,14 @@ export function makeTable(canvas) {
   const dotsG = new THREE.Group(); piece.add(dotsG);
   const dotGeo = [new THREE.CircleGeometry(0.024, 32), new THREE.CircleGeometry(0.016, 32)];
   const dotMat = ['#100b27', '#ffffff'].map(color => new THREE.MeshBasicMaterial({ color, depthTest: false }));
-  function dots(st, pts) {
+  function dots(st, pts, dim = false) {   // dim — подсказка на экране: точки бледнеют, чтобы не спорить с ней
     dotsG.clear();
+    for (const m of dotMat) { m.transparent = dim; m.opacity = dim ? 0.3 : 1; m.needsUpdate = true; }
     if (!st) return;
     const z = (stackHeight(st) + 2) * THICK + 0.003;
     for (const p of pts) {   // в тесноте точка мельче, чтобы не закрыть бумагу: не больше трети расстояния до соседней
       const near = Math.min(...pts.map(q => q === p ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1])));
-      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024));
+      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u;
       for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; dotsG.add(o); }
     }
   }
@@ -448,25 +452,38 @@ export function makeTable(canvas) {
 
   function marker(p) {
     dot.visible = !!p;
-    if (p) dot.position.set(p[0], p[1], 0.06);
+    if (p) { dot.position.set(p[0], p[1], 0.06); dot.scale.setScalar(u); }
   }
 
   // Уровень: камера строго сверху и неподвижна, в кадре поле box = [x0, y0, x1, y1] с запасом 10 %.
   // null — «Свободно»: вид крутится и приближается.
   let fit = null;
   function frame(box) {
-    fit = box; controls.enabled = !box;
+    fit = box; zoomAt = null; u = 1; controls.enabled = !box;
     if (!box) stuff.arrange(null);
     placeCam();
   }
-  function placeCam() {
+  // Высота камеры над полем fit; zoom — подсказка приближает место короткого шага ({ x, y, k }: центр на столе и во
+  // сколько раз ближе), камера едет туда плавно, а вещи стоят, где стояли.
+  let zoomAt = null, glide = null;
+  const camH = () => { const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360); return Math.max((y1 - y0) / 2 / t, (x1 - x0) / 2 / (t * camera.aspect)) * 1.06; };   // запас по краям — по 3 %
+  function placeCam(smooth = false) {
     if (!fit || standTo) return;
-    const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360), H = Math.max((y1 - y0) / 2 / t, (x1 - x0) / 2 / (t * camera.aspect)) * 1.06;   // запас по краям — по 3 %
-    goal = null; camera.position.set((x0 + x1) / 2, (y0 + y1) / 2 - H * 1e-3, H); controls.target.set((x0 + x1) / 2, (y0 + y1) / 2, 0); camera.lookAt(controls.target);
+    const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360), H = camH(), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const z = zoomAt ?? { x: cx, y: cy, k: 1 }, h = H / z.k, pos = new THREE.Vector3(z.x, z.y - h * 1e-3, h), aim = new THREE.Vector3(z.x, z.y, 0);
+    goal = null;
+    if (smooth) { glide = { pos, aim }; return; }
+    glide = null; camera.position.copy(pos); controls.target.copy(aim); camera.lookAt(aim);
     camera.updateMatrixWorld();   // toScreen верен ещё до первого кадра
-    const hy = H * t, hx = hy * camera.aspect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const hy = H * t, hx = hy * camera.aspect;
     stuff.arrange(fit, [cx - hx, cy - hy, cx + hx, cy + hy]);
   }
+  function zoom(z) {   // до hint, ghost и dots: значки рисуются в размер нового вида
+    u = 1 / (z?.k ?? 1);
+    if (JSON.stringify(z) === JSON.stringify(zoomAt)) return;
+    zoomAt = z; placeCam(true);
+  }
+  const scale = () => fit ? canvas.clientHeight / (2 * camH() * Math.tan(camera.fov * Math.PI / 360)) : 0;   // пикселей на единицу стола без приближения
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -491,6 +508,10 @@ export function makeTable(canvas) {
       piece.matrix.makeRotationZ(PT.a * (1 - stand) + (face + spin) * stand).setPosition(PT.x, PT.y, 0); piece.matrixWorldNeedsUpdate = true;
       controls.target.lerp(aimAt.set(PT.x, PT.y, stand * aimZ), 0.08);
     } else if (!fit) controls.target.set(0, 0, 0);
+    if (glide && fit && !standTo) {   // подсказка приближает или отпускает место: камера едет, глядя строго вниз
+      camera.position.lerp(glide.pos, 0.14); controls.target.lerp(glide.aim, 0.14); camera.lookAt(controls.target);
+      if (camera.position.distanceTo(glide.pos) < 1e-3) { camera.position.copy(glide.pos); controls.target.copy(glide.aim); camera.lookAt(glide.aim); glide = null; }
+    }
     const g = hintG.getObjectByName('grab');
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
@@ -579,5 +600,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

@@ -20,7 +20,7 @@ const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origa
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
 // T — где лежит поделка: координаты листа → стол (сдвиг x, y и поворот a). hole — дырка на столе, к листу не привязана.
-const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: false, help: false, target: null, armed: false, done: false, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null };
+const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, target: null, armed: false, done: false, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null };
 const busy = () => desk.anim || desk.drag || desk.move;
 const model = () => MODELS[desk.id];   // undefined — «Свободно»
 const colors = () => ({ front: paper.solid, back: paper.color, tile: paper.tile?.(), axis: !!model()?.paper });
@@ -32,16 +32,45 @@ const pathOf = id => (paths[id] ||= MODELS[id].steps.reduce((a, s) => [...a, ste
 // уровень модели: она сама или её первая глава (полка и ссылка #play=crane)
 const levelOf = id => (LEVELS.includes(id) ? LEVELS.indexOf(id) : LEVELS.findIndex(l => MODELS[l].of === id && !MODELS[l].pre.length));
 // Рецепт узнаётся в любую сторону (paper.onPath): лист повёрнут или отражён — шаг поворачивается вместе с ним.
-const track = (id, st = desk.st) => onPath(pathOf(id), st);   // { i, g, gs } или null — лист ушёл от рецепта
+// И по-бумажному (разбор критика, п. 7): лист в середине via шага — всё ещё этот шаг (змей перед лепестком); лист
+// перевёрнут относительно рецепта — тоже на нём, гора тогда — долина с этой стороны («переверни, долина, переверни»).
+const vias = {};
+const viaPath = (id, i) => (vias[id + i] ||= MODELS[id].steps[i].via.reduce((a, s) => [...a, step(a.at(-1), s)], [pathOf(id)[i]]));
+function tracks(id, st = desk.st) {   // все стороны, в которые лист на рецепте: [{ i, g, gs, via?, flip? }], [] — ушёл
+  const M = MODELS[id], direct = onPath(pathOf(id), st, true);
+  if (direct.length) return direct;
+  for (let i = 0; i < M.steps.length; i++) {
+    const v = M.steps[i].via ? onPath(viaPath(id, i), st, true).filter(t => t.i > 0) : [];
+    if (v.length) return v.map(t => ({ ...t, i, via: t.i }));
+  }
+  return onPath(pathOf(id), step(st, { flip: true }), true).filter(t => t.i < M.steps.length).map(t => ({ ...t, flip: true }));
+}
+const track = (id, st = desk.st) => tracks(id, st)[0] ?? null;   // { i, g, gs, via?, flip? } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
-const nextOf = id => { const t = track(id); return t && (turn(MODELS[id].steps[t.i], t.g, t.gs) ?? null); };
+// Следующий шаг из места t на рецепте: в середине via — следующий его сгиб, дальше — сам шаг, который сперва
+// распрямит via (unvia); перевёрнутый лист — гора долиной с этой стороны или «переверни обратно».
+function nextStep(id, t) {
+  const s = MODELS[id].steps[t.i];
+  if (!s) return null;
+  if (t.via) return t.via < s.via.length && !s.via[t.via].opt ? turn(s.via[t.via], t.g, t.gs) : { ...turn(s, t.g, t.gs), unvia: t.via };
+  if (t.flip) {
+    if (!s.mountain || s.parts || s.place) return { flip: true, say: 'Переверни обратно' };
+    const v = turn(s, t.g, t.gs), m = p => [-p[0], p[1]];   // переворот листа — отражение x → −x
+    return { ...v, from: m(v.from), to: m(v.to), mountain: false, say: v.say?.replace(/[Зз]адн/g, w => (w[0] === 'З' ? 'Передн' : 'передн')) };
+  }
+  return turn(s, t.g, t.gs) ?? null;
+}
+const nextOf = id => { const t = track(id); return t && nextStep(id, t); };
 // Следующие шаги рецептов: на уровне — его модели, в «Свободно» — всех моделей ромба. Простой сгиб и так выходит рукой,
 // а составной (расплющить, лепесток), выворот, гору и расправленные крылья жест по стрелке шага делает за руку.
 const nexts = () => (desk.id ? [desk.id] : FREE).map(nextOf).filter(s => s?.from);
 const special = s => s.parts || s.place || s.mountain || s.open;
-function hintAt() {   // подсказка: на уровне — по его модели, когда включена; в «Свободно» — по выбранной модели
+// Подсказка на уровне — в две ступени (разбор критика, п. 7): hint 1 — мигает, что взять, и нужная кнопка, звезду не
+// снимает; hint 2 — кольцо, стрелка и где ляжет, минус звезда. В «Свободно» — сразу полная, по выбранной модели.
+function hintAt() {
   const id = desk.id ? desk.hint && desk.id : desk.target;
-  return id ? { id, i: posOn(id), s: nextOf(id) } : null;
+  const s = id && nextOf(id);   // поза (расправить крылья) делается сама в финале — подсказывать нечего
+  return id ? { id, i: posOn(id), s: s?.open ? null : s, full: !desk.id || desk.hint === 2 } : null;
 }
 // Насколько фигурка повёрнута на столе против рецепта: финал разворачивает её к нам, как задумано в модели.
 function spin(id, st) {
@@ -121,18 +150,19 @@ function flipPiece(back = null) {
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };
 // готовая фигурка в позе: лист на рецепте и остались только позы (расправить крылья) — они делаются сами
 function posed(st, id) {
-  const i = posOn(id, st), rest = i == null ? [] : MODELS[id].steps.slice(i);
+  const t = track(id, st), rest = !t || t.via || t.flip ? [] : MODELS[id].steps.slice(t.i);
   return rest.length && rest.every(s => s.open) ? rest.reduce(step, st) : st;
 }
 
 // ---------- стол ----------
 function say() {
-  const m = model(), h = hintAt(), M = h && MODELS[h.id], t0 = h?.s && unturn(track(h.id).g);   // как повёрнут лист против рецепта
+  const m = model(), h = hintAt(), M = h && MODELS[h.id], tr = h?.s && track(h.id), k0 = tr && unturn(tr.g);   // как повёрнут лист против рецепта
+  const t0 = tr?.flip ? [-k0[0], -k0[1], k0[2], k0[3]] : k0;   // перевёрнут — ещё и отражён
   const c = Math.round(Math.cos(desk.T.a)), sn = Math.round(Math.sin(desk.T.a)), tk = t0 && Math.abs(c) + Math.abs(sn) === 1 ? [c * t0[0] - sn * t0[2], c * t0[1] - sn * t0[3], sn * t0[0] + c * t0[2], sn * t0[1] + c * t0[3]] : t0;   // и поделка на столе (на 45° — слова как есть)
   $('#lvNum').textContent = m ? `Уровень ${level + 1} из ${LEVELS.length}` : 'Свободно';
   $('#lvName').textContent = m ? m.name : 'Своя модель';
   $('#stepNum').textContent = h?.s ? `Шаг ${h.i + 1} из ${M.steps.length}` : '';
-  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? sayTurned(h.s.say ?? '', tk) : m ? 'Сложено — положи в дырку' : `${M.name} готов`)
+  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? (h.full || h.s.flip ? sayTurned(h.s.say ?? '', tk) : 'Бери там, где мигает') : m ? 'Сложено — положи в дырку' : `${M.name} готов`)
     : m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить';
   $('#tip').textContent = h || desk.done ? '' : m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе';
   const k = m ? par(m) : 0;
@@ -142,20 +172,28 @@ function say() {
   shown = desk.msg;
 }
 function markHint() {
-  const b = $('[data-act="hint"]'), on = desk.id ? desk.hint : !!desk.target, goal = desk.id ?? desk.target;
+  const b = $('[data-act="hint"]'), on = desk.id ? desk.hint > 0 : !!desk.target, goal = desk.id ?? desk.target;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-  b.lastChild.textContent = desk.id ? 'Подсказка' : `Подсказка: ${MODELS[desk.target]?.name ?? 'нет'}`;
+  b.lastChild.textContent = desk.id ? ['Подсказка', 'Стрелка −★', 'Скрыть'][desk.hint] : `Подсказка: ${MODELS[desk.target]?.name ?? 'нет'}`;
   $('#goal').hidden = !goal || !!MODELS[goal].hole;   // у фигур цель — дырка, у оригами ещё и картинка готовой модели
   if (goal) drawFigure($('#goalCv'), MODELS[goal].of ?? goal);   // у главы — модель целиком
 }
 function redraw() {
   table.place(desk.T); table.pose(desk.st, desk.st, 1);
-  const s = desk.anim || desk.drag || desk.done ? null : hintAt()?.s;
-  table.hint(desk.st, s); table.ghost(desk.st, s ? ghostOf(desk.st, s) : null);
+  const h = desk.anim || desk.drag || desk.done ? null : hintAt(), s = h?.s;
+  zoomHint(h?.full ? s : null);
+  table.hint(desk.st, s, !h?.full); table.ghost(desk.st, s && h.full ? ghostOf(desk.st, s) : null);
   const pts = desk.anim || desk.done ? [] : keyPoints(desk.st);
-  table.dots(desk.st, pts);
+  table.dots(desk.st, pts, !!s);
+  $('[data-act="flip"]').classList.toggle('pulse', !!s?.flip);   // переворот по подсказке — кнопкой, она мигает
   showFit(); say();
-  if (s?.flip) setTimeout(() => { if (!busy() && hintAt()?.s === s) doStep(s); }, 350);   // переворот по подсказке — сам
+}
+// Короткий шаг под полной подсказкой (стрелка короче 80 px) — камера приближает его, пока шаг не сделан: стрелка 120 px.
+function zoomHint(s) {
+  const L = s?.from && !s.open ? Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) * table.scale() : 0;
+  if (!L || L >= 80) return table.zoom(null);
+  const c = onTab([(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2]);
+  table.zoom({ x: c[0], y: c[1], k: 120 / L });
 }
 // Какой угол куда: грани после шага, которые стоят не там, где та же бумага до шага, — где они лежат сейчас и где лягут.
 function ghostOf(st, s) {
@@ -173,7 +211,7 @@ function ghostOf(st, s) {
 }
 function start(id) {   // id — модель уровня, null — «Свободно»
   const st = id ? pathOf(id)[0] : sheet();   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: false, help: false, armed: false, done: false });
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false });
   layout(); showDesk();
 }
 function showDesk() {
@@ -214,7 +252,7 @@ function tickDesk(dt) {
 }
 // Сгиб принят: лист едет из положения под рукой (t0) до конца, потом — не сложилась ли цель.
 function commit(next, t0, dur, folded = true) {
-  desk.hist.push([desk.st, desk.n]); if (folded) desk.n++;
+  desk.hist.push([desk.st, desk.n]); if (folded && !(desk.id && track(desk.id, next)?.via)) desk.n++;   // змей перед лепестком — часть лепестка
   desk.msg = ''; table.model(next, colors());
   animate(desk.st, next, t0, 1, dur, () => {
     desk.st = next;
@@ -223,6 +261,12 @@ function commit(next, t0, dur, folded = true) {
 }
 function doStep(s, t0 = 0) {
   if (s.flip) return flipPiece();
+  if (s.unvia) {   // шаг со змея: змей распрямляется (его сгибы уходят из истории), потом сам шаг с той же базы
+    const [base, n0] = desk.hist[desk.hist.length - s.unvia] ?? [], next = base && step(base, { ...s, unvia: 0 });
+    if (!next) return;
+    desk.hist.length -= s.unvia; desk.n = n0;
+    return animate(base, desk.st, 1, 0, 0.35, () => { desk.st = base; table.model(base, colors()); commit(next, 0, 1.1); });
+  }
   const next = step(desk.st, s);
   if (next) commit(next, t0, Math.max(0.3, (s.parts || s.place ? 1.1 : 0.6) * (1 - t0)), !s.open);
 }
@@ -236,7 +280,7 @@ function undo() {
 }
 function toggleHint() {
   if (busy() || desk.done) return;
-  if (desk.id) { desk.hint = !desk.hint; desk.help ||= desk.hint; }
+  if (desk.id) { desk.hint = (desk.hint + 1) % 3; desk.help ||= desk.hint === 2; }
   else { const list = [null, ...FREE]; desk.target = list[(list.indexOf(desk.target) + 1) % list.length]; }
   markHint(); redraw();
 }
@@ -266,7 +310,10 @@ function atEdge(p) {
 }
 // Варианты следующих шагов рецептов: лист совпал с рецептом в нескольких сторонах (чистый ромб — во всех восьми),
 // и шаг годится в любой из них.
-const variants = () => (desk.id ? [desk.id] : FREE).flatMap(id => onPath(pathOf(id), desk.st, true).map(t => turn(MODELS[id].steps[t.i], t.g, t.gs))).filter(s => s?.from && !s.open);
+const variants = () => (desk.id ? [desk.id] : FREE).flatMap(id => tracks(id).flatMap(t => {
+  const s = nextStep(id, t);   // в середине via годится и сам шаг: лепесток можно сложить и со змея
+  return t.via && !s?.unvia ? [s, { ...turn(MODELS[id].steps[t.i], t.g, t.gs), unvia: t.via }] : [s];
+})).filter(s => s?.from && !s.open);
 // Куда можно положить взятую точку: магниты листа (paper.foldTargets), точки дырки и простые шаги рецепта, начатые у
 // этой точки (шаг ложится точно, со своими слоями). Места на экране считаются один раз: пока тянешь, всё стоит.
 function candidates(from) {
@@ -390,8 +437,8 @@ tc.addEventListener('pointermove', ev => {
   d.to = hand;
   const rec = far && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
   if (rec) {   // тянет по стрелке шага рецепта: бумага идёт за рукой по этому шагу
-    if (d.rec !== rec) { d.rec = rec; d.next = step(desk.st, rec); table.model(d.next, colors()); }
-    d.t = progress(d, rec) * 0.92; d.goal = { next: d.next, t: d.t };
+    if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : step(desk.st, rec); if (d.next) table.model(d.next, colors()); }
+    d.t = progress(d, rec) * 0.92; d.goal = d.next && { next: d.next, t: d.t };
     table.marker(null); table.hint(desk.st, null);
     if (desk.msg) { desk.msg = ''; say(); }
     return;
@@ -422,9 +469,9 @@ tc.addEventListener('pointerup', ev => {
     desk.armed = true; desk.msg = 'Теперь нажми туда, куда положить угол'; sfx.grab(); return redraw();
   }
   if (d.rec) {
-    if (d.t > 0.55 || foldError(d, d.rec) < 1) return doStep(d.rec, d.shown);
+    if (progress(d, d.rec) > 0.5 || foldError(d, d.rec) < 1) return doStep(d.rec, d.shown);   // дальше половины стрелки — шаг сделан
     sfx.miss(); desk.msg = '<span class="bad">Тяни дальше, до конца стрелки</span>';
-    return animate(desk.st, d.next, d.shown, 0, 0.3, redraw);
+    return d.next ? animate(desk.st, d.next, d.shown, 0, 0.3, redraw) : redraw();
   }
   if (d.cand) return d.cand.s ? doStep(d.cand.s, d.shown) : commit(d.cand.pv, d.shown, 0.3);
   if (d.free) return commit(pv, d.shown, 0.3);

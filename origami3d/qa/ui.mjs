@@ -20,8 +20,8 @@ const shot = async (p, name, width, height) => { const s = await p.send('Page.ca
 const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open })))))`);
 const empty = p => p.ev(`(() => { const c = document.querySelector('#table'), r = c.getBoundingClientRect(); for (let y = r.bottom - 40; y > r.top; y -= 15) for (let x = r.left + 10; x < r.right - 140; x += 15) if (document.elementFromPoint(x, y) === c && !ori.table.pick({ clientX: x, clientY: y })) return [x, y]; })()`);   // пустой стол
 // сложить модель одними жестами, как игрок без подсказки: от начала шага до его конца, переворот — клавишей F
-async function foldAll(p, id, from = 0) {
-  for (const s of (await steps(p, id)).slice(from)) {
+async function foldAll(p, id, from = 0, to = Infinity) {
+  for (const s of (await steps(p, id)).slice(from, to)) {
     if (s.open) break;
     if (s.flip) { await key(p, 'f'); await tick(p, 60); continue; }
     await drag(p, await at(p, s.from), await at(p, s.to), s.from && Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) > 0.6 ? 100 : 90);
@@ -112,7 +112,9 @@ ok('сгиб засчитан в жетоны', (await p.ev('ori.desk.n')) === 1
 await key(p, 'z'); await tick(p, 30);
 ok('Z отменяет сгиб', (await p.ev('ori.desk.n')) === 0 && (await p.ev('ori.desk.hist.length')) === 0);
 await key(p, 'h'); await tick(p, 10);
-ok('H показывает шаг рецепта', (await p.ev("document.querySelector('#stepNum').textContent")) === 'Шаг 1 из 4' && await p.ev("document.querySelector('[data-act=hint]').classList.contains('on')"));
+ok('H один раз: мигает, что взять, без стрелки, звезда цела', (await p.ev("document.querySelector('#stepNum').textContent")) === 'Шаг 1 из 4' && !(await p.ev('ori.desk.help')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Бери там, где мигает');
+await key(p, 'h'); await tick(p, 10);
+ok('H второй раз: полная подсказка словами, минус звезда', (await p.ev("document.querySelector('#stepText').textContent")) === 'Угол в центр' && await p.ev('ori.desk.help') && await p.ev("document.querySelector('[data-act=hint]').classList.contains('on')"));
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 100);   // не по рецепту: угол через весь лист
 ok('ушёл от рецепта — подсказка так и говорит', (await p.ev("document.querySelector('#stepText').textContent")).startsWith('Ушёл от рецепта'));
 await key(p, 'z'); await tick(p, 30);
@@ -140,6 +142,49 @@ ok(`журавлик главами: ${chapters.length} уровней подр�
 ok('в финале крылья расправлены', (await p.ev("ori.desk.st.folds.slice(-2).map(f => f.angle.toFixed(2)).join()")) === (Math.PI * 0.55).toFixed(2) + ',' + (Math.PI * 0.55).toFixed(2));
 await shot(p, 'crane-win', 1280, 800);
 ok('журавлик на полке', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].id")) === 'crane');
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
+// журавлик только подсказкой (разбор критика, п. 7): H дважды, тянуть от кольца по стрелке, переворот — мигающей
+// кнопкой. Короткий шаг камера приближает: стрелка на экране — не меньше 120 px
+p = await open(U + '#play=crane1', 1280, 800); await tick(p, 10);
+const arrows = [], ARROW = `(() => { const s = ori.hintAt()?.s; if (!s?.from) return null; const a = ori.toScreen(s.from), b = ori.toScreen(s.to); return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])); })()`;
+let byHint = 0;
+for (const id of chapters) {
+  await key(p, 'h'); await key(p, 'h'); await tick(p, 40);
+  for (let i = 0; i < 6; i++) {
+    const s = await p.ev('ori.hintAt()?.s ?? null');
+    if (!s) break;
+    if (s.flip) { if (await p.ev("document.querySelector('[data-act=flip]').classList.contains('pulse')")) await click(p, '[data-act=flip]'); await tick(p, 60); continue; }
+    arrows.push(await p.ev(ARROW));
+    const a = await at(p, s.from), b = await at(p, s.to);
+    await drag(p, a, [a[0] + (b[0] - a[0]) * 0.8, a[1] + (b[1] - a[1]) * 0.8], 100);   // от кольца на 80 % стрелки
+  }
+  const placed = await toHole(p); await tick(p, id === chapters.at(-1) ? 200 : 40);   // последняя — сперва встаёт в 3D
+  if (placed && await shown(p, '#win')) byHint++;
+  if (id !== chapters.at(-1)) { await click(p, '[data-act=next]'); await tick(p, 20); }
+}
+ok(`журавлик только подсказкой: ${byHint} из ${chapters.length} глав влезли, стрелки не короче 120 px`, byHint === chapters.length && arrows.every(l => l >= 120), arrows.join(' '));
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
+// по-бумажному: на «Лепестках» сначала змей (и верх вниз) — рецепт не теряется и сгибы змея не в счёт;
+// заднее крыло — переворот, долина, переворот
+const Hp = 1 / Math.SQRT2 - 1;
+p = await open(U + '#play=crane3', 1280, 800); await tick(p, 10);
+await drag(p, await at(p, [-0.5, -0.5]), await at(p, [0, Hp]), 90);
+await drag(p, await at(p, [0.5, -0.5]), await at(p, [0, Hp]), 90);
+await drag(p, await at(p, [0, 0]), await at(p, [0, 2 * Hp]), 90);
+const kite = [await p.ev("ori.posOn('crane3')"), await p.ev('ori.desk.n')];
+await drag(p, await at(p, [0, -1]), await at(p, [0, 2 * Hp + 1]), 150);
+ok('змей и верх вниз перед лепестком — всё ещё рецепт, лепесток с него складывается', kite.join() === '0,0' && (await p.ev("ori.posOn('crane3')")) === 1 && (await p.ev('ori.desk.n')) === 1, `${kite} → ${await p.ev("ori.posOn('crane3')")}`);
+await p.close();
+p = await open(U + '#play=crane7', 1280, 800); await tick(p, 10);
+await foldAll(p, 'crane7', 0, 1); await key(p, 'f'); await tick(p, 60);
+{ await key(p, 'h'); await key(p, 'h'); await tick(p, 30); const s = await p.ev('ori.hintAt().s'); await drag(p, await at(p, s.from), await at(p, s.to), 90); }
+await key(p, 'f'); await tick(p, 60);
+{
+  const pos = await p.ev("ori.posOn('crane7')"), placed = await toHole(p); await tick(p, 200);
+  ok('заднее крыло переворотом и долиной — рецепт на месте, крылья готовы', pos === 2 && placed && await shown(p, '#win'), `шаг ${pos}`);
+}
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
 // журавлик в другую сторону: первый сгиб снизу вверх — рецепт тот же, жесты и подсказка идут за листом
