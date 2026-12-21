@@ -232,10 +232,14 @@ const handAt = (ev, g) => {
   const s = table.onPlane(ev, g.h);
   return s && ap(g.f.m, s);
 };
+// Кольцо подсказки на экране: нажал в RING пикселях от него — рука берёт ровно точку шага, какой бы слой ни был
+// под пальцем, и вид не крутится.
+const RING = 36;
+const atRing = (ev, s = hintAt()?.s) => s?.from && Math.hypot(...table.toScreen(s.from).map((v, i) => v - [ev.clientX, ev.clientY][i])) < RING ? s : null;
 // над бумагой (или у её угла, у начала шага рецепта) левая кнопка складывает, над пустым столом — крутит вид
 function overPaper(ev) {
   if (!desk.st || desk.done) return false;
-  if (table.pick(ev)) return true;
+  if (atRing(ev) || table.pick(ev)) return true;
   const w = table.toWorld(ev);
   if (!w) return false;
   if (nexts().some(s => Math.hypot(w[0] - s.from[0], w[1] - s.from[1]) < 0.3)) return true;
@@ -256,14 +260,11 @@ tc.addEventListener('pointerdown', ev => {
     sfx.tap();
   }
   if (table.controls.mouseButtons.LEFT != null) return;   // крутим вид
-  const g = grabAt(ev), ring = hintAt()?.s;
+  // у кольца подсказки — шаг рецепта целиком, любой, не только особый: бумага идёт за рукой ровно по нему
+  const ring = atRing(ev), g = ring ? { p: ring.from, w: ring.from, z: table.z } : grabAt(ev);
   if (!g) return;
-  if (ring?.from && g.h && g.w) {   // кольцо подсказки нарисовано на столе: берём ту из двух точек, что ближе к нему
-    const far = q => Math.hypot(q[0] - ring.from[0], q[1] - ring.from[1]);
-    if (far(g.w) < far(g.p)) Object.assign(g, { h: null, p: g.w });
-  }
-  const p = snap(g.p, null, ev.altKey, !g.h);
-  desk.drag = { from: p, to: null, grab: g, recs: nexts().filter(s => special(s) && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3), shown: 0, x0: ev.clientX, y0: ev.clientY };
+  const p = ring ? ring.from : snap(g.p, null, ev.altKey, !g.h);
+  desk.drag = { from: p, to: null, grab: g, ring, recs: ring ? [ring] : nexts().filter(s => special(s) && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3), shown: 0, x0: ev.clientX, y0: ev.clientY };
   desk.msg = ''; say();
   tc.setPointerCapture(ev.pointerId); sfx.grab();
   table.hint(null); table.ghost(null); table.marker(p); table.dots(null);
@@ -279,7 +280,7 @@ tc.addEventListener('pointermove', ev => {
   d.to = snap(handAt(ev, d.grab), d.from, ev.altKey);
   if (!d.to) return;
   const v = [d.to[0] - d.from[0], d.to[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
-  const rec = far && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > 0.8; });
+  const rec = far && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
   if (rec) {   // тянет по стрелке шага рецепта: бумага идёт за рукой по этому шагу
     if (d.rec !== rec) { d.rec = rec; d.next = step(desk.st, rec); table.model(d.next, colors()); }
     d.t = progress(d, rec) * 0.92; d.goal = { next: d.next, t: d.t };
@@ -503,7 +504,7 @@ paperSel.value = paper.id;
 paperSel.onchange = () => { paper = paperById(paperSel.value); store.set('origami.paper', paper.id); table.model(desk.st, colors()); markHint(); paperSel.blur(); };   // blur: клавиши снова идут игре
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
-new ResizeObserver(() => table.resize()).observe($('#stage'));
+new ResizeObserver(() => { table.resize(); if (mode === 'play' || mode === 'free') table.render(performance.now() / 1000); }).observe($('#stage'));   // кадр сразу: после setSize холст пуст до следующего кадра — стол мигал
 
 // ---------- экраны ----------
 function go(m, n) {
