@@ -95,6 +95,7 @@ function layout() {
   const sb = boxOf(polysOf(desk.st)), hb = boxOf(hp), w = b => b[2] - b[0], h = b => b[3] - b[1], r = $('#stage').getBoundingClientRect();
   // телефон (разбор критика, п. 5): кадр по листу и дырке, поле доски может уйти за край экрана, зазор меньше
   const narrow = r.width < 500, M = narrow ? 0.1 : BOARD;
+  (narrow ? $('#bubble') : $('#stage')).append($('#goal'));   // на узком экране «Цель» закрыла бы лист или дырку
   const put = side => {
     const gap = Math.max(narrow ? 0.35 : side ? 0.7 : 0.5, (narrow ? 0.15 : 0.25) * Math.max(w(sb), h(sb), w(hb), h(hb)));
     const hc = side ? [(w(sb) + gap) / 2, 0] : [0, -(h(sb) + gap) / 2], sc = side ? [-(w(hb) + gap) / 2, 0] : [0, (h(hb) + gap) / 2];

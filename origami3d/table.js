@@ -387,7 +387,10 @@ export function makeTable(canvas) {
     if (!polys) return;
     const q = polys.flat(), pad = 0.1, x0 = Math.min(...q.map(p => p[0])) - bm - pad, x1 = Math.max(...q.map(p => p[0])) + bm + pad;
     const y0 = Math.min(...q.map(p => p[1])) - bm - pad, y1 = Math.max(...q.map(p => p[1])) + bm + pad, k = Math.min(400, 2048 / Math.max(x1 - x0, y1 - y0));
-    const W = boardC.width = Math.round((x1 - x0) * k), H = boardC.height = Math.round((y1 - y0) * k), P = p => [(p[0] - x0) * k, (y1 - p[1]) * k];
+    const W = Math.round((x1 - x0) * k), H = Math.round((y1 - y0) * k), P = p => [(p[0] - x0) * k, (y1 - p[1]) * k];
+    // three.js выделяет память текстуры один раз, по первому размеру, и дальше только дописывает в неё: доска другого
+    // размера легла бы в угол старой (на экране — две доски, дырка не там, где её проверяет игра). Новый размер — новая текстура.
+    if (W !== boardC.width || H !== boardC.height) { boardT.dispose(); boardC.width = W; boardC.height = H; }
     const layer = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
     const mask = layer(), mg = mask.getContext('2d');
     for (const poly of polys) { mg.beginPath(); poly.forEach((p, i) => mg[i ? 'lineTo' : 'moveTo'](...P(p))); mg.closePath(); mg.fill(); }

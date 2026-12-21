@@ -74,6 +74,26 @@ ok(`в меню ${LEVELS.length} уровней, первым — «Поверн
 ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge, #intro')"));
 await shot(p, 'menu', 1280, 800);
 
+// все уровни подряд в одной вкладке: нарисованная доска совпадает с дыркой, по которой игра считает «влезло»
+// (21.12 доска другого размера ложилась в угол текстуры прошлого уровня: на экране чужая дырка, победа по настоящей)
+const BOARD_PX = `(() => {
+  ori.table.render(0);
+  const tc = document.querySelector('#table'), c = Object.assign(document.createElement('canvas'), { width: tc.width, height: tc.height }), g = c.getContext('2d');
+  g.drawImage(tc, 0, 0);
+  const r = tc.getBoundingClientRect(), k = tc.width / r.width;
+  const lum = q => { const s = ori.toScreen(q, true), d = g.getImageData(Math.round((s[0] - r.left) * k), Math.round((s[1] - r.top) * k), 1, 1).data; return d[0] + d[1] + d[2]; };
+  const H = ori.desk.hole, q = H.flat(), b = [0, 1].flatMap(i => [Math.min(...q.map(p => p[i])), Math.max(...q.map(p => p[i]))]);
+  const cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2, e = 0.08;
+  return { pit: Math.max(...H.map(P => lum([0, 1].map(i => P.reduce((s, p) => s + p[i], 0) / P.length)))),
+    rim: Math.min(...[[cx, b[3] + e], [cx, b[2] - e], [b[0] - e, cy], [b[1] + e, cy]].map(lum)) };
+})()`;
+const offBoard = [];
+for (let i = 0; i < LEVELS.length; i++) {
+  await p.ev(`ori.go('play', ${i})`); await tick(p, 10);
+  const v = await p.ev(BOARD_PX); if (!(v.pit < 400 && v.rim > 500)) offBoard.push(`${LEVELS[i]} ${v.pit}/${v.rim}`);
+}
+ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
+
 // уровень 1: повернуть и перенести, без сгибов
 await click(p, '[data-go=play]'); await tick(p, 20);
 ok('«Играть» открывает первый уровень сразу, без выбора бумаги', (await p.ev('ori.desk.id')) === 'turn');
