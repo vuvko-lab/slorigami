@@ -62,7 +62,8 @@ const EN = {
   'Сложено: {0} · журавликов {1} из 1000': 'Folded: {0} · cranes {1} of 1000', 'Пока пусто: сложи первую фигурку, и она встанет сюда': 'Empty for now: fold your first model and it will stand here',
   'Кто сложит тысячу журавликов, тому сбудется желание': 'Fold a thousand cranes and a wish comes true',
   'Бумага «{0}». Сложить своё в ней': 'Paper “{0}”. Fold your own in it', 'Бумага «{0}». Сложить ещё раз в ней': 'Paper “{0}”. Fold it again',
-  'Сначала сложи что-нибудь': 'Fold something first', '{0} на полке': '{0} is on the shelf', 'Переверни обратно': 'Flip back',
+  'Сначала сложи что-нибудь': 'Fold something first', 'примагничено': 'snapped', 'Сложить': 'Fold',
+  'Не прилипло: нажми на точку или край': 'Didn’t snap: tap a dot or an edge', 'Проверь и нажми «Сложить»': 'Check it and press Fold', '{0} на полке': '{0} is on the shelf', 'Переверни обратно': 'Flip back',
   // бумага
   'Классика': 'Classic', 'Япония': 'Japan', 'Листья': 'Leaves', 'Фракталы': 'Fractals', 'Красная': 'Red', 'Бирюза': 'Teal', 'Слива': 'Plum',
   'Полоски': 'Stripes', 'Горошек': 'Polka dots', 'Клетка': 'Check', 'Звёзды': 'Stars', 'Волны': 'Waves', 'Асаноха': 'Asanoha', 'Сакура': 'Sakura',

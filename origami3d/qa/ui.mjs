@@ -241,11 +241,25 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
 // телефон: всё влезает, жест пальцем складывает
 p = await open(U + '#play=dog', 390, 844); await p.send('Emulation.setTouchEmulationEnabled', { enabled: true }); await tick(p, 10);
 ok('телефон: без горизонтальной прокрутки', (await p.ev('document.documentElement.scrollWidth')) <= 390);
-const A = await at(p, [0, 1]), B = await at(p, [0, -1]);
-await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: A[0], y: A[1] }] }); await tick(p, 2);
-for (let i = 1; i <= 12; i++) { await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: A[0] + (B[0] - A[0]) * i / 12, y: A[1] + (B[1] - A[1]) * i / 12 }] }); await tick(p, 2); }
-await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await tick(p, 60);
-ok('телефон: пальцем сложил первый шаг', (await p.ev('ori.desk.n')) === 1);
+// разбор критика, п. 5: точка приземления на 72 px выше пальца, лупа с «примагничено»; тап по углу, тап по цели, «Сложить»
+{
+  const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  const S = await steps(p, 'dog');
+  let A = await at(p, S[0].from), B = await at(p, S[0].to);
+  await T('touchStart', [A]); await tick(p, 2);
+  for (let i = 1; i <= 12; i++) { await T('touchMove', [[A[0] + (B[0] - A[0]) * i / 12, A[1] + (B[1] + 72 - A[1]) * i / 12]]); await tick(p, 2); }
+  const loupe = await p.ev("!document.querySelector('#loupe').hidden && !document.querySelector('#loupe span').hidden");
+  await shot(p, 'phone-loupe', 390, 844);
+  await T('touchEnd', []); await tick(p, 60);
+  ok('телефон: палец на 72 px ниже цели — сгиб лёг в цель, лупа показала «примагничено»', loupe && (await p.ev("ori.posOn('dog')")) === 1 && !(await p.ev("!document.querySelector('#loupe').hidden")));
+  A = await at(p, S[1].from); B = await at(p, S[1].to);
+  await T('touchStart', [A]); await tick(p, 2); await T('touchEnd', []); await tick(p, 10);
+  await T('touchStart', [B]); await tick(p, 2); await T('touchEnd', []); await tick(p, 10);
+  const btn = await p.ev("!document.querySelector('#foldBtn').hidden"), fb = await p.ev("(() => { const r = document.querySelector('#foldBtn').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()");
+  await shot(p, 'phone-taptap', 390, 844);
+  await T('touchStart', [fb]); await tick(p, 2); await T('touchEnd', []); await tick(p, 60);
+  ok('телефон: тап по углу, тап по цели, «Сложить» — сгиб без протяжки', btn && (await p.ev("ori.posOn('dog')")) === 2 && (await p.ev('ori.desk.n')) === 2);
+}
 await shot(p, 'phone', 390, 844);
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();

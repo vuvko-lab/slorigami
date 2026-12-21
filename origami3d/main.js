@@ -93,12 +93,14 @@ function layout() {
   if (!m) { desk.hole = desk.holeSnaps = null; table.hole(null); table.frame(null); return; }
   const G = m.goal ?? SYM[0], hp = pathOf(desk.id).at(-1).facets.map(f => f.poly.map(p => ap(G, ap(f.m, p))));
   const sb = boxOf(polysOf(desk.st)), hb = boxOf(hp), w = b => b[2] - b[0], h = b => b[3] - b[1], r = $('#stage').getBoundingClientRect();
+  // телефон (разбор критика, п. 5): кадр по листу и дырке, поле доски может уйти за край экрана, зазор меньше
+  const narrow = r.width < 500, M = narrow ? 0.1 : BOARD;
   const put = side => {
-    const gap = Math.max(side ? 0.7 : 0.5, 0.25 * Math.max(w(sb), h(sb), w(hb), h(hb)));
+    const gap = Math.max(narrow ? 0.35 : side ? 0.7 : 0.5, (narrow ? 0.15 : 0.25) * Math.max(w(sb), h(sb), w(hb), h(hb)));
     const hc = side ? [(w(sb) + gap) / 2, 0] : [0, -(h(sb) + gap) / 2], sc = side ? [-(w(hb) + gap) / 2, 0] : [0, (h(hb) + gap) / 2];
     const hole = hp.map(q => q.map(p => [p[0] - (hb[0] + hb[2]) / 2 + hc[0], p[1] - (hb[1] + hb[3]) / 2 + hc[1]]));
     const T = { x: sc[0] - (sb[0] + sb[2]) / 2, y: sc[1] - (sb[1] + sb[3]) / 2, a: 0 }, s0 = boxOf(polysOf(desk.st, T)), h0 = boxOf(hole);
-    const box = [Math.min(s0[0], h0[0] - BOARD), Math.min(s0[1], h0[1] - BOARD), Math.max(s0[2], h0[2] + BOARD), Math.max(s0[3], h0[3] + BOARD)];   // лист и доска целиком
+    const box = [Math.min(s0[0], h0[0] - M), Math.min(s0[1], h0[1] - M), Math.max(s0[2], h0[2] + M), Math.max(s0[3], h0[3] + M)];   // лист и доска целиком
     return { hole, T, box, k: Math.min(r.width / w(box), r.height / h(box)) };
   };
   const a = put(true), b = put(false), L = a.k >= b.k ? a : b;
@@ -218,8 +220,8 @@ function ghostOf(st, s) {
 }
 function start(id) {   // id — модель уровня, null — «Свободно»
   const st = id ? pathOf(id)[0] : sheet();   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold' });
-  markKind();
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null });
+  markKind(); $('#foldBtn').hidden = true;
   layout(); showDesk();
 }
 function showDesk() {
@@ -382,6 +384,10 @@ function grabAt(ev) {
   const h = table.pick(ev), w = table.toWorld(ev), f = h && ownersIn(desk.st, h.fin)[h.fi];
   return f ? { h, f, p: ap(f.m, h.s), w, z: table.z } : w && { p: w, w, z: table.z };
 }
+// Телефон (разбор критика, п. 5): палец закрывает угол — точка приземления на 72 px выше пальца, выезжает плавно
+// за первые 40 px протяжки; где она, видно в лупе.
+const lifted = (ev, d) => (ev.pointerType !== 'touch' ? ev
+  : { clientX: ev.clientX, clientY: ev.clientY - 72 * Math.min(1, Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) / 40), pointerType: 'touch', altKey: ev.altKey });
 const handAt = (ev, g) => {
   if (!g.h) return table.toWorld(ev, g.z);   // высота — какой была при хвате: лист приподнят, рука не должна ехать с ним
   const s = table.onPlane(ev, g.h);
@@ -408,6 +414,7 @@ tc.addEventListener('pointercancel', dropDrag);
 tc.addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) return dropDrag();
   if (ev.button !== 0 || busy() || !desk.st || desk.done) return;
+  if (desk.pick) return pickTarget(ev);
   if (desk.armed) {   // сгиб двумя нажатиями: кольцо подсказки уже нажато, теперь — куда класть угол
     const w = table.toWorld(ev), s = hintAt()?.s;
     desk.armed = false;
@@ -437,6 +444,25 @@ tc.addEventListener('pointerdown', ev => {
   tc.setPointerCapture(ev.pointerId); sfx.grab();
   table.hint(null); table.ghost(null); table.marker(p); table.dots(null);
 });
+// второй тап: цель — ближайший магнит (палец толстый — радиус как у касания); тот же угол ещё раз — передумал
+function pickTarget(ev) {
+  const d = desk.pick, at = table.toScreen(d.from);
+  if (Math.hypot(at[0] - ev.clientX, at[1] - ev.clientY) < 24) return unpick();
+  const c = pickCand(d, ev.clientX, ev.clientY, PX.foldTouch);
+  if (!c) { sfx.miss(); desk.msg = `<span class="bad">${t('Не прилипло: нажми на точку или край')}</span>`; return say(); }
+  sfx.tap(); d.cand = c; table.model(c.pv, colors()); table.pose(desk.st, c.pv, LIFT / Math.PI); table.marker(c.to);   // почти лёг, как под рукой
+  $('#foldBtn').hidden = false; desk.msg = t('Проверь и нажми «Сложить»'); say();
+}
+function unpick() {
+  if (!desk.pick) return;
+  desk.pick = null; $('#foldBtn').hidden = true; table.marker(null); table.model(desk.st, colors()); table.pose(desk.st, desk.st, 1); desk.msg = ''; redraw();
+}
+function foldPicked() {
+  const c = desk.pick?.cand;
+  if (!c) return;
+  desk.pick = null; $('#foldBtn').hidden = true; table.marker(null);
+  return c.s ? doStep(c.s, LIFT / Math.PI) : commit(c.pv, LIFT / Math.PI, 0.3);
+}
 const WHY = {
   thick: n => t('Слишком толсто: на сгибе {0} {1}, бумага не согнётся', n, plural(n, 'слой', 'слоя', 'слоёв')), tear: () => t('Так бумага порвётся'),
   pierce: () => t('Складка проткнёт слой бумаги'), cross: () => t('Складки пройдут сквозь слои'),
@@ -446,8 +472,9 @@ tc.addEventListener('pointermove', ev => {
   const d = desk.drag;
   if (!d || !ev.isPrimary) return;
   if (d.move) return dragMove(d, ev);
-  const hand = handAt(ev, d.grab);
+  const e = lifted(ev, d), hand = handAt(e, d.grab);
   if (!hand) return;
+  d.touch = e !== ev; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
   const v = [hand[0] - d.from[0], hand[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
   d.to = hand;
   const rec = far && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
@@ -460,13 +487,14 @@ tc.addEventListener('pointermove', ev => {
   }
   d.rec = null;
   // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист только показывает, как лёг бы
-  const free = mode === 'free' && ev.altKey, c = free ? null : pickCand(d, ev.clientX + d.off[0], ev.clientY + d.off[1], ev.pointerType === 'touch' ? PX.foldTouch : PX.fold);
+  const free = mode === 'free' && ev.altKey, c = free ? null : pickCand(d, ...d.at, d.touch ? PX.foldTouch : PX.fold);
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
   const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
   const bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : [], pv = c ? c.pv : rv && !bad.length ? rv : null;
   d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? t('Так не сложить')}</span>` : '';
   d.free = free && pv;
-  table.marker(c ? c.to : null);
+  table.marker(c ? c.to : d.touch ? hand : null);   // на телефоне точка видна всегда: палец её закрывает
+  if (c) d.at = c.at;
   table.hint(desk.st, bad.length && far ? { from: d.from, to: hand, bad: true } : null);
   desk.preview = pv;
   if (d.kind === 'inside') $('[data-act="inside"]').classList.toggle('no', far && !pv);   // этот клапан внутрь не уйдёт — чип серый
@@ -491,6 +519,10 @@ tc.addEventListener('pointerup', ev => {
   }
   if (d.cand) return d.cand.s ? doStep(d.cand.s, d.shown) : commit(d.cand.pv, d.shown, 0.3);
   if (d.free) return commit(pv, d.shown, 0.3);
+  // телефон: тап по углу без протяжки — угол выбран; дальше тап туда, куда его положить, и «Сложить»
+  if (ev.pointerType === 'touch' && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 8) {
+    desk.pick = { ...d, cand: null }; desk.msg = t('Теперь нажми туда, куда положить угол'); sfx.grab(); redraw(); return table.marker(d.from);
+  }
   // не прилипло: лист ложится обратно, сгиб не тратится
   if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 8) { sfx.miss(); desk.msg = d.why || `<span class="bad">${t('Не прилипло: веди угол к точке или к краю')}</span>`; }
   if (pv) return animate(desk.st, pv, d.shown, 0, 0.25, redraw);
@@ -640,7 +672,7 @@ const act = {
   next: () => (level + 1 < LEVELS.length ? startLevel(level + 1) : go('shelf')),
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: toggleKind, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
-  sound: () => { sfx.toggle(); markSound(); }, lang: () => setLang(lang === 'en' ? 'ru' : 'en'),
+  sound: () => { sfx.toggle(); markSound(); }, lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
 };
 const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };
 markSound();
@@ -649,7 +681,7 @@ paperSel.append(...GROUPS.map((g, i) => { const o = document.createElement('optg
 paperSel.value = paper.id;
 paperSel.onchange = () => { paper = paperById(paperSel.value); store.set('origami.paper', paper.id); table.model(desk.st, colors()); markHint(); paperSel.blur(); };   // blur: клавиши снова идут игре
 translate(document.body); $('[data-act="lang"]').textContent = lang === 'en' ? 'RU' : 'EN';   // кнопка — на другой язык
-document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
+document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
 new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || mode === 'free') table.render(performance.now() / 1000); }).observe($('#stage'));   // кадр сразу: после setSize холст пуст до следующего кадра — стол мигал
 
@@ -668,11 +700,22 @@ function go(m, n) {
   if (freeDesk) { Object.assign(desk, freeDesk); showDesk(); } else start(null);
 }
 
+const lp = $('#loupe'), lg = lp.querySelector('canvas').getContext('2d');
+function loupe() {   // 2.4×: 50 px вокруг поднятой точки на 120 px лупы; лупа в углу подальше от пальца
+  const d = desk.drag, on = !!(d?.touch && d.at);
+  if (lp.hidden === on) lp.hidden = !on;
+  if (!on) return;
+  const r = tc.getBoundingClientRect(), k = tc.width / r.width, W = lg.canvas.width, S = 50 * k;
+  lp.classList.toggle('r', d.at[0] - r.left < r.width / 2);
+  lp.querySelector('span').hidden = !d.cand;
+  lg.imageSmoothingEnabled = false; lg.fillStyle = '#100b27'; lg.fillRect(0, 0, W, W);
+  lg.drawImage(tc, (d.at[0] - r.left) * k - S / 2, (d.at[1] - r.top) * k - S / 2, S, S, 0, 0, W, W);
+}
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   tickDesk(dt);
-  if (mode === 'play' || mode === 'free') table.render(now / 1000);
+  if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
   requestAnimationFrame(frame);
 }
 window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, fit, spinPiece, doFlip, toScreen: table.toScreen };   // для проверок и записи демо
