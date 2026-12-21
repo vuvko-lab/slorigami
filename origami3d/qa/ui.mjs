@@ -125,22 +125,29 @@ await foldAll(p, 'blintz', 1); await tick(p, 40);   // остальные три
 ok('с подсказкой — не больше двух звёзд', (await toHole(p)) && (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 2, await p.ev("document.querySelector('#winText').textContent"));
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
-// журавлик на уровне — одними жестами, без подсказки: составные шаги жест по стрелке делает сам
+// журавлик главами — одними жестами, без подсказки: составные шаги жест по стрелке делает сам. Глава начинается
+// с результата прошлой, кончается дыркой; последняя — фигуркой в 3D и полкой
 p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
-await foldAll(p, 'crane');
-await toHole(p); await tick(p, 200);
-ok('журавлик сложен без подсказки: победа, 3 звезды, 12 сгибов', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3 && (await p.ev('ori.desk.n')) === 12, `сгибов ${await p.ev('ori.desk.n')}, шаг рецепта ${await p.ev("ori.posOn('crane')")}`);
+const chapters = LEVELS.filter(id => /^crane\d$/.test(id)), folded = [];
+for (const id of chapters) {
+  const start = (await p.ev('ori.desk.id')) === id && (await p.ev(`ori.posOn('${id}')`)) === 0;
+  await foldAll(p, id); const placed = await toHole(p); await tick(p, id === chapters.at(-1) ? 200 : 40);
+  const title = await p.ev("document.querySelector('#winTitle').textContent"), stars = await p.ev("document.querySelectorAll('#winStars .on').length");
+  folded.push(`${id}: ${start ? 'старт' : 'НЕ С НАЧАЛА'}, ${placed && (await shown(p, '#win')) ? title : 'НЕ ВЛЕЗЛО'}, ${stars}★`);
+  if (id !== chapters.at(-1)) { await click(p, '[data-act=next]'); await tick(p, 20); }
+}
+ok(`журавлик главами: ${chapters.length} уровней подряд, каждая с начала, все влезли на 3 звезды`, folded.every(f => f.includes('старт') && f.endsWith('3★') && !f.includes('НЕ')) && folded.at(-1).includes('Журавлик готов!'), folded.join(' · '));
 ok('в финале крылья расправлены', (await p.ev("ori.desk.st.folds.slice(-2).map(f => f.angle.toFixed(2)).join()")) === (Math.PI * 0.55).toFixed(2) + ',' + (Math.PI * 0.55).toFixed(2));
 await shot(p, 'crane-win', 1280, 800);
 ok('журавлик на полке', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].id")) === 'crane');
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
 // журавлик в другую сторону: первый сгиб снизу вверх — рецепт тот же, жесты и подсказка идут за листом
-p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
+p = await open(U + '#play=crane1', 1280, 800); await tick(p, 10);
 await drag(p, await at(p, [0, -1]), await at(p, [0, 1]), 100);
-ok('журавлик снизу вверх — рецепт узнан', (await p.ev("ori.posOn('crane')")) === 1, `шаг ${await p.ev("ori.posOn('crane')")}`);
-await foldOn(p, 'crane'); await toHole(p); await tick(p, 200);
-ok('журавлик снизу вверх сложен жестами до конца', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, `шаг ${await p.ev("ori.posOn('crane')")}`);
+ok('журавлик снизу вверх — рецепт узнан', (await p.ev("ori.posOn('crane1')")) === 1, `шаг ${await p.ev("ori.posOn('crane1')")}`);
+await foldOn(p, 'crane1'); await toHole(p); await tick(p, 60);
+ok('первая глава снизу вверх сложена жестами и влезла', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, `шаг ${await p.ev("ori.posOn('crane1')")}`);
 await shot(p, 'crane-turned', 1280, 800);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 

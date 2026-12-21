@@ -28,7 +28,9 @@ const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : [2
 
 // ---------- рецепт: где лист сейчас ----------
 const paths = {};
-const pathOf = id => (paths[id] ||= MODELS[id].steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(MODELS[id].paper)]));
+const pathOf = id => (paths[id] ||= MODELS[id].steps.reduce((a, s) => [...a, step(a.at(-1), s)], [(MODELS[id].pre ?? []).reduce(step, sheet(MODELS[id].paper))]));
+// уровень модели: она сама или её первая глава (полка и ссылка #play=crane)
+const levelOf = id => (LEVELS.includes(id) ? LEVELS.indexOf(id) : LEVELS.findIndex(l => MODELS[l].of === id && !MODELS[l].pre.length));
 // Рецепт узнаётся в любую сторону (paper.onPath): лист повёрнут или отражён — шаг поворачивается вместе с ним.
 const track = (id, st = desk.st) => onPath(pathOf(id), st);   // { i, g, gs } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
@@ -55,21 +57,24 @@ const centre = () => { const b = boxOf(polysOf(desk.st)); return [(b[0] + b[2]) 
 const snapsOf = P => { const b = boxOf(P); return [...rim(P).flatMap(([a, c]) => [a, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]]), [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]]; };
 const BOARD = 0.32;   // поле доски вокруг дырки (table.hole)
 // Дырка — силуэт модели после рецепта, повёрнутый, как велит уровень (goal — матрица поворота или отражения).
-// Доска справа от листа, на узком экране — снизу; поле посередине стола, камера смотрит на него сверху.
+// Доска справа от листа или под ним — как крупнее выйдет на экране; камера смотрит на поле сверху.
 function layout() {
   const m = model();
   desk.T = { x: 0, y: 0, a: 0 };
   if (!m) { desk.hole = desk.holeSnaps = null; table.hole(null); table.frame(null); return; }
   const G = m.goal ?? SYM[0], hp = pathOf(desk.id).at(-1).facets.map(f => f.poly.map(p => ap(G, ap(f.m, p))));
-  const sb = boxOf(polysOf(desk.st)), hb = boxOf(hp), w = b => b[2] - b[0], h = b => b[3] - b[1];
-  const r = $('#stage').getBoundingClientRect(), wide = r.width >= r.height * 0.95, gap = Math.max(wide ? 0.7 : 0.5, 0.25 * Math.max(w(sb), h(sb), w(hb), h(hb)));   // на телефоне теснее: лист шире
-  const hc = wide ? [(w(sb) + gap) / 2, 0] : [0, -(h(sb) + gap) / 2], sc = wide ? [-(w(hb) + gap) / 2, 0] : [0, (h(hb) + gap) / 2];
-  desk.hole = hp.map(q => q.map(p => [p[0] - (hb[0] + hb[2]) / 2 + hc[0], p[1] - (hb[1] + hb[3]) / 2 + hc[1]]));
-  desk.holeSnaps = snapsOf(desk.hole);
-  desk.T = { x: sc[0] - (sb[0] + sb[2]) / 2, y: sc[1] - (sb[1] + sb[3]) / 2, a: 0 };
-  table.hole(desk.hole);
-  const s0 = boxOf(polysOf(desk.st)), h0 = boxOf(desk.hole);   // в кадре лист и доска целиком
-  table.frame([Math.min(s0[0], h0[0] - BOARD), Math.min(s0[1], h0[1] - BOARD), Math.max(s0[2], h0[2] + BOARD), Math.max(s0[3], h0[3] + BOARD)]);
+  const sb = boxOf(polysOf(desk.st)), hb = boxOf(hp), w = b => b[2] - b[0], h = b => b[3] - b[1], r = $('#stage').getBoundingClientRect();
+  const put = side => {
+    const gap = Math.max(side ? 0.7 : 0.5, 0.25 * Math.max(w(sb), h(sb), w(hb), h(hb)));
+    const hc = side ? [(w(sb) + gap) / 2, 0] : [0, -(h(sb) + gap) / 2], sc = side ? [-(w(hb) + gap) / 2, 0] : [0, (h(hb) + gap) / 2];
+    const hole = hp.map(q => q.map(p => [p[0] - (hb[0] + hb[2]) / 2 + hc[0], p[1] - (hb[1] + hb[3]) / 2 + hc[1]]));
+    const T = { x: sc[0] - (sb[0] + sb[2]) / 2, y: sc[1] - (sb[1] + sb[3]) / 2, a: 0 }, s0 = boxOf(polysOf(desk.st, T)), h0 = boxOf(hole);
+    const box = [Math.min(s0[0], h0[0] - BOARD), Math.min(s0[1], h0[1] - BOARD), Math.max(s0[2], h0[2] + BOARD), Math.max(s0[3], h0[3] + BOARD)];   // лист и доска целиком
+    return { hole, T, box, k: Math.min(r.width / w(box), r.height / h(box)) };
+  };
+  const a = put(true), b = put(false), L = a.k >= b.k ? a : b;
+  desk.hole = L.hole; desk.holeSnaps = snapsOf(desk.hole); desk.T = L.T;
+  table.hole(desk.hole); table.frame(L.box);
 }
 const fit = (h = 0.02) => desk.hole && coverage(polysOf(desk.st), desk.hole, h);   // как поделка лежит в дырке (paper.coverage)
 const fits = f => f && f.fill >= 0.98 && f.over <= 0.01;
@@ -127,7 +132,7 @@ function say() {
   $('#lvNum').textContent = m ? `Уровень ${level + 1} из ${LEVELS.length}` : 'Свободно';
   $('#lvName').textContent = m ? m.name : 'Своя модель';
   $('#stepNum').textContent = h?.s ? `Шаг ${h.i + 1} из ${M.steps.length}` : '';
-  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? sayTurned(h.s.say ?? '', tk) : `${M.name} готов`)
+  $('#stepText').textContent = desk.done && m ? 'Готово!' : h ? (h.i == null ? 'Ушёл от рецепта — «Назад» вернёт' : h.s ? sayTurned(h.s.say ?? '', tk) : m ? 'Сложено — положи в дырку' : `${M.name} готов`)
     : m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить';
   $('#tip').textContent = h || desk.done ? '' : m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе';
   const k = m ? par(m) : 0;
@@ -141,7 +146,7 @@ function markHint() {
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.lastChild.textContent = desk.id ? 'Подсказка' : `Подсказка: ${MODELS[desk.target]?.name ?? 'нет'}`;
   $('#goal').hidden = !goal || !!MODELS[goal].hole;   // у фигур цель — дырка, у оригами ещё и картинка готовой модели
-  if (goal) drawFigure($('#goalCv'), goal);
+  if (goal) drawFigure($('#goalCv'), MODELS[goal].of ?? goal);   // у главы — модель целиком
 }
 function redraw() {
   table.place(desk.T); table.pose(desk.st, desk.st, 1);
@@ -167,7 +172,7 @@ function ghostOf(st, s) {
   return to.length ? { from, to, at: s.to } : null;
 }
 function start(id) {   // id — модель уровня, null — «Свободно»
-  const st = sheet(MODELS[id]?.paper);
+  const st = id ? pathOf(id)[0] : sheet();   // глава начинается со сложенного листа
   Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: false, help: false, armed: false, done: false });
   layout(); showDesk();
 }
@@ -485,10 +490,10 @@ function finishLevel(f) {
   if ((stars[id] || 0) < n) { stars[id] = n; store.set('origami.stars', stars); }
   redraw();
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
-  if (m.hole) return setTimeout(win, 450);   // лист лёг в дырку
+  if (m.hole || m.stage) return setTimeout(win, 450);   // лист лёг в дырку; глава — ещё не модель
   const show = () => {
     table.showcase(st, m.rot - spin(id, st), true);   // фигурка встаёт крутиться в точной позе
-    setTimeout(() => { if (mode === 'play' && desk.st === st) { putOnShelf(id, m.name); win(); } }, 2200);
+    setTimeout(() => { if (mode === 'play' && desk.st === st) { putOnShelf(m.of ?? id, MODELS[m.of ?? id].name); win(); } }, 2200);
   };
   if (st === desk.st) return show();
   table.model(st, colors());   // на рецепте: крылья расправляются сами
@@ -499,8 +504,8 @@ function putOnShelf(id, name) {
   for (let k = shelf.length; k > 0 && !store.set('origami.shelf', shelf.slice(0, k)); k--);   // не влезает — без самых старых
 }
 function showWin(n) {
-  const m = model(), k = par(m);
-  $('#winTitle').textContent = m.hole ? 'Влезло!' : `${m.name} готов!`;
+  const m = model(), k = par(m), M = MODELS[m.of] ?? m;
+  $('#winTitle').textContent = m.hole || m.stage ? 'Влезло!' : `${M.name} ${M.fem ? 'готова' : 'готов'}!`;
   $('#winText').textContent = `${desk.n} ${plural(desk.n, 'сгиб', 'сгиба', 'сгибов')} при норме ${k} · ${desk.help ? 'с подсказкой' : 'без подсказки'}`;
   $('[data-act="next"]').textContent = level + 1 < LEVELS.length ? 'Дальше' : 'На полку';
   [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; if (i < n) sfx.star(i); }, 450 + i * 260); });
@@ -541,7 +546,7 @@ function buildShelf() {
   $('#shelfNote').textContent = shelf.length ? `Сложено: ${shelf.length} · журавликов ${cranes} из 1000` : 'Пока пусто: сложи первую фигурку, и она встанет сюда';
   $('#shelfNote').title = 'Кто сложит тысячу журавликов, тому сбудется желание';
   $('#shelfItems').replaceChildren(...shelf.map(x => {
-    const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), i = LEVELS.indexOf(x.id);
+    const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), i = levelOf(x.id);
     img.src = x.img; img.alt = x.name; cap.textContent = x.name;
     f.title = `Бумага «${paperById(x.paper).name}». ${i < 0 ? 'Сложить своё' : 'Сложить ещё раз'} в ней`;
     f.onclick = () => { sfx.tap(); paper = paperById(x.paper); store.set('origami.paper', paper.id); paperSel.value = paper.id; if (i < 0) go('free'); else go('play', i); };
@@ -606,7 +611,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, fit, spinPiece, doFlip, toScreen: table.toScreen };   // для проверок и записи демо
-if (hash.has('play')) { const v = hash.get('play'), i = LEVELS.indexOf(v); go('play', i >= 0 ? i : +v || 0); }
+if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');
 else go('menu');
 requestAnimationFrame(frame);

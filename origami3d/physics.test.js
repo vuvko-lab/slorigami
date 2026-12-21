@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { sheet, step, mesh, creaseAngles, guide, anglesAt, stacks, levels, heights, ownersIn, point3, LAYER, THICK } from './paper.js';
 import { sheet as simSheet, fromMesh, setTargets, step as simStep, hingeAt, turn } from './sim.js';
 import { MODELS } from './models.js';
+const BASE = Object.keys(MODELS).filter(id => !MODELS[id].of);   // главы и ступеньки — куски этих же моделей
 
 // Проиграть модель; на каждом кадре — seen({ k, t, f, pv, st, fin, m, S, ang, soft, last }). soft — шаг с выворотом.
 const FOLD = 66, HOLD = 6;
@@ -38,7 +39,7 @@ test('шарнир: градиенты угла совпадают с конеч
 });
 
 test('лист не тянется, не прыгает и складывается до конца', () => {
-  for (const id of Object.keys(MODELS)) {
+  for (const id of BASE) {
     let old = null;
     play(id, ({ S, soft, flex, last, say }) => {
       const at = v => S.x.subarray(v * 3, v * 3 + 3), far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
@@ -90,7 +91,7 @@ function wrong(got, want) {
 test('слои не мигают: видна всегда верхняя бумага стопки', () => {
   const desk = camera([0, -2.6, 4.6]), around = [];
   for (const el of [-60, -25, 5, 30, 60]) for (let az = 10; az < 360; az += 45) { const [e, a] = [el, az].map(d => d * Math.PI / 180); around.push(camera([Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)].map(v => v * 3.5))); }
-  for (const id of Object.keys(MODELS)) play(id, ({ t, f, pv, st, fin, m, S, ang, soft, last, end, say }) => {
+  for (const id of BASE) play(id, ({ t, f, pv, st, fin, m, S, ang, soft, last, end, say }) => {
     if (f % 3 && !last) return;
     // эталон — жёсткие грани движка, разнесённые на толщину бумаги по стопке того же состояния, что и порядок отрисовки
     const key = t < 0.5 ? pv : st, lv = levels(key, fin), now = ownersIn(st, fin), own = ownersIn(key, fin), hk = heights(key), hn = heights(st), up = f => Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2]);
@@ -114,7 +115,7 @@ function pierces(p, q, a, b, c) {
   return u > 1e-6 && v > 1e-6 && u + v < 1 - 1e-6 && t > 1e-6 && t < 1 - 1e-6;
 }
 test('лист не проходит сам сквозь себя ни в одном кадре', () => {
-  for (const id of Object.keys(MODELS)) {
+  for (const id of BASE) {
     play(id, ({ S, m, f, say }) => {
       if (f % 6) return;
       const P = v => [S.x[v * 3], S.x[v * 3 + 1], S.x[v * 3 + 2]], T = m.tris.map(t => t.slice(0, 3));

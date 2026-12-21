@@ -35,7 +35,7 @@ function matTexture() {
 }
 
 // Лоу-поли вещи на столе за краями листа: чашка на блюдце, карандаши, стопка бумаги, кактус в горшке.
-// Каждая вещь — своя группа: arrange ставит их по углам игрового поля, чтобы не лежали на листе и доске.
+// Каждая вещь — своя группа: arrange ставит их по углам экрана, чтобы не лежали на листе и доске.
 function props() {
   const g = new THREE.Group(), M = color => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 });
   const add = (geo, color, [x, y, z], [rx, ry, rz] = [Math.PI / 2, 0, 0], to = g) => {
@@ -69,9 +69,17 @@ function props() {
     p.x -= at[k][0]; p.y -= at[k][1]; parts[k].add(o);
   }
   g.add(...parts);
-  // box — поле [x0, y0, x1, y1]: вещи у его углов, на столько же снаружи, как у поля по умолчанию
-  g.arrange = ([x0, y0, x1, y1]) => at.forEach(([x, y], i) => parts[i].position.set(x > 0 ? x1 + x - 2.3 : x0 + x + 2.3, y > 0 ? y1 + y - 1.15 : y0 + y + 1.15, 0));
-  g.arrange([-2.3, -1.15, 2.3, 1.15]);
+  // box — поле с листом и доской, view — что видно на экране (оба [x0, y0, x1, y1]). Вещь встаёт в свой угол экрана,
+  // если там она не на поле (сбоку или сверху от него есть место), иначе — за угол поля, наполовину за край экрана.
+  // Без поля (в «Свободно» вид крутится) — на свои места вокруг листа.
+  const R = [0.5, 0.3, 0.6, 0.7];   // радиус вещи: чашка с блюдцем, кактус, карандаши, стопка
+  g.arrange = (box, view) => at.forEach(([x, y], i) => {
+    if (!box) return parts[i].position.set(x, y, 0);
+    const r = R[i], sx = x > 0, sy = y > 0, px = sx ? view[2] - r : view[0] + r, py = sy ? view[3] - r : view[1] + r;
+    const free = (sx ? px - r >= box[2] : px + r <= box[0]) || (sy ? py - r >= box[3] : py + r <= box[1]);
+    parts[i].position.set(free ? px : sx ? box[2] + r : box[0] - r, free ? py : sy ? box[3] + r : box[1] - r, 0);
+  });
+  g.arrange(null);
   return g;
 }
 
@@ -448,13 +456,16 @@ export function makeTable(canvas) {
   let fit = null;
   function frame(box) {
     fit = box; controls.enabled = !box;
-    if (box) stuff.arrange(box); else stuff.arrange([-2.3, -1.15, 2.3, 1.15]);
+    if (!box) stuff.arrange(null);
     placeCam();
   }
   function placeCam() {
     if (!fit || standTo) return;
     const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360), H = Math.max((y1 - y0) / 2 / t, (x1 - x0) / 2 / (t * camera.aspect)) * 1.06;   // запас по краям — по 3 %
     goal = null; camera.position.set((x0 + x1) / 2, (y0 + y1) / 2 - H * 1e-3, H); controls.target.set((x0 + x1) / 2, (y0 + y1) / 2, 0); camera.lookAt(controls.target);
+    camera.updateMatrixWorld();   // toScreen верен ещё до первого кадра
+    const hy = H * t, hx = hy * camera.aspect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    stuff.arrange(fit, [cx - hx, cy - hy, cx + hx, cy + hy]);
   }
 
   function resize() {

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage } from './paper.js';
-import { MODELS, LEVELS, sayTurned } from './models.js';
+import { MODELS, LEVELS, sayTurned, par } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
+
+const begin = m => (m.pre ?? []).reduce(step, sheet(m.paper));   // глава начинается со сложенного листа
+const pathOf = m => m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [begin(m)]);
 
 test('сгиб пополам: две грани, площадь та же, верх лёг на низ сверху', () => {
   const st = fold(sheet(), [0, 1], [0, -1]);
@@ -52,7 +55,7 @@ test('толстую стопку не согнуть: пополам — 6–7 
 
 test('все модели складываются из своего листа, каждый шаг что-то двигает, 3D сходится с плоской раскладкой', () => {
   for (const [id, m] of Object.entries(MODELS)) {
-    let st = sheet(m.paper);
+    let st = begin(m);
     const was = total(st);
     for (const s of m.steps) {
       const nx = step(st, s);
@@ -124,7 +127,7 @@ test('слой под рукой: половинки, лежащие рядом,
 
 test('уровни: цель — силуэт модели; раньше времени он не складывается, кроме расправленных крыльев', () => {
   for (const id of LEVELS) {
-    const steps = MODELS[id].steps, path = steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(MODELS[id].paper)]), fin = path.at(-1);
+    const steps = MODELS[id].steps, path = pathOf(MODELS[id]), fin = path.at(-1);
     assert.ok(shapeMatch(fin, fin) > 0.999, id);
     path.slice(0, -1).forEach((st, i) => {
       if (!steps.slice(i).every(s => s.open)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
@@ -146,11 +149,15 @@ test('силуэт не зависит от места и поворота, а �
 
 test('рецепт узнаётся в любую сторону: каждая модель складывается во всех поворотах и отражениях листа', () => {
   for (const [id, m] of Object.entries(MODELS)) {
-    const path = m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(m.paper)]);
+    const path = pathOf(m);
     if (!m.steps.length) continue;   // «Поверни», «Переверни»: сгибов нет
-    for (const g of SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0]))) {
-      const tag = `${id}, симметрия ${SYM.indexOf(g)}`;
-      let st = step(path[0], turn(m.steps[0], g));   // первый сгиб — в эту сторону, дальше как игра: узнать и повернуть шаг
+    // все стороны, в которые лист на старте совпадает с рецептом. Отпечаток не видит, какие слои сшиты: у сложенного
+    // листа зеркальный двойник бывает другой бумагой, и шаг в его сторону не складывается — такие пропускаем
+    const ways = onPath(path, path[0], true).map(t0 => [t0, step(path[0], turn(m.steps[0], t0.g, t0.gs))]).filter(([, st]) => st);
+    assert.ok(ways.length, `${id}: первый шаг складывается`);
+    for (const [t0, st0] of ways) {
+      const tag = `${id}, симметрия ${SYM.indexOf(t0.g)}`;
+      let st = st0;   // первый сгиб — в эту сторону, дальше как игра: узнать и повернуть шаг
       for (let i = 1; i < m.steps.length; i++) {
         const t = onPath(path, st);
         assert.equal(t?.i, i, `${tag}: шаг ${i} узнан`);
@@ -172,7 +179,6 @@ test('подсказка словами поворачивается вмест�
 });
 
 const near = (p, q, e = 1e-6) => Math.hypot(p[0] - q[0], p[1] - q[1]) < e;
-const pathOf = m => m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(m.paper)]);
 const polys = (st, dx = 0, dy = 0) => st.facets.map(f => f.poly.map(p => { const q = ap(f.m, p); return [q[0] + dx, q[1] + dy]; }));
 
 test('дырка: лист точно в ней — заполнена целиком; сдвинут на 0,05 — вылезает и не засчитан', () => {
@@ -207,5 +213,20 @@ test('простой шаг рецепта берётся за угол или �
       if (s.flip || s.open || s.parts || s.place || s.mountain) return;   // особые шаги ведёт жест по стрелке
       assert.ok(keyPoints(path[i]).some(p => near(p, s.from, 1e-3)), `${id}, шаг ${i + 1}: ${s.from}`);
     });
+  }
+});
+
+test('главы: каждая начинается там, где кончилась прошлая, в каждой 1–3 сгиба, вместе — модель целиком', () => {
+  const parts = LEVELS.map(id => MODELS[id]).filter(m => m.of);
+  for (const of of new Set(parts.map(m => m.of))) {
+    const run = parts.filter(m => m.of === of), seq = [];   // главы подряд: следующая начинается там, где кончилась прошлая
+    for (const m of run) if (!seq.length ? !m.pre.length : m.pre.length === seq.at(-1).pre.length + seq.at(-1).steps.length) seq.push(m);
+    if (seq.length < 2) continue;   // ступенька, а не главы
+    for (let i = 0; i + 1 < seq.length; i++) {
+      assert.equal(shapeKey(pathOf(seq[i]).at(-1)), shapeKey(pathOf(seq[i + 1])[0]), `${seq[i].name} → ${seq[i + 1].name}`);
+    }
+    for (const m of seq) assert.ok(par(m) >= 1 && par(m) <= 3, `${m.name}: ${par(m)} сгибов`);
+    assert.equal(seq.reduce((n, m) => n + m.steps.length, 0), MODELS[of].steps.length, `${of}: главы покрывают всю модель`);
+    assert.ok(!seq.at(-1).stage && seq.slice(0, -1).every(m => m.stage), `${of}: 3D-финал только у последней главы`);
   }
 });
