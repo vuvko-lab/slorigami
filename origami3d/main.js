@@ -1,7 +1,7 @@
 import { makeTable, UVK } from './table.js';
 import { sheet, step, fold, flip, foldError, keyPoints, ap, check, liftable, ownersIn, squashAt, petalAt } from './paper.js';
 import { MODELS, ORDER, BASES, LEVELS } from './models.js';
-import { PAPERS, paperById, patternIn } from './papers.js';
+import { PAPERS, GROUPS, paperById, patternIn, cover } from './papers.js';
 import { newBattle, step as tick, folded, interval, LANE, BASE_HP } from './battle.js';
 import { judge, complexity } from './judge.js';
 
@@ -59,7 +59,7 @@ const model = () => MODELS[desk.id] || FREE;
 const guided = () => !!MODELS[desk.id];
 const curStep = () => model().steps[desk.i];
 function colors(id) {
-  if (mode === 'play') return { front: WHITE, back: paper.color, tile: paper.tile?.() };
+  if (mode === 'play') return { front: paper.solid, back: paper.color, tile: paper.tile?.() };
   const m = MODELS[id] || FREE;
   return m.colorDown ? { front: WHITE, back: m.color } : { front: m.color, back: WHITE };
 }
@@ -184,14 +184,30 @@ function redraw() {
   if (!guided()) table.model(desk.st, colors(desk.id));
   table.pose(desk.st, desk.st, 1);
   table.hint(desk.st, desk.anim || desk.drag ? null : guided() ? curStep() : hintStep());
+  table.ghost(desk.st, desk.anim ? null : ghostOf(desk.st, guided() ? curStep() : hintStep()));
+  table.dots(desk.st, guided() || desk.anim ? [] : keyPoints(desk.st));
   say(); showJudge();
   if (!guided() && hintStep()?.flip && !desk.anim) setTimeout(() => { if (!desk.anim && hintStep()?.flip) doFlip(); }, 350);
   if (guided() && auto(curStep()) && !desk.anim) setTimeout(() => { if (!desk.anim && auto(curStep())) accept(curStep(), 0); }, 350);
 }
 const auto = s => s && (s.flip || s.lift !== undefined);   // шаги без жеста: переворот, приподнятый флап своей модели
+// Какой угол куда: грани после шага, которые стоят не там, где та же бумага до шага, — где они лежат сейчас и где лягут.
+function ghostOf(st, s) {
+  const next = s?.from && !s.flip && !s.open && s.lift === undefined && step(st, s);
+  if (!next) return null;
+  const own = ownersIn(st, next), from = [], to = [];
+  next.facets.forEach((f, i) => {
+    const g = own[i], n = f.poly.length, c = f.poly.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
+    if (!g) return;
+    const a = ap(f.m, c), b = ap(g.m, c);
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) return;
+    to.push(f.poly.map(p => ap(f.m, p))); from.push(f.poly.map(p => ap(g.m, p)));
+  });
+  return { from, to, at: s.to };
+}
 function startModel(id, base = 'sheet') {
   const st = BASES[base].steps.reduce(step, sheet());
-  Object.assign(desk, { id, st, i: 0, hist: [], log: [], recs: [], anim: null, drag: null, preview: null, msg: '', base, name: '', miss: 0, help: 0 });
+  Object.assign(desk, { id, st, i: 0, hist: [], log: [], recs: [], anim: null, drag: null, preview: null, msg: '', base, name: '', miss: 0, help: 0, armed: false });
   showDesk();
 }
 function showDesk() {
@@ -217,8 +233,8 @@ function pickCard(id) {
 }
 // шаг prev → next: рука ведёт лист от доли t0 до t1 (у составного шага сгибов несколько, все разом)
 function animate(prev, next, t0, t1, dur, done) {
-  desk.anim = { prev, next, t0, t1, t: 0, dur, done };
-  table.hint(null);
+  desk.anim = { prev, next, t0, t1, t: 0, dur, done }; desk.armed = false;
+  table.hint(null); table.ghost(null); table.dots(null);
 }
 function tickDesk(dt) {
   const a = desk.anim, d = desk.drag;
@@ -367,6 +383,11 @@ tc.addEventListener('pointercancel', dropDrag);
 tc.addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) return dropDrag();
   if (ev.button !== 0 || desk.anim || !desk.st || (guided() && (!curStep() || auto(curStep())))) return;
+  if (desk.armed) {   // сгиб двумя нажатиями: кольцо уже нажато, теперь — куда класть угол
+    const w = table.toWorld(ev), s = curStep();
+    desk.armed = false;
+    if (w && s?.to && Math.hypot(w[0] - s.to[0], w[1] - s.to[1]) < 0.25) { desk.msg = ''; return accept(s, 0); }
+  }
   if (table.controls.mouseButtons.LEFT != null) return;   // крутим вид
   if (!guided() && desk.tool === 'lift') return grabFlap(ev);
   const g = grabAt(ev), ring = guided() ? curStep() : hintStep();
@@ -380,10 +401,10 @@ tc.addEventListener('pointerdown', ev => {
   const rec = !guided() && near && step(desk.st, ring) ? ring : null, kind = !guided() && !rec && OPS[desk.tool] && desk.tool;
   const op = kind && OPS[kind](desk.st, p);
   if (kind && !op) { desk.msg = `<span class="bad">${NO_OP[kind]}</span>`; return say(); }
-  desk.drag = { from: p, to: null, grab: g, rec, op, kind, only: !guided() && !rec && !op && liftedOf(g.f), next: guided() ? step(desk.st, curStep()) : rec ? step(desk.st, rec) : op?.next, shown: 0 }; desk.msg = ''; say();
+  desk.drag = { from: p, to: null, grab: g, rec, op, kind, only: !guided() && !rec && !op && liftedOf(g.f), next: guided() ? step(desk.st, curStep()) : rec ? step(desk.st, rec) : op?.next, shown: 0, x0: ev.clientX, y0: ev.clientY }; desk.msg = ''; say();
   if (rec || op) table.model(desk.drag.next, colors(desk.id));
   tc.setPointerCapture(ev.pointerId);
-  table.hint(op ? desk.st : null, op); table.marker(guided() ? null : p);   // у составного сгиба сразу видно, куда тянуть
+  table.hint(op ? desk.st : null, op); table.marker(guided() ? null : p); table.dots(null);   // у составного сгиба сразу видно, куда тянуть
 });
 // «Поднять»: взял флап — тянешь вверх, он поднимается вокруг своей складки, вниз — ложится обратно (как Alt в Paperfold)
 function grabFlap(ev) {
@@ -441,6 +462,10 @@ tc.addEventListener('pointerup', ev => {
     if (!d.next || Math.abs(d.angle - d.a) < 1e-3) return redraw();
     desk.hist.push(desk.st); desk.log.push({ lift: d.lift, angle: d.angle }); desk.recs.push(null);
     desk.st = d.next; return redraw();
+  }
+  const s0 = guided() && curStep();   // нажал кольцо и отпустил — ждём второе нажатие, туда, куда класть угол
+  if (s0?.from && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6 && Math.hypot(d.from[0] - s0.from[0], d.from[1] - s0.from[1]) < 0.3) {
+    desk.armed = true; desk.msg = 'Теперь нажми туда, куда положить угол'; return redraw();
   }
   if (!d.to || !pv) return redraw();
   if (d.op) {
@@ -566,7 +591,7 @@ function drawFigure(cv, id, pp = paper, pad = 0.08) {
     const m = mul(R, f.m);
     g.setTransform(k * m[0], -k * m[2], k * m[1], -k * m[3], ox + k * m[4], oy - k * m[5]);
     g.beginPath(); f.poly.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath();
-    g.fillStyle = m[0] * m[3] - m[1] * m[2] > 0 ? WHITE : ink; g.fill();
+    g.fillStyle = m[0] * m[3] - m[1] * m[2] > 0 ? pp.solid : ink; g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, W / 200); g.stroke();
   }
   const P = q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; };   // глаза и нос пса и кота
@@ -600,18 +625,27 @@ function startLevel(n) {
 // перед складыванием — выбор бумаги: в карточке и в окне цели фигурка сразу в этой бумаге
 function showIntro() {
   $('#introName').textContent = model().name;
-  $('#swatches').replaceChildren(...PAPERS.map(pp => {
-    const el = document.createElement('button'); el.title = pp.name; el.setAttribute('aria-label', pp.name);
-    el.style.background = pp.tile ? `url(${pp.tile().toDataURL()}) 0 0 / 64px` : pp.color;
-    el.onclick = () => pickPaper(pp);
+  $('#groups').replaceChildren(...GROUPS.map((name, i) => {
+    const el = document.createElement('button'); el.textContent = name; el.onclick = () => showGroup(i);
     return el;
   }));
+  showGroup(paper.group);
   pickPaper(paper);
   $('#intro').hidden = false;
 }
+// листы одной группы; обложки рисуются, когда группу открыли (фракталы считаются заметное время)
+function showGroup(i) {
+  [...$('#groups').children].forEach((el, k) => el.classList.toggle('on', k === i));
+  $('#swatches').replaceChildren(...PAPERS.filter(pp => pp.group === i).map(pp => {
+    const el = document.createElement('button'); el.title = pp.name; el.setAttribute('aria-label', pp.name); el.dataset.id = pp.id;
+    el.style.backgroundImage = `url(${cover(pp).toDataURL()})`; el.classList.toggle('on', pp === paper);
+    el.onclick = () => pickPaper(pp);
+    return el;
+  }));
+}
 function pickPaper(pp) {
   paper = pp; store.set('origami.paper', pp.id);
-  [...$('#swatches').children].forEach((el, i) => el.classList.toggle('on', PAPERS[i] === pp));
+  [...$('#swatches').children].forEach(el => el.classList.toggle('on', el.dataset.id === pp.id));
   $('#paperName').textContent = pp.name;
   drawFigure($('#introCv'), desk.id); drawFigure($('#goalCv'), desk.id);
   table.model(finOf(desk.id), colors(desk.id));

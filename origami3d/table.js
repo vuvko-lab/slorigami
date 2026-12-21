@@ -67,7 +67,16 @@ export function makeTable(canvas) {
   // Лист — одна сетка с общими вершинами (sim.js), порваться она не может. Рука ведёт лист по шагу движка (paper.guide),
   // на выворотах положение бумаги считает физика. Порядок совпавших слоёв — по уровню в стопке (paper.levels).
   const mats = new Map(), sides = [{ color: '#fff', map: fiber }, { color: '#fff', map: fiber }];   // лицо, изнанка
-  const texs = new Map(), texOf = c => { if (!texs.has(c)) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; texs.set(c, t); } return texs.get(c); };
+  // плитка рисунка: per плиток на сторону листа (c.per из papers.js), середина листа — в середине плитки
+  const texs = new Map(), texOf = c => {
+    if (!texs.has(c)) {
+      const t = new THREE.CanvasTexture(c), r = (c.per ?? 2.5) / 2.5;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+      t.repeat.set(r, r * c.width / c.height); t.offset.set(0.5, 0.5);
+      texs.set(c, t);
+    }
+    return texs.get(c);
+  };
   // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
   let heat = false;
   // strain — вид «Натяжение» (как в Origami Simulator): −1 — вид выключен, 0 — бумага не растянута (серо-голубая),
@@ -215,6 +224,60 @@ export function makeTable(canvas) {
     hintG.add(grab);
   }
 
+  // Призрак сгиба (как у Андрея): то, что сдвинется, подкрашено, где ляжет — светлое пятно с пунктирной каймой и кольцо
+  // в точке, куда класть угол. Холст по рамке пятна лежит плоско над стопкой: поверх бумаги, под стрелкой.
+  const gc = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), gtex = new THREE.CanvasTexture(gc);
+  gtex.colorSpace = THREE.SRGBColorSpace;
+  const ghostM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: gtex, transparent: true, depthTest: false, depthWrite: false }));
+  ghostM.renderOrder = 0.5; ghostM.visible = false; scene.add(ghostM);
+  const inConvex = (q, p) => {
+    let sg = 0;
+    for (let i = 0; i < q.length; i++) {
+      const a = q[i], b = q[(i + 1) % q.length], c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+      if (Math.abs(c) < 1e-12) continue;
+      if (sg && Math.sign(c) !== sg) return false;
+      sg = Math.sign(c);
+    }
+    return true;
+  };
+  // край объединения многоугольников: ребро, у которого бумага только с одной стороны
+  const rim = polys => polys.flatMap(q => q.map((a, i) => [a, q[(i + 1) % q.length]])).filter(([a, b]) => {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L * 1e-3, (b[0] - a[0]) / L * 1e-3];
+    return polys.some(q => inConvex(q, [m[0] + n[0], m[1] + n[1]])) !== polys.some(q => inConvex(q, [m[0] - n[0], m[1] - n[1]]));
+  });
+  function ghost(st, g) {   // g = { from: [многоугольник], to: [многоугольник], at: точка } в мире, или null
+    ghostM.visible = !!(st && g?.to.length);
+    if (!ghostM.visible) return;
+    const all = [...g.from, ...g.to].flat(), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const S = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 0.2, cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const c = gc.getContext('2d'), k = 512 / S, P = p => [(p[0] - cx + S / 2) * k, (cy + S / 2 - p[1]) * k];
+    const path = polys => { c.beginPath(); for (const q of polys) { q.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...P(p))); c.closePath(); } };
+    c.clearRect(0, 0, 512, 512); c.lineCap = c.lineJoin = 'round';
+    path(g.from); c.fillStyle = 'rgba(115,45,114,.3)'; c.fill();
+    path(g.to); c.fillStyle = 'rgba(255,240,228,.62)'; c.fill();
+    const edges = rim(g.to);
+    c.setLineDash([k * 0.05, k * 0.035]);
+    for (const [w, col] of [[k * 0.032, '#fff'], [k * 0.016, ACCENT]]) {
+      c.lineWidth = w; c.strokeStyle = col; c.beginPath();
+      for (const [a, b] of edges) { c.moveTo(...P(a)); c.lineTo(...P(b)); }
+      c.stroke();
+    }
+    c.setLineDash([]);
+    if (g.at) for (const [w, col] of [[k * 0.034, '#fff'], [k * 0.017, ACCENT]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(...P(g.at), k * 0.055, 0, 7); c.stroke(); }
+    gtex.needsUpdate = true;
+    ghostM.scale.set(S, S, 1); ghostM.position.set(cx, cy, (stackHeight(st) + 2) * THICK + 0.003);
+  }
+  // точки на углах и серединах рёбер — куда липнет рука («Свободно»)
+  const dotsG = new THREE.Group(); scene.add(dotsG);
+  const dotGeo = [new THREE.RingGeometry(0.014, 0.022, 12), new THREE.CircleGeometry(0.015, 12)];
+  const dotMat = ['#100b27', '#ffffff'].map((color, i) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: i ? 0.9 : 0.5 }));
+  function dots(st, pts) {
+    dotsG.clear();
+    if (!st) return;
+    const z = (stackHeight(st) + 2) * THICK + 0.003;
+    for (const p of pts) for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.renderOrder = 1; dotsG.add(o); }
+  }
+
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
   const aim = ev => {
     const r = canvas.getBoundingClientRect();
@@ -247,6 +310,7 @@ export function makeTable(canvas) {
     controls.target.set(0, 0, stand * aimZ);
     const g = hintG.getObjectByName('grab');
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
+    ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
     controls.update();
     renderer.render(scene, camera);
   }
@@ -275,7 +339,7 @@ export function makeTable(canvas) {
 
   // Снимок фигурки на полку: без коврика, фона и подсказок, квадрат по рамке модели на экране.
   function snap(size = 200) {
-    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = false;
+    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = ghostM.visible = dotsG.visible = false;
     renderer.setClearColor(0, 0); renderer.render(scene, camera);
     const box = new THREE.Box3().setFromObject(paper, true), r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -285,7 +349,7 @@ export function makeTable(canvas) {
     }
     const side = Math.max(x1 - x0, y1 - y0) * 1.08 + 8 * k, c = document.createElement('canvas'); c.width = c.height = size;
     c.getContext('2d').drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
-    scene.background = bg; mat.visible = hintG.visible = true;
+    scene.background = bg; mat.visible = hintG.visible = dotsG.visible = true;
     return c.toDataURL('image/webp', 0.85);
   }
 
@@ -321,5 +385,5 @@ export function makeTable(canvas) {
   const leftRotates = on => { controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
   const strainView = on => { heat = on; if (P) P.still = 0; };
 
-  return { model, pose: setPose, hint, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, strainView, get z() { return P?.mesh.position.z ?? 0; }, get heat() { return heat; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, strainView, get z() { return P?.mesh.position.z ?? 0; }, get heat() { return heat; }, get sim() { return P; } };
 }
