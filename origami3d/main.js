@@ -43,7 +43,7 @@ function tracks(id, st = desk.st) {   // все стороны, в которы�
     const v = M.steps[i].via ? onPath(viaPath(id, i), st, true).filter(t => t.i > 0) : [];
     if (v.length) return v.map(t => ({ ...t, i, via: t.i }));
   }
-  return onPath(pathOf(id), step(st, { flip: true }), true).filter(t => t.i < M.steps.length).map(t => ({ ...t, flip: true }));
+  return onPath(pathOf(id), step(st, { flip: true }), true).map(t => ({ ...t, flip: true }));   // и готовый: перевернуть, чтобы влез, — можно
 }
 const track = (id, st = desk.st) => tracks(id, st)[0] ?? null;   // { i, g, gs, via?, flip? } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
@@ -105,7 +105,7 @@ function layout() {
   };
   const a = put(true), b = put(false), L = a.k >= b.k ? a : b;
   desk.hole = L.hole; desk.holeSnaps = snapsOf(desk.hole); desk.T = L.T;
-  table.hole(desk.hole); table.frame(L.box);
+  table.hole(desk.hole, narrow ? 0.15 : undefined); table.frame(L.box);
 }
 const fit = (h = 0.02) => desk.hole && coverage(polysOf(desk.st), desk.hole, h);   // как поделка лежит в дырке (paper.coverage)
 const fits = f => f && f.fill >= 0.98 && f.over <= 0.01;
@@ -129,7 +129,7 @@ function rest() {
   const m = model();
   if (m && !desk.done) {
     const f = fit(0.01), t = m.exact && track(desk.id);
-    if (fits(f) && (!m.exact || (t && !t.via && !t.flip && t.i === m.steps.length))) return finishLevel(f);
+    if (fits(f) && (!m.exact || (t && !t.via && t.i === m.steps.length))) return finishLevel(f);
     if (fits(f)) desk.msg = `<span class="bad">${t('Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)')}</span>`;
   }
   redraw();
@@ -171,7 +171,7 @@ function say() {
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t('Сложено — положи в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
-  $('#tip').textContent = h || desk.done ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
+  $('#tip').textContent = h || desk.done || desk.co ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
   const k = m ? par(m) : 0;
   $('#tokens').innerHTML = Array.from({ length: m ? k + 1 : 0 }, (_, i) => `<i class="${i < desk.n ? 'on' : ''}${i >= k ? ' over' : ''}"></i>`).join('');
   $('#tokens').title = m ? t('Норма — {0} {1}, ещё один про запас', k, plural(k, 'сгиб', 'сгиба', 'сгибов')) : '';
@@ -188,14 +188,45 @@ function markHint() {
 }
 function redraw() {
   table.place(desk.T); table.pose(desk.st, desk.st, 1);
-  const h = desk.anim || desk.drag || desk.done ? null : hintAt(), s = h?.s;
+  const h = desk.anim || desk.drag || desk.done ? null : hintAt(), co = desk.co = h ? null : coach(), s = h?.s ?? co?.s;
   zoomHint(h?.full ? s : null);
-  table.hint(desk.st, s, !h?.full); table.ghost(desk.st, s && h.full ? ghostOf(desk.st, s) : null);
+  table.hint(desk.st, s, co?.s && !co.move ? 'coach' : !h?.full && !co?.move); table.ghost(desk.st, s && h?.full ? ghostOf(desk.st, s) : null);
   const pts = desk.anim || desk.done ? [] : keyPoints(desk.st);
   table.dots(desk.st, pts, !!s);
-  $('[data-act="flip"]').classList.toggle('pulse', !!s?.flip);   // переворот по подсказке — кнопкой, она мигает
+  for (const b of ['undo', 'left', 'right']) $(`[data-act="${b}"]`).classList.toggle('pulse', co?.btn === b);
+  $('[data-act="flip"]').classList.toggle('pulse', !!s?.flip || co?.btn === 'flip');   // переворот по подсказке — кнопкой, она мигает
   $('[data-act="inside"]').classList.toggle('pulse', !!s?.place && desk.kind !== 'inside');
   showFit(); say();
+}
+// Коуч без текста (разбор критика, п. 12): первый проход уровней 1–6 — мигают точка и место шага (бесплатно, как первая
+// ступень подсказки), нужная кнопка (переворот, поворот, «Назад», если ушёл от рецепта) и стрелка переноса в дырку.
+function coach() {
+  const i = LEVELS.indexOf(desk.id);
+  if (mode !== 'play' || i < 0 || i >= 6 || stars[desk.id] || desk.hint || desk.done || busy() || !desk.hole) return null;
+  const t = track(desk.id);
+  if (!t) return { btn: 'undo' };
+  const s = nextStep(desk.id, t);
+  if (s && !s.open) return s.flip ? { btn: 'flip' } : { s };
+  const v = orient();
+  if (!v) return null;
+  if (v.f || v.k) return { btn: v.f ? 'flip' : v.k > 0 ? 'left' : 'right' };
+  // уже как надо: стрелка от середины поделки к середине дырки, в координатах листа — так её рисует table.hint
+  const b = boxOf(desk.hole), l = boxOf(polysOf(desk.st, { x: 0, y: 0, a: 0 })), T = desk.T, c = Math.cos(T.a), sn = Math.sin(T.a), w = [(b[0] + b[2]) / 2 - T.x, (b[1] + b[3]) / 2 - T.y];
+  return { move: true, s: { from: [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2], to: [c * w[0] + sn * w[1], c * w[1] - sn * w[0]], open: true } };
+}
+// Как повернуть (k раз по 45°, плюс — Q) и перевернуть ли поделку, чтобы она легла в дырку; null — никак. Помнит лист.
+function orient() {
+  if (orient.st === desk.st && orient.a === desk.T.a) return orient.v;
+  let v = null;
+  const hb = boxOf(desk.hole);
+  for (const f of [0, 1]) for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    if (v) break;
+    const st = f ? step(desk.st, { flip: true }) : desk.st, P = polysOf(st, { x: 0, y: 0, a: (f ? -desk.T.a : desk.T.a) + k * Math.PI / 4 }), b = boxOf(P);
+    const dx = (hb[0] + hb[2] - b[0] - b[2]) / 2, dy = (hb[1] + hb[3] - b[1] - b[3]) / 2;
+    if (fits(coverage(P.map(q => q.map(p => [p[0] + dx, p[1] + dy])), desk.hole, 0.01))) v = { f, k };
+  }
+  Object.assign(orient, { st: desk.st, a: desk.T.a, v });
+  return v;
 }
 // Короткий шаг под полной подсказкой (стрелка короче 80 px) — камера приближает его, пока шаг не сделан: стрелка 120 px.
 function zoomHint(s) {
@@ -718,7 +749,7 @@ function frame(now) {
   if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
   requestAnimationFrame(frame);
 }
-window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, fit, spinPiece, doFlip, toScreen: table.toScreen };   // для проверок и записи демо
+window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, fit, spinPiece, doFlip, toScreen: table.toScreen };   // для проверок и записи демо
 if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');
 else go('menu');

@@ -278,7 +278,8 @@ export function makeTable(canvas) {
     P.mesh.position.z = -low;
   }
 
-  // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда». lite — только кольцо «бери тут».
+  // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда». lite — только кольцо «бери тут»;
+  // 'coach' — ещё и кольцо «клади сюда» (коуч первых уровней).
   // Значки (кольцо, пунктир, точки, маркер) меряются в u: камера приблизила место — на экране они того же размера.
   let u = 1;
   function hint(st, s, lite = false) {
@@ -315,7 +316,8 @@ export function makeTable(canvas) {
     }
     const curve = new THREE.CatmullRomCurve3(pts), end = curve.getPoint(1), tan = curve.getTangent(1), grab = new THREE.Group();
     for (const [color, w] of [['#ffffff', 0.012], [ACCENT, 0]]) {   // белая подложка, сверху акцент
-      const arrM = new THREE.MeshBasicMaterial({ color, depthTest: false }), o = w ? 0 : 1;
+      // transparent — в один проход с доской и после неё: без теста глубины стрелка глубину не пишет, и доска легла бы сверху
+      const arrM = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }), o = w ? 0 : 1;
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, (0.014 + w) * sc, 12), arrM), head = new THREE.Mesh(new THREE.ConeGeometry((0.045 + w * 1.6) * sc, (0.12 + w * 2) * sc, 32), arrM);
       head.position.copy(end); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
       const ring = new THREE.Mesh(new THREE.RingGeometry((0.05 - w) * sc, (0.078 + w) * sc, 64), arrM);
@@ -324,6 +326,7 @@ export function makeTable(canvas) {
     }
     grab.position.set(s.from[0], s.from[1], z); grab.name = 'grab';
     hintG.add(grab);
+    if (lite === 'coach') { const put = grab.clone(); put.position.set(s.to[0], s.to[1], z); put.name = 'put'; hintG.add(put); }
   }
 
   // Призрак сгиба (как у Андрея): то, что сдвинется, подкрашено, где ляжет — светлое пятно с пунктирной каймой и кольцо
@@ -379,11 +382,11 @@ export function makeTable(canvas) {
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: boardT, transparent: true, roughness: 1 }));
   board.receiveShadow = true; board.visible = false; board.position.z = -0.003; scene.add(board);
   const BM = 0.32;   // поле доски вокруг выреза
-  function hole(polys) {
+  function hole(polys, bm = BM) {   // bm — поле доски; на телефоне уже, чтобы доска не налезала на лист
     board.visible = !!polys;
     if (!polys) return;
-    const q = polys.flat(), pad = 0.1, x0 = Math.min(...q.map(p => p[0])) - BM - pad, x1 = Math.max(...q.map(p => p[0])) + BM + pad;
-    const y0 = Math.min(...q.map(p => p[1])) - BM - pad, y1 = Math.max(...q.map(p => p[1])) + BM + pad, k = Math.min(400, 2048 / Math.max(x1 - x0, y1 - y0));
+    const q = polys.flat(), pad = 0.1, x0 = Math.min(...q.map(p => p[0])) - bm - pad, x1 = Math.max(...q.map(p => p[0])) + bm + pad;
+    const y0 = Math.min(...q.map(p => p[1])) - bm - pad, y1 = Math.max(...q.map(p => p[1])) + bm + pad, k = Math.min(400, 2048 / Math.max(x1 - x0, y1 - y0));
     const W = boardC.width = Math.round((x1 - x0) * k), H = boardC.height = Math.round((y1 - y0) * k), P = p => [(p[0] - x0) * k, (y1 - p[1]) * k];
     const layer = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
     const mask = layer(), mg = mask.getContext('2d');
@@ -512,8 +515,9 @@ export function makeTable(canvas) {
       camera.position.lerp(glide.pos, 0.14); controls.target.lerp(glide.aim, 0.14); camera.lookAt(controls.target);
       if (camera.position.distanceTo(glide.pos) < 1e-3) { camera.position.copy(glide.pos); controls.target.copy(glide.aim); camera.lookAt(glide.aim); glide = null; }
     }
-    const g = hintG.getObjectByName('grab');
+    const g = hintG.getObjectByName('grab'), put = hintG.getObjectByName('put');
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
+    if (put) put.scale.setScalar(1 + 0.25 * Math.sin(t * 6 + Math.PI));   // «клади сюда» мигает вперебой с «бери тут»
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
     if (!fit || standTo) controls.update();   // уровень: камера стоит
     draw();

@@ -67,7 +67,8 @@ async function foldOn(p, id) {
 let p = await open(U, 1280, 800);
 await p.ev("localStorage.clear()"); await p.close();
 
-// меню: уровни Андрея и оригами, боя нет
+// меню: уровни Андрея и оригами, боя нет; звёзды с прошлых прогонов стёрты — «Играть» ведёт на первый уровень
+p = await open(U, 1280, 800); await p.ev("localStorage.removeItem('origami.stars')"); await p.close();
 p = await open(U, 1280, 800); await tick(p, 10);
 ok(`в меню ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
 ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge, #intro')"));
@@ -263,6 +264,30 @@ ok('телефон: без горизонтальной прокрутки', (aw
 await shot(p, 'phone', 390, 844);
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
+// коуч без текста (разбор критика, п. 12): чистые звёзды, уровни 1–6 — только по коучу: мигающая кнопка, кольца
+// «бери» и «клади», стрелка переноса; «Подсказку» не нажимаем, плашку не читаем
+{
+  p = await open(U, 1280, 800); await p.ev("localStorage.removeItem('origami.stars')"); await p.close();
+  const log = [];
+  for (const id of LEVELS.slice(0, 6)) {
+    p = await open(U + '#play=' + id, 1280, 800); await tick(p, 20);
+    const acts = [];
+    for (let i = 0; i < 10; i++) {
+      const co = await p.ev('ori.coach()');
+      if (!co) break;
+      if (co.btn) { acts.push(co.btn); await click(p, `[data-act=${co.btn}]`); await tick(p, 50); }
+      else if (co.move) { acts.push('move'); const c = await p.ev(PIECE); await drag(p, c.at, c.to, 120, 24); await tick(p, 30); }   // за тело листа по стрелке
+      else { acts.push('fold'); await drag(p, await at(p, co.s.from), await at(p, co.s.to), 100); await tick(p, 20); }
+    }
+    await tick(p, 60);
+    const won = await shown(p, '#win'), tip = await p.ev("document.querySelector('#tip').textContent"), hint = await p.ev('ori.desk.hint');
+    log.push(`${id}: ${acts.join(' > ')}${won ? '' : ' НЕ ВЛЕЗЛО'}`);
+    if (!won || hint || p.logs.length) bad++;
+    await p.close();
+  }
+  ok('коуч: уровни 1–6 пройдены по мигающим кнопкам, кольцам и стрелке, без «Подсказки»', !log.some(l => l.includes('НЕ ВЛЕЗЛО')), log.join(' · '));
+}
 
 // английский (разбор критика, п. 9): ?lang=en — ни одной русской буквы в меню, уровне с подсказкой, победе и на полке
 {
