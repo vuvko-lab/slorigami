@@ -4,6 +4,7 @@ import { MODELS, ORDER, BASES, LEVELS } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover } from './papers.js';
 import { newBattle, step as tick, folded, interval, LANE, BASE_HP } from './battle.js';
 import { judge, complexity } from './judge.js';
+import { sfx } from './audio.js';
 
 const $ = s => document.querySelector(s);
 const table = makeTable($('#table'));
@@ -59,7 +60,7 @@ const model = () => MODELS[desk.id] || FREE;
 const guided = () => !!MODELS[desk.id];
 const curStep = () => model().steps[desk.i];
 function colors(id) {
-  if (mode === 'play') return { front: paper.solid, back: paper.color, tile: paper.tile?.() };
+  if (mode === 'play' || (mode === 'ws' && !MODELS[id])) return { front: paper.solid, back: paper.color, tile: paper.tile?.() };   // своя модель — в выбранной бумаге
   const m = MODELS[id] || FREE;
   return m.colorDown ? { front: WHITE, back: m.color } : { front: m.color, back: WHITE };
 }
@@ -141,9 +142,10 @@ function showJudge() {
   const j = judge(desk.st, freeSteps()), s = j.shape;
   judgeBox.innerHTML = `<p><b>Сложность ${j.complexity}</b> · ${s.tips} остр. · вытянутость ${s.elong.toFixed(1)} · слоёв ${s.layers.toFixed(1)}</p>
     <ul>${j.traits.map(t => `<li>${t}</li>`).join('')}</ul><p>${statLine(j.unit)}</p>
-    <div class="row"><input id="armyName" maxlength="16" placeholder="Имя" value="${esc(desk.name || '')}"><button id="toArmy">В армию</button></div>`;
+    <div class="row"><input id="armyName" maxlength="16" placeholder="Имя" value="${esc(desk.name || '')}"><button id="toArmy">В армию</button><button id="toShelf">На полку</button></div>`;
   $('#armyName').oninput = ev => { desk.name = ev.target.value; };
   $('#toArmy').onclick = () => saveModel(j);
+  $('#toShelf').onclick = () => toShelf();
 }
 function saveModel(j) {
   const n = army.length, steps = freeSteps().map((s, i) => ({
@@ -234,6 +236,7 @@ function pickCard(id) {
 // шаг prev → next: рука ведёт лист от доли t0 до t1 (у составного шага сгибов несколько, все разом)
 function animate(prev, next, t0, t1, dur, done) {
   desk.anim = { prev, next, t0, t1, t: 0, dur, done }; desk.armed = false;
+  if (t1 === 1 || t0 === 1) sfx.fold();   // сгиб и откат шуршат, возврат недотянутого — нет (там звук промаха)
   table.hint(null); table.ghost(null); table.dots(null);
 }
 function tickDesk(dt) {
@@ -246,7 +249,7 @@ function tickDesk(dt) {
   a.t += dt;
   const e = Math.min(1, a.t / a.dur), k = a.t0 ? 1 - (1 - e) ** 3 : e * e * (3 - 2 * e);   // с места — плавный разгон
   table.pose(a.prev, a.next, a.t0 + (a.t1 - a.t0) * k);
-  if (e >= 1) { desk.anim = null; a.done(); }
+  if (e >= 1) { desk.anim = null; if (a.t1 === 1) sfx.crease(); a.done(); }
 }
 function accept(s, t0) {
   const next = step(desk.st, s);
@@ -387,6 +390,7 @@ tc.addEventListener('pointerdown', ev => {
     const w = table.toWorld(ev), s = curStep();
     desk.armed = false;
     if (w && s?.to && Math.hypot(w[0] - s.to[0], w[1] - s.to[1]) < 0.25) { desk.msg = ''; return accept(s, 0); }
+    sfx.tap();
   }
   if (table.controls.mouseButtons.LEFT != null) return;   // крутим вид
   if (!guided() && desk.tool === 'lift') return grabFlap(ev);
@@ -403,7 +407,7 @@ tc.addEventListener('pointerdown', ev => {
   if (kind && !op) { desk.msg = `<span class="bad">${NO_OP[kind]}</span>`; return say(); }
   desk.drag = { from: p, to: null, grab: g, rec, op, kind, only: !guided() && !rec && !op && liftedOf(g.f), next: guided() ? step(desk.st, curStep()) : rec ? step(desk.st, rec) : op?.next, shown: 0, x0: ev.clientX, y0: ev.clientY }; desk.msg = ''; say();
   if (rec || op) table.model(desk.drag.next, colors(desk.id));
-  tc.setPointerCapture(ev.pointerId);
+  tc.setPointerCapture(ev.pointerId); sfx.grab();
   table.hint(op ? desk.st : null, op); table.marker(guided() ? null : p); table.dots(null);   // у составного сгиба сразу видно, куда тянуть
 });
 // «Поднять»: взял флап — тянешь вверх, он поднимается вокруг своей складки, вниз — ложится обратно (как Alt в Paperfold)
@@ -465,7 +469,7 @@ tc.addEventListener('pointerup', ev => {
   }
   const s0 = guided() && curStep();   // нажал кольцо и отпустил — ждём второе нажатие, туда, куда класть угол
   if (s0?.from && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6 && Math.hypot(d.from[0] - s0.from[0], d.from[1] - s0.from[1]) < 0.3) {
-    desk.armed = true; desk.msg = 'Теперь нажми туда, куда положить угол'; return redraw();
+    desk.armed = true; desk.msg = 'Теперь нажми туда, куда положить угол'; sfx.grab(); return redraw();
   }
   if (!d.to || !pv) return redraw();
   if (d.op) {
@@ -476,7 +480,7 @@ tc.addEventListener('pointerup', ev => {
   if (guided() || d.rec) {
     const s = d.rec || curStep();
     if (foldError(d, s) < 1 || d.t > 0.55) return d.rec ? acceptHint(s, d.shown) : accept(s, d.shown);
-    desk.miss++;
+    desk.miss++; sfx.miss();
     desk.msg = `<span class="bad">${d.t > 0.1 ? 'Тяни дальше, до конца стрелки' : 'Не тот сгиб — бери у кольца и тяни по стрелке'}</span>`;
     return animate(desk.st, pv, d.shown, 0, 0.3, redraw);
   }
@@ -626,7 +630,7 @@ function startLevel(n) {
 function showIntro() {
   $('#introName').textContent = model().name;
   $('#groups').replaceChildren(...GROUPS.map((name, i) => {
-    const el = document.createElement('button'); el.textContent = name; el.onclick = () => showGroup(i);
+    const el = document.createElement('button'); el.textContent = name; el.onclick = () => { sfx.tap(); showGroup(i); };
     return el;
   }));
   showGroup(paper.group);
@@ -639,7 +643,7 @@ function showGroup(i) {
   $('#swatches').replaceChildren(...PAPERS.filter(pp => pp.group === i).map(pp => {
     const el = document.createElement('button'); el.title = pp.name; el.setAttribute('aria-label', pp.name); el.dataset.id = pp.id;
     el.style.backgroundImage = `url(${cover(pp).toDataURL()})`; el.classList.toggle('on', pp === paper);
-    el.onclick = () => pickPaper(pp);
+    el.onclick = () => { sfx.tap(); pickPaper(pp); };
     return el;
   }));
 }
@@ -661,7 +665,7 @@ function finishLevel() {
     if (mode !== 'play' || desk.st !== st) return;   // успели уйти или начать заново
     shelf.unshift({ id, name: model().name, paper: paper.id, img: table.snap(), t: Date.now() });
     for (let k = shelf.length; k > 0 && !store.set('origami.shelf', shelf.slice(0, k)); k--);   // не влезает — без самых старых
-    showWin(n); confetti();
+    showWin(n); confetti(); sfx.win();
   }, 2200);
 }
 function showWin(n) {
@@ -669,14 +673,14 @@ function showWin(n) {
   $('#winTitle').textContent = `${m.name} готов!`;
   $('#winText').textContent = [`${k} ${stepsWord(k)}`, desk.help ? `подсказок: ${desk.help}` : 'без подсказок', desk.miss && `промахов: ${desk.miss}`].filter(Boolean).join(' · ');
   $('[data-act="next"]').textContent = level + 1 < LEVELS.length ? 'Дальше' : 'На полку';
-  [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; }, 250 + i * 260); });
+  [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; if (i < n) sfx.star(i); }, 450 + i * 260); });
   $('#win').hidden = false;
 }
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = $('#fx'), g = cv.getContext('2d'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
   cv.width = r.width * dpr; cv.height = r.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const cols = ['#ffddcb', '#f3b5a8', '#cd7a87', '#86c1a3', '#c9dab8', '#ffd36b'];
+  const cols = [paper.color, paper.solid, paper.color, '#ffd36b', '#ffddcb', '#86c1a3'];   // конфетти из той же бумаги
   const ps = Array.from({ length: 140 }, (_, i) => ({ x: r.width / 2, y: r.height * 0.45, vx: (Math.random() - 0.5) * 700, vy: -250 - Math.random() * 450, a: Math.random() * 7, va: (Math.random() - 0.5) * 12, c: cols[i % cols.length], s: 5 + Math.random() * 6 }));
   let t0 = performance.now();
   const fr = now => {
@@ -695,19 +699,36 @@ function buildLevels() {
   $('#levels').replaceChildren(...LEVELS.map((l, i) => {
     const m = MODELS[l.id], s = stars[l.id] || 0, el = document.createElement('button');
     el.className = 'lv' + (s ? ' done' : ''); el.setAttribute('aria-label', `Уровень ${i + 1}, ${m.name}${s ? `, звёзд: ${s}` : ''}`);
-    el.innerHTML = `<canvas width="104" height="104"></canvas><small>Уровень ${i + 1}</small><span>${m.name}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u></i>`;
+    el.innerHTML = `<canvas width="30" height="30"></canvas><small>Уровень ${i + 1}</small><span>${m.name}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u></i>`;
     drawFigure(el.querySelector('canvas'), l.id, paper, 0.12);
     el.onclick = () => go('play', i);
     return el;
   }));
 }
+// Полка: нажал на поделку — складываешь её ещё раз в той же бумаге. Журавлики считаются до тысячи (сэмбадзуру).
 function buildShelf() {
-  $('#shelfNote').textContent = shelf.length ? `Сложено: ${shelf.length}` : 'Пока пусто: сложи первую фигурку, и она встанет сюда';
+  const cranes = shelf.filter(x => x.id === 'crane').length;
+  $('#shelfNote').textContent = shelf.length ? `Сложено: ${shelf.length} · журавликов ${cranes} из 1000` : 'Пока пусто: сложи первую фигурку, и она встанет сюда';
+  $('#shelfNote').title = 'Кто сложит тысячу журавликов, тому сбудется желание';
   $('#shelfItems').replaceChildren(...shelf.map(x => {
-    const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption');
-    img.src = x.img; img.alt = x.name; cap.textContent = `${x.name} · ${paperById(x.paper).name.toLowerCase()}`;
+    const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), i = LEVELS.findIndex(l => l.id === x.id);
+    img.src = x.img; img.alt = x.name; cap.textContent = x.name;
+    f.title = `Бумага «${paperById(x.paper).name}». ${i < 0 ? 'Сложить своё' : 'Сложить ещё раз'} в ней`;
+    f.onclick = () => { sfx.tap(); paper = paperById(x.paper); store.set('origami.paper', paper.id); go(i < 0 ? 'ws' : 'play', i < 0 ? undefined : i); };
     f.append(img, cap); return f;
   }));
+}
+// «Свободно» → полка: фигурка встаёт и крутится, снимок уходит на полку, потом лист ложится обратно
+function toShelf() {
+  const st = desk.st, name = (desk.name || '').trim() || 'Своя модель';
+  table.showcase(st, 0, true);
+  setTimeout(() => {
+    if (mode !== 'ws' || desk.st !== st) return;
+    shelf.unshift({ id: 'free', name, paper: paper.id, img: table.snap(), t: Date.now() });
+    for (let k = shelf.length; k > 0 && !store.set('origami.shelf', shelf.slice(0, k)); k--);
+    sfx.win(); desk.msg = `<span class="good">${esc(name)} на полке</span>`; say();
+    table.resetView();
+  }, 1800);
 }
 const act = {
   levels: () => go('menu'), restart: () => startLevel(level), again: () => startLevel(level), shelf: () => go('shelf'),
@@ -715,8 +736,16 @@ const act = {
   undo: () => curStep() && undo(),   // после финала фигурка уже стоит — назад не складываем
   show: () => { if (busy() || !curStep() || auto(curStep()) || !$('#intro').hidden) return; desk.help++; accept(curStep(), 0); },
   start: () => { $('#intro').hidden = true; say(); },
+  photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${model().name}.png`; a.click(); },
+  sound: () => { sfx.toggle(); markSound(); },
 };
-document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (el) act[el.dataset.act]?.(); });
+const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };
+markSound();
+const paperSel = $('#paperSel');   // бумага в «Свободно»: список по группам
+paperSel.append(...GROUPS.map((g, i) => { const o = document.createElement('optgroup'); o.label = g; o.append(...PAPERS.filter(pp => pp.group === i).map(pp => new Option(pp.name, pp.id))); return o; }));
+paperSel.value = paper.id;
+paperSel.onchange = () => { paper = paperById(paperSel.value); store.set('origami.paper', paper.id); table.model(desk.st, colors(desk.id)); redraw(); };
+document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 new ResizeObserver(() => table.resize()).observe($('#stage'));
 
 // ---------- поле боя ----------
@@ -826,7 +855,7 @@ function go(m, n) {
   else startModel(mode === 'battle' ? ORDER[0] : want in MODELS ? want : ORDER[0]);
   markTools();
 }
-for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => go(el.dataset.go);
+for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
 
 let demoT = 0;
 function frame(now) {

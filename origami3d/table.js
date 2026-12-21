@@ -21,17 +21,47 @@ function noiseTexture() {
   return t;
 }
 
+// коврик для резки пиксель-артом: клетка 64×64 текселя, крапинки по одному текселю
 function matTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d');
-  g.fillStyle = '#e9a395'; g.fillRect(0, 0, 512, 512);
-  const dots = ['rgba(255,221,203,.55)', 'rgba(167,91,128,.22)', 'rgba(255,255,255,.3)'];
-  for (let i = 0; i < 1400; i++) { g.fillStyle = dots[i % 3]; g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, Math.random() * 1.6 + 0.4, 0, 7); g.fill(); }
-  g.strokeStyle = 'rgba(115,45,114,.12)'; g.lineWidth = 2;
-  for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
+  g.fillStyle = '#e9a395'; g.fillRect(0, 0, 64, 64);
+  const dots = ['#f3b5a8', '#d38f88', '#ffddcb'];
+  for (let i = 0; i < 70; i++) { g.fillStyle = dots[i % 3]; g.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 1, 1); }
+  g.fillStyle = '#d4877f'; g.fillRect(0, 0, 64, 1); g.fillRect(0, 0, 1, 64);
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 12); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
   return t;
+}
+
+// Лоу-поли вещи на столе за краями листа: чашка на блюдце, карандаши, стопка бумаги, кактус в горшке.
+function props() {
+  const g = new THREE.Group(), M = color => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 });
+  const add = (geo, color, [x, y, z], [rx, ry, rz] = [Math.PI / 2, 0, 0], to = g) => {
+    const m = new THREE.Mesh(geo, M(color)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; to.add(m); return m;
+  };
+  // чашка: цилиндр оси Y встаёт по Z поворотом на 90° вокруг X
+  add(new THREE.CylinderGeometry(0.46, 0.42, 0.05, 8), '#ffddcb', [2.35, 1.15, 0.025]);
+  add(new THREE.CylinderGeometry(0.3, 0.22, 0.34, 8), '#f3b5a8', [2.35, 1.15, 0.22]);
+  add(new THREE.CylinderGeometry(0.27, 0.27, 0.01, 8), '#6b3b2a', [2.35, 1.15, 0.36]);
+  add(new THREE.TorusGeometry(0.11, 0.035, 4, 6), '#f3b5a8', [2.67, 1.15, 0.22], [Math.PI / 2, 0, 0]);
+  // карандаши: шестигранник, деревянный конус и грифель
+  [[-2.45, -0.5, 0.35, '#e9b949'], [-2.3, -0.85, -0.2, '#569082']].forEach(([x, y, a, col]) => {
+    const p = new THREE.Group(); p.position.set(x, y, 0.05); p.rotation.z = a; g.add(p);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), col, [0, 0, 0], [0, 0, 0], p);
+    add(new THREE.ConeGeometry(0.05, 0.16, 6), '#e8c9a0', [0, 0.63, 0], [0, 0, 0], p);
+    add(new THREE.ConeGeometry(0.018, 0.06, 6), '#331541', [0, 0.72, 0], [0, 0, 0], p);
+    add(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 6), '#cd7a87', [0, -0.6, 0], [0, 0, 0], p);
+  });
+  // стопка бумаги для следующих фигурок
+  ['#569082', '#ffddcb', '#cd7a87', '#e9b949', '#732d72'].forEach((col, i) => add(new THREE.BoxGeometry(0.95, 0.95, 0.018), col, [-2.3, 1.3, 0.01 + i * 0.02], [0, 0, 0.5 + i * 0.13]));
+  // кактус: шестигранный горшок, ствол и две ветки
+  add(new THREE.CylinderGeometry(0.24, 0.17, 0.32, 6), '#c8553d', [2.45, -1.15, 0.16]);
+  add(new THREE.CylinderGeometry(0.11, 0.13, 0.5, 6), '#86c1a3', [2.45, -1.15, 0.55]);
+  add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 5), '#86c1a3', [2.6, -1.15, 0.62], [Math.PI / 2, 0, -0.6]);
+  add(new THREE.CylinderGeometry(0.05, 0.06, 0.18, 5), '#86c1a3', [2.3, -1.15, 0.52], [Math.PI / 2, 0, 0.6]);
+  add(new THREE.IcosahedronGeometry(0.05, 0), '#f3b5a8', [2.45, -1.15, 0.83], [0, 0, 0]);
+  return g;
 }
 
 export function makeTable(canvas) {
@@ -57,6 +87,32 @@ export function makeTable(canvas) {
   scene.add(sun);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
+  const stuff = props(); scene.add(stuff);
+
+  // Ретро: сцена рисуется в маленькую текстуру — RETRO пикселей по высоте, целое число точек экрана на пиксель, — потом
+  // на весь холст крупными пикселями, с дизерингом Байера и огрублённым цветом, как на консолях девяностых.
+  const RETRO = 270, LEVELS = 24;
+  const rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { tex: { value: rt.texture }, size: { value: new THREE.Vector2(1, 1) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tex; uniform vec2 size; varying vec2 vUv;
+      float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+      void main() {
+        vec4 c = texture2D(tex, vUv);
+        vec3 s = sRGBTransferOETF(c).rgb;
+        float d = bayer4(floor(vUv * size)) - 0.47;
+        gl_FragColor = vec4(floor(s * ${LEVELS}.0 + d + 0.5) / ${LEVELS}.0, c.a);
+      }`,
+    depthTest: false, depthWrite: false,
+  }));
+  const postScene = new THREE.Scene(), postCam = new THREE.Camera(); postScene.add(post);
+  function draw() {
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  }
 
   const fiber = noiseTexture();
   const paper = new THREE.Group(); scene.add(paper);
@@ -297,6 +353,8 @@ export function makeTable(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h;
+    const k = Math.max(1, Math.round(h / RETRO));
+    rt.setSize(Math.ceil(w / k), Math.ceil(h / k)); post.material.uniforms.size.value.set(Math.ceil(w / k), Math.ceil(h / k));
     camera.fov = 2 * Math.atan(Math.tan(35 * Math.PI / 360) / Math.min(1, camera.aspect)) * 180 / Math.PI;   // узкий экран: лист влезает по ширине
     camera.updateProjectionMatrix();
   }
@@ -312,7 +370,7 @@ export function makeTable(canvas) {
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
     controls.update();
-    renderer.render(scene, camera);
+    draw();
   }
 
   function resetView(pos = [0, -2.6, 4.6]) {
@@ -338,19 +396,25 @@ export function makeTable(canvas) {
   }
 
   // Снимок фигурки на полку: без коврика, фона и подсказок, квадрат по рамке модели на экране.
-  function snap(size = 200) {
-    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = ghostM.visible = dotsG.visible = false;
-    renderer.setClearColor(0, 0); renderer.render(scene, camera);
-    const box = new THREE.Box3().setFromObject(paper, true), r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
+  function snap(size = 200, type = 'image/webp') {
+    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = ghostM.visible = dotsG.visible = stuff.visible = false;
+    renderer.setClearColor(0, 0); draw();
+    const r = canvas.getBoundingClientRect(), k = canvas.width / r.width, v = new THREE.Vector3();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
-      const v = new THREE.Vector3(x, y, z).project(camera), px = (v.x + 1) / 2 * canvas.width, py = (1 - v.y) / 2 * canvas.height;
-      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-    }
+    paper.updateMatrixWorld();
+    paper.traverse(o => {   // рамка по вершинам бумаги на экране: углы 3D-рамки повёрнутой фигурки дали бы лишние поля
+      const pos = o.isMesh && o.visible && o.geometry.attributes.position;
+      for (let i = 0; pos && i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).project(camera);
+        const px = (v.x + 1) / 2 * canvas.width, py = (1 - v.y) / 2 * canvas.height;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      }
+    });
     const side = Math.max(x1 - x0, y1 - y0) * 1.08 + 8 * k, c = document.createElement('canvas'); c.width = c.height = size;
-    c.getContext('2d').drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
-    scene.background = bg; mat.visible = hintG.visible = dotsG.visible = true;
-    return c.toDataURL('image/webp', 0.85);
+    const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false;   // пиксели снимка остаются пикселями
+    cg.drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
+    scene.background = bg; mat.visible = hintG.visible = dotsG.visible = stuff.visible = true;
+    return c.toDataURL(type, 0.85);
   }
 
   // Поставить камеру (для проверок и записи): отменяет облёт.

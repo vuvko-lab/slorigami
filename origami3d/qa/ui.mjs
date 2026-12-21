@@ -152,7 +152,10 @@ await p.ev("localStorage.removeItem('origami.army')"); await p.close();
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   p = await open(U, w, h); await p.ev("['stars', 'shelf', 'paper'].forEach(k => localStorage.removeItem('origami.' + k))"); await p.close();
   p = await open(U + '#play=dog', w, h); await tick(p, 20);
-  ok(`уровни ${w}: сначала выбор бумаги`, await p.ev("!document.querySelector('#intro').hidden && document.querySelectorAll('#swatches button').length === 8"));
+  ok(`уровни ${w}: сначала выбор бумаги — 4 группы, в «Классике» 7 листов`, await p.ev("!document.querySelector('#intro').hidden && document.querySelectorAll('#groups button').length === 4 && document.querySelectorAll('#swatches button').length === 7"));
+  await p.ev("document.querySelector('#groups button:nth-child(4)').click()"); await tick(p, 2);
+  ok(`уровни ${w}: во «Фракталах» 6 листов с обложками`, await p.ev("[...document.querySelectorAll('#swatches button')].filter(b => b.style.backgroundImage.startsWith('url(\"data:image/png')).length === 6"));
+  await p.ev("document.querySelector('#groups button:nth-child(1)').click()"); await tick(p, 2);
   await p.ev("document.querySelector('#swatches button:nth-child(5)').click(); document.querySelector('[data-act=start]').click()"); await tick(p, 5);
   ok(`уровни ${w}: бумага запомнилась, шаг крупно`, (await p.ev("localStorage.getItem('origami.paper') + ' ' + document.querySelector('#stepText').textContent")) === '"dots" Верхний угол к нижнему');
   for (let k = 0; k < 3; k++) await fold(p);
