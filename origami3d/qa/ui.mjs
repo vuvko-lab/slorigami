@@ -19,6 +19,10 @@ const click = async (p, sel) => { await p.ev(`document.querySelector('${sel}').c
 const shown = (p, sel) => p.ev(`!document.querySelector('${sel}').hidden`);
 const shot = async (p, name, width, height) => { const s = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } }); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
 const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open, place: s.place })))))`);
+// чистый лист: угол и точка вдали от магнитов (от угла 0,4 по одному краю и 0,15 по другому); gap — от точки до
+// ближайшего угла бумаги
+const offMagnet = p => p.ev(`import('./paper.js').then(({ ap }) => { const f = ori.desk.st.facets[0], q = [0, 1, 3].map(i => ap(f.m, f.poly[i])); return [q[0], [0, 1].map(k => q[0][k] + 0.4 * (q[1][k] - q[0][k]) + 0.15 * (q[2][k] - q[0][k]))]; })`);
+const gap = (p, q) => p.ev(`import('./paper.js').then(({ ap }) => Math.min(...ori.desk.st.facets.flatMap(f => f.poly.map(v => { const a = ap(f.m, v); return Math.hypot(a[0] - ${q[0]}, a[1] - ${q[1]}); }))))`);
 const empty = p => p.ev(`(() => { const c = document.querySelector('#table'), r = c.getBoundingClientRect(); for (let y = r.bottom - 40; y > r.top; y -= 15) for (let x = r.left + 10; x < r.right - 140; x += 15) if (document.elementFromPoint(x, y) === c && !ori.table.pick({ clientX: x, clientY: y })) return [x, y]; })()`);   // пустой стол
 // сложить модель одними жестами, как игрок без подсказки: от начала шага до его конца, переворот — клавишей F
 async function foldAll(p, id, from = 0, to = Infinity) {
@@ -256,6 +260,14 @@ await shot(p, 'free', 1280, 800);
 const e0 = await empty(p), az = await p.ev('ori.table.controls.getAzimuthalAngle()');
 await drag(p, e0, [e0[0] + 160, e0[1] - 20], 20);
 ok('«Свободно»: мимо бумаги крутится стол', Math.abs((await p.ev('ori.table.controls.getAzimuthalAngle()')) - az) > 0.2);
+// произвольный сгиб (Кирилл, 21.12): мимо магнитов угол ложится, где отпустил
+await click(p, '[data-act=restart]'); await tick(p, 10);
+{
+  const [c0, to] = await offMagnet(p);
+  await drag(p, await at(p, c0), await at(p, to));
+  const n = await p.ev('ori.desk.hist.length'), g = await gap(p, to);
+  ok('«Свободно»: сгиб мимо магнитов — угол лёг, где отпустил', n === 1 && g < 0.03, `сгибов ${n}, угол в ${g.toFixed(3)} от точки`);
+}
 await p.ev("ori.go('shelf')"); await tick(p, 10); await shot(p, 'shelf', 1280, 800);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
@@ -283,6 +295,15 @@ ok('телефон: без горизонтальной прокрутки', (aw
 }
 await shot(p, 'phone', 390, 844);
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
+{   // «Свободно» на телефоне: тап по углу, тап мимо магнитов, «Сложить» — угол лёг в точку второго тапа
+  const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  const [c0, to] = await offMagnet(p);
+  for (const q of [await at(p, c0), await at(p, to)]) { await T('touchStart', [q]); await tick(p, 2); await T('touchEnd', []); await tick(p, 10); }
+  const fb = await p.ev("(() => { const b = document.querySelector('#foldBtn'), r = b.getBoundingClientRect(); return !b.hidden && [r.x + r.width / 2, r.y + r.height / 2]; })()");
+  if (fb) { await T('touchStart', [fb]); await tick(p, 2); await T('touchEnd', []); await tick(p, 60); }
+  const n = await p.ev('ori.desk.hist.length'), g = await gap(p, to);
+  ok('телефон, «Свободно»: тап по углу, тап мимо магнитов, «Сложить» — угол в точке тапа', !!fb && n === 1 && g < 0.03, `кнопка ${!!fb}, сгибов ${n}, угол в ${g.toFixed(3)}`);
+}
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
 // коуч без текста (разбор критика, п. 12): чистые звёзды, уровни 1–6 — только по коучу: мигающая кнопка, кольца

@@ -333,10 +333,12 @@ function toggleHint() {
 }
 
 // Магниты. Хват липнет к углу или середине ребра, а при промахе мимо бумаги у самой кромки — на кромку.
-// Сгиб — только к магниту (точка к точке или край к линии, candidates): отпустил дальше R пикселей от любого — сгиба
-// нет. Радиусы — в пикселях экрана. Alt в «Свободно» — без магнитов.
+// На уровне сгиб — только к магниту (точка к точке или край к линии, candidates): отпустил дальше R пикселей от любого —
+// сгиба нет. В «Свободно» сгиб где угодно: магниты там ближе, мимо них угол ложится, где отпустил; Alt — совсем без
+// магнитов. Радиусы — в пикселях экрана.
 const edgesOf = st => st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
-const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, move: 14, moveTouch: 24 };
+const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24 };
+const foldR = touch => (mode === 'free' ? (touch ? PX.freeTouch : PX.freeFold) : touch ? PX.foldTouch : PX.fold);
 function perPx(p, onTable = false) {   // единиц стола на пиксель экрана у точки p
   const w = onTable ? p : onTab(p), s0 = table.toScreen(w, true), s1 = table.toScreen([w[0] + 0.05, w[1]], true), s2 = table.toScreen([w[0], w[1] + 0.05], true);
   return 0.1 / (Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) + Math.hypot(s2[0] - s0[0], s2[1] - s0[1]) || 1);
@@ -476,12 +478,14 @@ tc.addEventListener('pointerdown', ev => {
   tc.setPointerCapture(ev.pointerId); sfx.grab();
   table.hint(null); table.ghost(null); table.marker(p); table.dots(null);
 });
-// второй тап: цель — ближайший магнит (палец толстый — радиус как у касания); тот же угол ещё раз — передумал
+// второй тап: цель — ближайший магнит (палец толстый — радиус как у касания), в «Свободно» без него — точка тапа;
+// тот же угол ещё раз — передумал
 function pickTarget(ev) {
   const d = desk.pick, at = table.toScreen(d.from);
   if (Math.hypot(at[0] - ev.clientX, at[1] - ev.clientY) < 24) return unpick();
-  const c = pickCand(d, ev.clientX, ev.clientY, PX.foldTouch);
-  if (!c) { sfx.miss(); desk.msg = `<span class="bad">${t('Не прилипло: нажми на точку или край')}</span>`; return say(); }
+  let c = pickCand(d, ev.clientX, ev.clientY, foldR(true));
+  if (!c && mode === 'free') { const to = handAt(ev, d.grab), pv = to && (d.kind === 'inside' ? insideFold(d.from, to) : foldBest(d.from, to)); if (pv) c = { from: d.from, to, pv }; }
+  if (!c) { sfx.miss(); desk.msg = `<span class="bad">${t(mode === 'free' ? 'Так не сложить' : 'Не прилипло: нажми на точку или край')}</span>`; return say(); }
   sfx.tap(); d.cand = c; table.model(c.pv, colors()); table.pose(desk.st, c.pv, LIFT / Math.PI); table.marker(c.to);   // почти лёг, как под рукой
   $('#foldBtn').hidden = false; desk.msg = t('Проверь и нажми «Сложить»'); say();
 }
@@ -518,13 +522,14 @@ tc.addEventListener('pointermove', ev => {
     return;
   }
   d.rec = null;
-  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист только показывает, как лёг бы
-  const free = mode === 'free' && ev.altKey, c = free ? null : pickCand(d, ...d.at, d.touch ? PX.foldTouch : PX.fold);
+  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита на уровне лист только показывает, как
+  // лёг бы, а в «Свободно» так и складывается
+  const c = mode === 'free' && ev.altKey ? null : pickCand(d, ...d.at, foldR(d.touch));
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
   const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
   const bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : [], pv = c ? c.pv : rv && !bad.length ? rv : null;
   d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? t('Так не сложить')}</span>` : '';
-  d.free = free && pv;
+  d.free = mode === 'free' && far && pv;
   table.marker(c ? c.to : d.touch ? hand : null);   // на телефоне точка видна всегда: палец её закрывает
   if (c) d.at = c.at;
   table.hint(desk.st, bad.length && far ? { from: d.from, to: hand, bad: true } : null);
@@ -555,8 +560,8 @@ tc.addEventListener('pointerup', ev => {
   if (ev.pointerType === 'touch' && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 8) {
     desk.pick = { ...d, cand: null }; desk.msg = t('Теперь нажми туда, куда положить угол'); sfx.grab(); redraw(); return table.marker(d.from);
   }
-  // не прилипло: лист ложится обратно, сгиб не тратится
-  if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 8) { sfx.miss(); desk.msg = d.why || `<span class="bad">${t('Не прилипло: веди угол к точке или к краю')}</span>`; }
+  // не прилипло (или в «Свободно» так не сложить): лист ложится обратно, сгиб не тратится
+  if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 8 && (d.why || mode !== 'free')) { sfx.miss(); desk.msg = d.why || `<span class="bad">${t('Не прилипло: веди угол к точке или к краю')}</span>`; }
   if (pv) return animate(desk.st, pv, d.shown, 0, 0.25, redraw);
   redraw();
 });
