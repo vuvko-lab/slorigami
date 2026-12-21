@@ -32,6 +32,8 @@ button:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 .btn:not(:disabled):active,.btn:focus-visible{--c:0px;--g:-4px;z-index:1}
 .btn:focus-visible{outline:3px solid var(--mint);outline-offset:-6px}
 .btn:disabled{opacity:.4}
+.btn.due{--bg:var(--rose);--flap:var(--peach);color:var(--night);animation:due 1.1s ease-in-out infinite}
+@keyframes due{50%{transform:scale(1.12)}}
 .btn.hot,.btn[aria-pressed=true]{--bg:var(--rose);--flap:var(--peach);color:var(--night)}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 [hidden]{display:none!important}
@@ -52,6 +54,7 @@ body[data-screen=menu] #play,body[data-screen=play] #menu{display:none}
 #playBtn{--bg:var(--rose);--flap:var(--peach);height:60px;padding:0 44px;font-size:calc(22px*var(--ts));color:var(--night)}
 #levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;width:100%}
 .lv{--c:12px;border:0;padding:10px 12px 9px;text-align:left;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;justify-content:start;height:auto}
+.chap{grid-column:1/-1;margin:10px 0 0;text-align:left;font-size:calc(19px*var(--ts));font-weight:600;color:var(--peach)}
 .lv b{grid-row:span 2;font-size:calc(26px*var(--ts));width:42px;height:42px;background:var(--grape);display:grid;place-items:center}
 .lv.done b{background:var(--teal);color:var(--night)}
 .lv span{font-size:calc(14px*var(--ts));line-height:1.15;color:var(--cream)}

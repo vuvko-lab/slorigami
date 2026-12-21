@@ -157,6 +157,22 @@ export class Renderer {
     c.save(); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(e[0], e[1]); c.setLineDash([12, 7]);
     c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 5; c.stroke(); c.strokeStyle = rgba(bad || !pf.ok ? COL.bad : COL.accent); c.lineWidth = 2.5; c.stroke(); c.restore();
   }
+  // A crane step, drawn like an origami diagram: the point to grab, a curved arrow, and where it lands.
+  stepGuide(a, b) {
+    const c = this.ctx, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1];
+    const cx = mx - dy * 0.25, cy = my + dx * 0.25;      // bend the arrow to one side
+    c.save(); c.lineCap = 'round';
+    for (const [w, col] of [[6, 'rgba(255,255,255,.85)'], [2.5, rgba(COL.accent)]]) {
+      c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(cx, cy, b[0], b[1]); c.setLineDash([9, 6]); c.lineWidth = w; c.strokeStyle = col; c.stroke();
+    }
+    c.setLineDash([]);
+    const ang = Math.atan2(b[1] - cy, b[0] - cx), hl = 12;
+    c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(b[0] - hl * Math.cos(ang - 0.45), b[1] - hl * Math.sin(ang - 0.45)); c.lineTo(b[0] - hl * Math.cos(ang + 0.45), b[1] - hl * Math.sin(ang + 0.45)); c.closePath();
+    c.fillStyle = rgba(COL.accent); c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    c.restore();
+    this.ring(a, 10, COL.accent, true, (performance.now() % 1100) / 1100);
+    this.ring(b, 9, COL.accent, false);
+  }
   // Touch cursor: a stalk from the finger to a crosshair above it.
   cursor(finger, target, snapped) {
     const c = this.ctx; c.save();

@@ -52,3 +52,26 @@ A finger covers the point where a fold lands. The game offers three ways around 
 3. **Tap to fold.** Tap a point, tap where it should land, then confirm. Nothing is dragged and nothing is hidden.
 
 Snapping makes folds exact. Targets are corners, edge midpoints, the hole's corners, midpoints and centre, and the mirror image of the grabbed point across every line through two corners that crosses the paper. The last kind covers origami's most common move, folding along a line between two points. A snap plays a tick and, where supported, a short vibration.
+
+## The crane chapter
+
+Seven levels follow the traditional crane: square base, kite folds, petal folds, narrowing the legs, neck and tail, head, wings.
+
+- **The square base is built directly.** Its true layer structure has the front quarter of the sheet on top, the back quarter at the bottom, and the two side quarters folded in between. Folding a sheet into quarters gives the same outline, but its layers are joined differently, so the kite folds and petal folds wouldn't behave like real paper.
+- **Steps are drawn like a diagram.** The point to grab pulses, and a dashed curved arrow ends at the spot where it lands. Only that move is accepted, so the model always matches the next level.
+- **Some folds are simplified.** A petal fold and an inside-reverse fold move several creases at once in real paper. The game does each as one fold of exactly the right layers, so every stage has the real outline and layering; only the motion between stages is simpler.
+- **Turning over is a step.** Real diagrams fold the front, turn the model over, then fold the back. The game does the same: the step card says "Turn the model over", the Flip button pulses, and any flip counts. The fold limit counts folds only.
+- **Folds belong to a side.** Each step is stored in the pose it was folded in. If the model faces the wrong way, the step is refused and the card says to flip back, so a back fold can't be done through the front.
+- **Reverse folds tuck in.** The neck, tail and head land between the front and back layers, not on top, as in paper.
+- **Each step says what to do** ("Step 2 of 5: …") on the hint card; the level's hint shows once all steps are done.
+- **A level ends only when every step is folded,** even if the outline already fits, as it does after the front petal fold.
+
+## Folded figures
+
+Single puzzles whose hole is the outline of a simple origami figure (cup, tulip, cat, dog), all folded from a square.
+
+- **Free folding, exact shapes.** Folds go through all layers and only the outline counts, so each figure is a few folds of a triangle. Ears, petals and flaps land on points no corner or midpoint offers.
+- **The hole is the guide.** The hole's corners and edge midpoints are fold targets, and a move snaps the model onto them. So the puzzle is: fold the triangle, line it up over the hole, then fold each corner onto the tip it should reach.
+- **45° turns.** The turn step cycles 90°, 45° and 15°, since most figures start from a triangle on its point.
+- **One fold to spare.** Each figure allows one extra fold; par is the reference solution.
+

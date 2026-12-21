@@ -80,6 +80,18 @@ const lib = () => globalThis.ClipperLib;
     return { facets: convexPieces(poly).map(f => ({ src: f.src, fl: f.fl, M: (M || I).slice(), z: 0 })) };
   }
 
+  // A sheet already folded: each facet is a paper polygon, the world position of its first three corners, and a layer.
+  function affineFrom(src, dst) {
+    const [p0, p1, p2] = src, [q0, q1, q2] = dst;
+    const a1 = p1[0] - p0[0], b1 = p1[1] - p0[1], a2 = p2[0] - p0[0], b2 = p2[1] - p0[1], D = a1 * b2 - a2 * b1;
+    const u1 = q1[0] - q0[0], v1 = q1[1] - q0[1], u2 = q2[0] - q0[0], v2 = q2[1] - q0[1];
+    const a = (u1 * b2 - u2 * b1) / D, c = (u2 * a1 - u1 * a2) / D, b = (v1 * b2 - v2 * b1) / D, d = (v2 * a1 - v1 * a2) / D;
+    return clean([a, b, c, d, q0[0] - a * p0[0] - c * p0[1], q0[1] - b * p0[0] - d * p0[1]]);
+  }
+  function makeFolded(list) {
+    return { facets: normZ(list.map(({ src, to, z, fl }) => ({ src: src.map(v => v.slice()), fl: fl || src.map(() => 'b'), M: affineFrom(src, to), z }))) };
+  }
+
   // ---------- state helpers ----------
   const world = f => f.src.map(v => ap(f.M, v));
   const allPts = st => st.facets.flatMap(world);
@@ -118,14 +130,59 @@ const lib = () => globalThis.ClipperLib;
   }
 
   // Fold every layer on the side the line's normal n points to.
-  function prepareFold(st, P, n) {
-    const stat = [], moving = [];
+  // Two facets are the same piece of paper joined along an edge when, in paper coordinates, they share a segment.
+  function sharesEdge(a, b) {
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i], q = a[(i + 1) % a.length], d = [q[0] - p[0], q[1] - p[1]], L = Math.hypot(d[0], d[1]);
+      if (L < 1e-9) continue;
+      const u = [d[0] / L, d[1] / L];
+      for (let j = 0; j < b.length; j++) {
+        const r = b[j], s = b[(j + 1) % b.length];
+        const off = x => (x[0] - p[0]) * u[1] - (x[1] - p[1]) * u[0], along = x => (x[0] - p[0]) * u[0] + (x[1] - p[1]) * u[1];
+        if (Math.abs(off(r)) > 1e-7 || Math.abs(off(s)) > 1e-7) continue;
+        const lo = Math.max(0, Math.min(along(r), along(s))), hi = Math.min(L, Math.max(along(r), along(s)));
+        if (hi - lo > 1e-7) return true;
+      }
+    }
+    return false;
+  }
+  const distToPoly = (pt, poly) => { if (inPoly(pt, poly)) return 0; let m = Infinity; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy)); } return m; };
+
+  // Fold along the line {w : dot(w-P, n) = 0}; the side n points to moves.
+  // By default every layer on that side folds. With opts.flap = a point, only the flap under that point folds:
+  // the topmost layer there and every piece of paper joined to it on the moving side.
+  function prepareFold(st, P, n, opts = {}) {
+    let stat = [], moving = [];
     for (const f of st.facets) { const r = split(f, P, n); if (r.pos) moving.push(r.pos); if (r.neg) stat.push(r.neg); }
+    // opts.within(facet) limits which layers may move at all; opts.select(facet) picks exactly which move.
+    if (opts.within) { stat = stat.concat(moving.filter(f => !opts.within(f))); moving = moving.filter(f => opts.within(f)); }
+    if (opts.select) { stat = stat.concat(moving.filter(f => !opts.select(f))); moving = moving.filter(f => opts.select(f)); }
+    else if (opts.flap && moving.length) {
+      const g = opts.flap;
+      let seed = -1;
+      moving.forEach((f, i) => { if (distToPoly(g, world(f)) < 1e-6 && (seed < 0 || f.z > moving[seed].z)) seed = i; });
+      if (seed >= 0) {
+        const inC = new Set([seed]), queue = [seed];
+        // 'panel' joins only pieces lying flat together (same transform): one flat panel of paper, hinges cut.
+        const sameM = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 1e-9);
+        const joined = (a, b) => sharesEdge(a.src, b.src) && (opts.mode !== 'panel' || sameM(a.M, b.M));
+        while (queue.length) { const i = queue.pop(); moving.forEach((f, j) => { if (!inC.has(j) && joined(moving[i], f)) { inC.add(j); queue.push(j); } }); }
+        stat = stat.concat(moving.filter((_, i) => !inC.has(i)));
+        moving = moving.filter((_, i) => inC.has(i));
+      }
+    }
     const A = list => list.reduce((s, f) => s + Math.abs(area(f.src)), 0);
     if (A(moving) < 1e-9) return { ok: false, why: 'nothing', P, n };
     if (A(stat) < 1e-9) return { ok: false, why: 'all', P, n };
+    // Folded layers turn over, so their order reverses. By default they land on top (a valley fold towards you);
+    // opts.above(facet) instead tucks them just above the staying layers it picks (as an inside-reverse fold does).
     const top = maxZ(st), R = reflect(P, [-n[1], n[0]]);
-    const moved = moving.map(f => ({ src: f.src, fl: f.fl, M: clean(mul(R, f.M)), z: 2 * top + 1 - f.z }));
+    let zOf = f => 2 * top + 1 - f.z;
+    if (opts.above) {
+      const base = stat.filter(opts.above).reduce((m, f) => Math.max(m, f.z), -1), span = Math.max(1, ...moving.map(f => f.z + 1));
+      zOf = f => base + (span - f.z) / (span + 1);
+    }
+    const moved = moving.map(f => ({ src: f.src, fl: f.fl, M: clean(mul(R, f.M)), z: zOf(f) }));
     const result = { facets: normZ(stat.map(f => ({ ...f })).concat(moved)) };
     return { ok: true, stat, moving, moved, result, P, n };
   }
@@ -190,10 +247,11 @@ const lib = () => globalThis.ClipperLib;
   }
 
   // Fold by dragging the point a onto the point b: the crease is their perpendicular bisector.
-  function foldDrag(st, a, b) {
+  // opts.flap: 'flap' folds only the flap that point a belongs to; 'panel' only the flat panel under it.
+  function foldDrag(st, a, b, opts = {}) {
     const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy);
     if (L < 1e-6) return null;
-    return prepareFold(st, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [dx / L, dy / L]);
+    return prepareFold(st, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [dx / L, dy / L], opts.flap ? { flap: a, mode: opts.flap } : {});
   }
 
-export { EPS, area, ccw, centroid, bbox, inPoly, I, ap, mul, det, reflect, rotate, translate, clean, convexPieces, makeSheet, world, allPts, centre, clone, split, prepareFold, foldDrag, flip, rotateState, translateState, hit, paperSnaps, mirrorTargets, holeSnaps, metrics };
+export { affineFrom, makeFolded, EPS, area, ccw, centroid, bbox, inPoly, I, ap, mul, det, reflect, rotate, translate, clean, convexPieces, makeSheet, world, allPts, centre, clone, split, prepareFold, foldDrag, flip, rotateState, translateState, hit, paperSnaps, mirrorTargets, holeSnaps, metrics };
