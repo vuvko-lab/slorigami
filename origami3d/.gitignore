@@ -1,0 +1,4 @@
+# локальное: видео, скриншоты тестеров, PDF Brother (не публиковать)
+*.mp4
+qa/shots/
+ref/brother-crane.pdf

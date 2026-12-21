@@ -1,0 +1,325 @@
+// 3D-стол: лист бумаги на коврике, подсказка сгиба, перевод мыши в координаты стола.
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn } from './paper.js';
+import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
+
+// Узор на бумаге — ровно по краям квадрата листа (лист лежит ромбом): uv = ((x+y), (y−x))·UVK, 2,5 плитки на сторону.
+export const UVK = 1.25;
+const ACCENT = '#732d72';
+
+function noiseTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), img = g.createImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 238 + Math.random() * 17;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function matTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e9a395'; g.fillRect(0, 0, 512, 512);
+  const dots = ['rgba(255,221,203,.55)', 'rgba(167,91,128,.22)', 'rgba(255,255,255,.3)'];
+  for (let i = 0; i < 1400; i++) { g.fillStyle = dots[i % 3]; g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, Math.random() * 1.6 + 0.4, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(115,45,114,.12)'; g.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function makeTable(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // alpha — снимок фигурки на полку без фона
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#100b27');
+  const camera = new THREE.PerspectiveCamera(35, 1, LAYER.near, 60);
+  camera.up.set(0, 0, 1); camera.position.set(0, -2.6, 4.6); camera.lookAt(0, 0, 0);
+  const controls = new OrbitControls(camera, canvas);
+  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+  controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.enablePan = false; controls.minDistance = 2; controls.maxDistance = 9;
+  controls.maxPolarAngle = Math.PI / 2 - 0.05;   // вид крутится во все стороны, но не под стол
+  controls.enableDamping = true; controls.autoRotateSpeed = 3;
+
+  scene.add(new THREE.HemisphereLight('#ffffff', '#6f8090', 1.5));
+  const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
+  sun.position.set(-2, -3, 6); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 15 });
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005;
+  scene.add(sun);
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
+  mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
+
+  const fiber = noiseTexture();
+  const paper = new THREE.Group(); scene.add(paper);
+  const hintG = new THREE.Group(); hintG.renderOrder = 1; scene.add(hintG);   // подсказки — всегда поверх бумаги
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 20), new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false }));
+  dot.renderOrder = 1; dot.visible = false; scene.add(dot);
+
+  // Лист — одна сетка с общими вершинами (sim.js), порваться она не может. Рука ведёт лист по шагу движка (paper.guide),
+  // на выворотах положение бумаги считает физика. Порядок совпавших слоёв — по уровню в стопке (paper.levels).
+  const mats = new Map(), sides = [{ color: '#fff', map: fiber }, { color: '#fff', map: fiber }];   // лицо, изнанка
+  const texs = new Map(), texOf = c => { if (!texs.has(c)) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; texs.set(c, t); } return texs.get(c); };
+  // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
+  let heat = false;
+  // strain — вид «Натяжение» (как в Origami Simulator): −1 — вид выключен, 0 — бумага не растянута (серо-голубая),
+  // 1 — растянута на 1 % и больше (красная). Свой цвет бумаги в этом виде не показывается, иначе красное не видно.
+  const inked = sh => {
+    sh.vertexShader = 'attribute float edge;\nattribute float strain;\nvarying float vEdge;\nvarying float vStrain;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vStrain = strain;');
+    sh.fragmentShader = 'varying float vEdge;\nvarying float vStrain;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vStrain >= 0.0) diffuseColor.rgb = mix(vec3(0.8, 0.85, 0.93), vec3(0.95, 0.12, 0.08), clamp(vStrain, 0.0, 1.0));\n  diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 1.6, vEdge / max(fwidth(vEdge), 1e-6)));');
+  };
+  const matFor = (side, lvl) => {
+    const k = side + ':' + lvl;
+    if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshStandardMaterial({
+      map: sides[side].map, color: sides[side].color, side: side ? THREE.BackSide : THREE.FrontSide, roughness: 0.92, flatShading: true,
+      polygonOffset: true, polygonOffsetFactor: -LAYER.slope * lvl, polygonOffsetUnits: -LAYER.units * lvl,
+    }), { onBeforeCompile: inked, userData: { lvl } }));
+    return mats.get(k);
+  };
+  let P = null;   // { fin, m, S, geo, mesh, ang: WeakMap, pair: [prev, next], shown: состояние, по которому разложены слои }
+  const pose = { prev: null, next: null, t: 1, dirty: true };
+
+  // Новая основа сетки: fin — состояние со всеми складками, которые будут видны (рецепт целиком или текущий сгиб).
+  // Позиции переносятся со старой сетки; at — состояние, в котором лист лежит, если сетки ещё не было.
+  // colors: { front, back, tile? } — tile (холст-плитка узора) ложится на изнанку, цветную сторону листа
+  function model(fin, colors, at = null) {
+    sides[0].color = colors.front; sides[1] = colors.tile ? { color: '#fff', map: texOf(colors.tile) } : { color: colors.back, map: fiber };
+    for (const [k, m] of mats) { m.color.set(sides[k[0]].color); m.map = sides[k[0]].map; }
+    if (P && P.fin === fin && !at) return;
+    const m = mesh(fin), S = fromMesh(m), T = m.tris.length;
+    if (P && !at) S.x.set(resample(P.m, P.S.x, m));
+    else if (at) S.x.set(guide(at, fin, null, m));
+    if (P) { paper.remove(P.mesh); P.geo.dispose(); }
+    const geo = new THREE.BufferGeometry(), uv = m.tris.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return [(x + y) * UVK, (y - x) * UVK]; }));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
+    geo.setAttribute('strain', new THREE.BufferAttribute(new Float32Array(T * 3).fill(heat ? 0 : -1), 1));
+    const pm = new THREE.Mesh(geo, []); pm.castShadow = true; paper.add(pm);
+    const left = new Map(); m.tris.forEach(([, a, b, f]) => left.set(a + ',' + b, f));
+    P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)) };
+    pose.dirty = true;
+  }
+  const anglesOf = st => { if (!P.ang.has(st)) P.ang.set(st, creaseAngles(st, P.fin, P.m)); return P.ang.get(st); };
+
+  // Куда вести лист: шаг prev → next на доле t (prev === next — лист лежит).
+  function setPose(prev, next, t) {
+    if (pose.prev === prev && pose.next === next && pose.t === t) return;
+    Object.assign(pose, { prev, next, t, dirty: true });
+  }
+
+  // Разложить треугольники по уровням стопки st (у каждой стороны листа свой порядок) и отметить складки: край листа
+  // или шов между гранями до или после шага — и согнутый, и уже разогнутый (след остаётся на бумаге).
+  // Треугольник сетки — [середина грани, ребро a–b, грань]; nb — грань по ту сторону ребра.
+  function regroup(st) {
+    const lv = levels(st, P.fin), geo = P.geo, idx = [], mm = [], edge = geo.getAttribute('edge'), own = P.pair.map(s => ownersIn(s, P.fin));
+    geo.clearGroups();
+    for (const side of [0, 1]) {
+      const by = new Map();
+      P.m.tris.forEach((t, i) => { const l = lv[t[3]][side]; if (!by.has(l)) by.set(l, []); by.get(l).push(i * 3, i * 3 + 1, i * 3 + 2); });
+      for (const [l, list] of by) { geo.addGroup(idx.length, list.length, mm.length); mm.push(matFor(side, l)); idx.push(...list); }
+    }
+    geo.setIndex(idx); P.mesh.material = mm;
+    P.m.tris.forEach(([, , , f], i) => {
+      const g = P.nb[i], ink = g === undefined || own.some(o => o[f] !== o[g]);
+      edge.array.set(ink ? [1, 0, 0] : [1, 1, 1], i * 3);
+    });
+    edge.needsUpdate = true;
+  }
+
+  // Кадр физики: цели складок между prev и next по t, рука — поза движка на t.
+  function simulate() {
+    if (!P || !pose.next) return;
+    const { prev, next, t } = pose, S = P.S;
+    if (pose.dirty) {
+      const from = prev === next ? next.folds.length : prev.folds.length;
+      if (P.pair[0] !== prev || P.pair[1] !== next) { P.pair = [prev, next]; P.shown = null; S.stack = stacks(prev, next, P.fin, P.m); }
+      const a0 = anglesOf(prev), a1 = anglesOf(next), mix = new Map();
+      for (const [k, v] of a1) mix.set(k, a0.get(k) + (v - a0.get(k)) * t);
+      setTargets(S, mix);
+      S.guide = guide(next, P.fin, anglesAt(next, from, t, prev), P.m, from);
+      const key = t < 0.5 ? prev : next;
+      if (P.shown !== key) { P.shown = key; regroup(key); }
+      pose.dirty = false; P.still = 0;
+    }
+    if (P.still > 90) return;             // лист улёгся — не считаем
+    simStep(S, 1);
+    let mv = 0; for (let i = 0; i < S.v.length; i++) mv = Math.max(mv, Math.abs(S.v[i]));
+    P.still = mv < 1e-6 ? P.still + 1 : 0;
+    const pos = P.geo.getAttribute('position'), x = S.x;
+    P.m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) pos.array[i * 9 + k * 3 + j] = x[tr[k] * 3 + j]; });
+    pos.needsUpdate = true; P.geo.computeBoundingSphere();
+    // флап уходит под лист (гора, выворот, переворот) — рука приподнимает модель, сквозь стол бумага не идёт
+    let low = 0; for (let i = 2; i < x.length; i += 3) low = Math.min(low, x[i]);
+    P.mesh.position.z = -low;
+    if (heat || P.heated) {   // вид «Натяжение»: у вершины — самое растянутое из её рёбер
+      const vs = new Float64Array(S.n), sa = P.geo.getAttribute('strain');
+      if (heat) for (const { i, j, l } of S.beams) {
+        const e = Math.abs(Math.hypot(x[i * 3] - x[j * 3], x[i * 3 + 1] - x[j * 3 + 1], x[i * 3 + 2] - x[j * 3 + 2]) - l) / l / 0.01;
+        vs[i] = Math.max(vs[i], e); vs[j] = Math.max(vs[j], e);
+      }
+      P.m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) sa.array[i * 3 + k] = heat ? Math.min(1, vs[tr[k]]) : -1; });
+      sa.needsUpdate = true; P.heated = heat;
+    }
+  }
+
+  // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда».
+  function hint(st, s) {
+    for (const o of hintG.children) o.geometry?.dispose();
+    hintG.clear();
+    if (!st || !s || s.flip || !s.from) return;
+    const ln = line(s.from, s.to), b = bbox(st), z = (stackHeight(st) + 2) * THICK + 0.004;
+    const d = [-ln.n[1], ln.n[0]], p0 = [ln.n[0] * ln.c, ln.n[1] * ln.c];
+    let lo = -Infinity, hi = Infinity;   // отрезок линии внутри рамки листа
+    for (const k of [0, 1]) {
+      const a = (b[k] - 0.08 - p0[k]) / d[k], c = (b[k + 2] + 0.08 - p0[k]) / d[k];
+      if (Math.abs(d[k]) < 1e-9) continue;
+      lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c));
+    }
+    // невозможный сгиб — красная линия без стрелки; поза (крылья расправить) — стрелка без линии
+    const col = s.bad ? '#ff3b30' : s.mountain ? '#e2574c' : '#2f7fd8', dashM = new THREE.MeshBasicMaterial({ color: col, depthTest: false });
+    const ang = Math.atan2(d[1], d[0]);
+    for (let t = lo; t < hi && !s.open; t += s.mountain ? 0.13 : 0.1) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(s.mountain ? 0.07 : 0.06, 0.018), dashM);
+      dash.position.set(p0[0] + d[0] * (t + 0.03), p0[1] + d[1] * (t + 0.03), z); dash.rotation.z = ang;
+      hintG.add(dash);
+      if (s.mountain) {
+        const pt = new THREE.Mesh(new THREE.CircleGeometry(0.011, 8), dashM);
+        pt.position.set(p0[0] + d[0] * (t + 0.1), p0[1] + d[1] * (t + 0.1), z); hintG.add(pt);
+      }
+    }
+    if (s.bad) return;
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      pts.push(new THREE.Vector3(s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t, z + Math.sin(Math.PI * t) * 0.35 * (s.mountain ? -0.4 : 1)));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts), end = curve.getPoint(1), tan = curve.getTangent(1), grab = new THREE.Group();
+    for (const [color, w] of [['#ffffff', 0.012], [ACCENT, 0]]) {   // белая подложка, сверху акцент
+      const arrM = new THREE.MeshBasicMaterial({ color, depthTest: false }), o = w ? 0 : 1;
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.014 + w, 6), arrM), head = new THREE.Mesh(new THREE.ConeGeometry(0.045 + w * 1.6, 0.12 + w * 2, 12), arrM);
+      head.position.copy(end); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.05 - w, 0.078 + w, 24), arrM);
+      for (const x of [tube, head, ring]) x.renderOrder = 1 + o;
+      grab.add(ring); hintG.add(tube, head);
+    }
+    grab.position.set(s.from[0], s.from[1], z); grab.name = 'grab';
+    hintG.add(grab);
+  }
+
+  const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
+  const aim = ev => {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
+  };
+  function toWorld(ev, z = P?.mesh.position.z ?? 0) {   // точка на плоскости листа (модель может быть приподнята над столом)
+    aim(ev); plane.constant = -z;
+    return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.y] : null;
+  }
+
+  function marker(p) {
+    dot.visible = !!p;
+    if (p) dot.position.set(p[0], p[1], 0.06);
+  }
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = 2 * Math.atan(Math.tan(35 * Math.PI / 360) / Math.min(1, camera.aspect)) * 180 / Math.PI;   // узкий экран: лист влезает по ширине
+    camera.updateProjectionMatrix();
+  }
+
+  let goal = null, stand = 0, standTo = 0, foot = 0, turn = 0, aimZ = 0.5;   // куда увести камеру; поднять ли фигурку; куда смотреть
+  function render(t) {
+    simulate();
+    if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
+    stand += (standTo - stand) * 0.08;
+    paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = -foot * stand;
+    controls.target.set(0, 0, stand * aimZ);
+    const g = hintG.getObjectByName('grab');
+    if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  function resetView(pos = [0, -2.6, 4.6]) {
+    goal = null; stand = standTo = 0; aimZ = 0.5; controls.autoRotate = false;
+    controls.enableDamping = false; controls.update(); controls.enableDamping = true;   // без остатка вращения, иначе стол доедет сам
+    camera.position.set(...pos); controls.target.set(0, 0, 0); controls.update();
+  }
+  // Готовая модель встаёт лицом к камере, камера уходит вбок, стол медленно крутится.
+  // rot — поворот фигурки в плоскости листа (самолёт кладётся носом вбок); foot — нижняя точка после поворота.
+  // frame — камера по размеру фигурки (она занимает ~60 % ширины) и смотрит ниже её середины: снизу карточка «Готово».
+  function showcase(st, rot = 0, frame = false) {
+    turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5;
+    const x = P.S.x, n = x.length / 3; let hi = -Infinity, r = 0, c = [0, 0, 0];
+    for (let i = 0; i < x.length; i += 3) {
+      const h = x[i] * Math.sin(rot) + x[i + 1] * Math.cos(rot); foot = Math.min(foot, h); hi = Math.max(hi, h);
+      for (let k = 0; k < 3; k++) c[k] += x[i + k] / n;
+    }
+    goal = new THREE.Vector3(2.2, -3, 1.6); controls.autoRotate = true;
+    if (!frame) return;
+    for (let i = 0; i < x.length; i += 3) r = Math.max(r, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
+    aimZ = (hi - foot) / 2 - 0.55 * r;
+    goal = new THREE.Vector3(0.567, -0.773, 0.283).multiplyScalar(Math.max(0.35, r) / Math.tan(17.5 * Math.PI / 180) * 1.6).add(new THREE.Vector3(0, 0, aimZ));
+  }
+
+  // Снимок фигурки на полку: без коврика, фона и подсказок, квадрат по рамке модели на экране.
+  function snap(size = 200) {
+    const bg = scene.background; scene.background = null; mat.visible = hintG.visible = dot.visible = false;
+    renderer.setClearColor(0, 0); renderer.render(scene, camera);
+    const box = new THREE.Box3().setFromObject(paper, true), r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const v = new THREE.Vector3(x, y, z).project(camera), px = (v.x + 1) / 2 * canvas.width, py = (1 - v.y) / 2 * canvas.height;
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+    }
+    const side = Math.max(x1 - x0, y1 - y0) * 1.08 + 8 * k, c = document.createElement('canvas'); c.width = c.height = size;
+    c.getContext('2d').drawImage(canvas, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, size, size);
+    scene.background = bg; mat.visible = hintG.visible = true;
+    return c.toDataURL('image/webp', 0.85);
+  }
+
+  // Поставить камеру (для проверок и записи): отменяет облёт.
+  function look(pos) { goal = null; controls.autoRotate = false; camera.position.set(...pos); controls.update(); }
+
+  function toScreen(p) {
+    const v = new THREE.Vector3(p[0], p[1], 0).project(camera), r = canvas.getBoundingClientRect();
+    return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+  }
+
+  // Бумага под курсором по 3D-сетке (поднятые флапы тоже): грань fi сетки fin, точка s в координатах листа и
+  // треугольник попадания — в мире (W) и на листе (S). По плоскости этого треугольника дальше ведётся рука (onPlane).
+  function pick(ev) {
+    if (!P) return null;
+    aim(ev);
+    const hs = ray.intersectObject(P.mesh, false), lv = x => P.mesh.material[x.face.materialIndex]?.userData.lvl ?? 0;
+    if (!hs.length) return null;
+    // слои стопки в сетке лежат в одной плоскости: из попаданий на одной глубине берём тот, что нарисован сверху
+    const h = hs.filter(x => x.distance < hs[0].distance + 1e-4).reduce((a, b) => (lv(b) > lv(a) ? b : a));
+    const i = Math.floor(h.face.a / 3), tr = P.m.tris[i], pos = P.geo.getAttribute('position');
+    const W = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i * 3 + k).applyMatrix4(P.mesh.matrixWorld)), S = tr.slice(0, 3).map(v => P.m.verts[v]);
+    return { fin: P.fin, fi: tr[3], W, S, s: onTri(h.point, W, S) };
+  }
+  const bc = new THREE.Vector3(), tp = new THREE.Plane();
+  const onTri = (X, W, S) => { THREE.Triangle.getBarycoord(X, W[0], W[1], W[2], bc); return [0, 1].map(k => bc.x * S[0][k] + bc.y * S[1][k] + bc.z * S[2][k]); };
+  // точка листа (координаты листа) под курсором на плоскости взятого треугольника, даже за его краем
+  function onPlane(ev, g) {
+    aim(ev); tp.setFromCoplanarPoints(...g.W);
+    return ray.ray.intersectPlane(tp, hit) ? onTri(hit, g.W, g.S) : null;
+  }
+  // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
+  const leftRotates = on => { controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
+  const strainView = on => { heat = on; if (P) P.still = 0; };
+
+  return { model, pose: setPose, hint, toWorld, toScreen, marker, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, strainView, get z() { return P?.mesh.position.z ?? 0; }, get heat() { return heat; }, get sim() { return P; } };
+}
