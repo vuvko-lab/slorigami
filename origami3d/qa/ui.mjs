@@ -2,7 +2,8 @@
 // Нужен сервер игры на :8765 и Chrome без окна:
 // "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --mute-audio --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &   # без звука: игра шуршит и щёлкает, а Кирилл рядом
 import { open } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS } from '../models.js';
-const U = 'http://127.0.0.1:8765/index.html'; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
+// проверки читают русские слова; английский — отдельно, в конце
+const U = 'http://127.0.0.1:8765/index.html?lang=ru'; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
 let bad = 0; const ok = (name, cond, extra) => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${extra === undefined ? '' : ' — ' + extra}`); };
 const tick = async (p, n = 30) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
 const mouse = (p, type, x, y, buttons = 0) => p.send('Input.dispatchMouseEvent', { type, x, y, button: buttons || type !== 'mouseMoved' ? 'left' : 'none', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
@@ -248,6 +249,19 @@ ok('телефон: пальцем сложил первый шаг', (await p.e
 await shot(p, 'phone', 390, 844);
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+
+// английский (разбор критика, п. 9): ?lang=en — ни одной русской буквы в меню, уровне с подсказкой, победе и на полке
+{
+  const E = U.replace('lang=ru', 'lang=en'), cyr = async p => ((await p.ev('document.body.innerText')).match(/[^\n]*[А-Яа-яЁё][^\n]*/g) ?? []);
+  const seen = [];
+  p = await open(E + '#menu', 1280, 800); await tick(p, 10); seen.push(...await cyr(p)); await p.close();
+  p = await open(E + '#play=crane3', 1280, 800); await tick(p, 10); await key(p, 'h'); await key(p, 'h'); await tick(p, 10); seen.push(...await cyr(p));
+  const say = await p.ev("document.querySelector('#stepText').textContent"); await p.close();
+  p = await open(E + '#play=turn', 1280, 800); await tick(p, 10); await toHole(p); await tick(p, 60); const won = await shown(p, '#win'); seen.push(...await cyr(p)); await p.close();
+  p = await open(E + '#shelf', 1280, 800); await tick(p, 10); seen.push(...await cyr(p));
+  ok('английский: ни одной русской строки в меню, уровне, победе, на полке', !seen.length && won && say === 'Petal: bottom corner up', seen[0] ?? say);
+  ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}
 
 console.log(bad ? `\n✗ не прошло: ${bad}` : '\n✓ всё прошло');
 process.exit(bad ? 1 : 0);

@@ -1,0 +1,119 @@
+// Язык интерфейса (разбор критика, п. 9): ?lang=en|ru → выбор в меню → язык браузера (не ru — английский).
+// Строки в коде — русские, они же ключи словаря; t() отдаёт перевод, {0}, {1} — подстановки.
+const pick = v => (v === 'ru' || v === 'en' ? v : null);
+const saved = (() => { try { return localStorage.getItem('origami.lang'); } catch { return null; } })();
+export const lang = pick(new URLSearchParams(location.search).get('lang')) ?? pick(saved) ?? (/^ru\b/i.test(navigator.language ?? '') ? 'ru' : 'en');
+export function setLang(v) {
+  try { localStorage.setItem('origami.lang', v); } catch { /* закрыто — на эту загрузку */ }
+  const u = new URL(location.href); u.searchParams.delete('lang'); location.replace(u);
+}
+
+export const t = (s, ...a) => String((lang === 'en' && EN[s]) || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
+export const plural = (n, one, few, many) => (lang === 'en' ? t(n === 1 ? one : many)
+  : n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
+
+// Статика index.html: текст элементов и подсказки кнопок; data-en — где русское слово значит другое (Назад в полке)
+export function translate(root) {
+  if (lang !== 'en') return;
+  document.documentElement.lang = 'en';
+  document.title = t(document.title);
+  for (const el of root.querySelectorAll('*')) {
+    if (el.dataset.en) { el.lastChild.textContent = el.dataset.en; continue; }
+    for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = n.textContent.replace(n.textContent.trim(), t(n.textContent.trim()));
+    for (const a of ['title', 'aria-label']) if (el.hasAttribute(a)) el.setAttribute(a, t(el.getAttribute(a)));
+  }
+}
+
+// Направления в шагах переворачиваются вместе с листом (models.sayTurned): left и right в английском — только
+// «какой» (left corner), «куда» — только up и down, тогда слово однозначно.
+const EN = {
+  // страница
+  'Shape Up: оригами': 'Shape Up: origami', 'Меню': 'Menu', 'Меню (Esc)': 'Menu (Esc)', 'Звук': 'Sound', 'Начать заново': 'Restart', 'Заново': 'Restart',
+  'Цель': 'Goal', 'Ещё раз': 'Again', 'Дальше': 'Next', 'Полка поделок': 'Shelf', 'Сохранить картинку': 'Save picture',
+  'Отменить сгиб (Z)': 'Undo fold (Z)', 'Назад': 'Undo', 'Повернуть на 45° против часовой (Q)': 'Turn 45° counterclockwise (Q)',
+  'Повернуть влево': 'Turn left', 'Повернуть на 45° по часовой (E)': 'Turn 45° clockwise (E)', 'Повернуть вправо': 'Turn right',
+  'Перевернуть лист (F)': 'Flip the sheet (F)', 'Перевернуть': 'Flip', 'Внутрь': 'Inside',
+  'Обратный сгиб (I): клапан в два слоя уходит внутрь, между слоями': 'Reverse fold (I): a two-layer flap goes inside, between the layers',
+  'Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить': 'Next step (H): the ring is where to grab, the arrow is where it goes',
+  'Подсказка': 'Hint', 'Бумага': 'Paper', 'Бумага: рисунок снаружи, ровный цвет внутри': 'Paper: pattern outside, plain colour inside',
+  'Поставить фигурку на полку': 'Put the model on the shelf', 'На полку': 'To the shelf',
+  'Сложи лист в нужную форму: сначала простые фигуры, потом настоящие оригами.': 'Fold the sheet to fit the hole: simple shapes first, then real origami.',
+  'Играть': 'Play', 'Свободно': 'Free fold', 'Полка': 'Shelf',
+  // игра
+  'Заполнено {0} %': 'Filled {0}%', 'Уровень {0} из {1}': 'Level {0} of {1}', 'Уровень {0}': 'Level {0}', 'Своя модель': 'Your model',
+  'Шаг {0} из {1}': 'Step {0} of {1}', 'Готово!': 'Done!', 'Ушёл от рецепта — «Назад» вернёт': 'Off the recipe — Undo brings you back',
+  'Бери там, где мигает': 'Grab where it blinks', 'Сложено — положи в дырку': 'Folded — now put it in the hole', '{0} готов': '{0} is done',
+  'Сложи и положи в дырку': 'Fold it and put it in the hole', 'Положи лист в дырку': 'Put the sheet in the hole',
+  'Тяни уголок туда, куда его положить': 'Drag a corner to where it goes',
+  'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть': 'Drag the middle of the sheet to move it. Q, E turn, F flips',
+  'Не знаешь как — включи подсказку': 'Stuck? Press Hint', 'Пустой стол — покрутить, колесо — ближе': 'Drag the empty table to look around, wheel to zoom',
+  'Норма — {0} {1}, ещё один про запас': 'Par is {0} {1}, plus one spare', 'сгиб': 'fold', 'сгибов': 'folds', 'слой': 'layer', 'слоёв': 'layers',
+  'Стрелка −★': 'Arrow −★', 'Скрыть': 'Hide', 'Подсказка: {0}': 'Hint: {0}', 'нет': 'none',
+  'Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)': 'It fits, but the corner went on top, not inside: Undo and turn on Inside (I)',
+  'Сгибы кончились: «Назад» или «Заново»': 'Out of folds: Undo or Restart',
+  'Слишком толсто: на сгибе {0} {1}, бумага не согнётся': 'Too thick: {0} {1} at the crease, the paper won’t bend',
+  'Так бумага порвётся': 'The paper would tear', 'Складка проткнёт слой бумаги': 'The flap would pierce a layer',
+  'Складки пройдут сквозь слои': 'The creases would pass through layers', 'Линия сгиба мимо бумаги или сдвигает весь лист': 'The crease misses the paper or moves the whole sheet',
+  'Внутрь уходит только клапан в два слоя со сгибом по краю': 'Only a two-layer flap with a folded edge goes inside', 'Так не сложить': 'Can’t fold it like that',
+  'Теперь нажми туда, куда положить угол': 'Now tap where the corner goes', 'Тяни дальше, до конца стрелки': 'Pull further, to the end of the arrow',
+  'Не прилипло: веди угол к точке или к краю': 'Didn’t snap: bring the corner to a dot or an edge',
+  'Влезло!': 'It fits!', '{0} готов!': '{0} is done!', '{0} готова!': '{0} is done!', '{0} {1} при норме {2} · {3}': '{0} {1}, par {2} · {3}',
+  'с подсказкой': 'with hints', 'без подсказки': 'no hints', 'Уровень {0}, {1}': 'Level {0}, {1}', ', звёзд: {0}': ', stars: {0}',
+  'Сложено: {0} · журавликов {1} из 1000': 'Folded: {0} · cranes {1} of 1000', 'Пока пусто: сложи первую фигурку, и она встанет сюда': 'Empty for now: fold your first model and it will stand here',
+  'Кто сложит тысячу журавликов, тому сбудется желание': 'Fold a thousand cranes and a wish comes true',
+  'Бумага «{0}». Сложить своё в ней': 'Paper “{0}”. Fold your own in it', 'Бумага «{0}». Сложить ещё раз в ней': 'Paper “{0}”. Fold it again',
+  'Сначала сложи что-нибудь': 'Fold something first', '{0} на полке': '{0} is on the shelf', 'Переверни обратно': 'Flip back',
+  // бумага
+  'Классика': 'Classic', 'Япония': 'Japan', 'Листья': 'Leaves', 'Фракталы': 'Fractals', 'Красная': 'Red', 'Бирюза': 'Teal', 'Слива': 'Plum',
+  'Полоски': 'Stripes', 'Горошек': 'Polka dots', 'Клетка': 'Check', 'Звёзды': 'Stars', 'Волны': 'Waves', 'Асаноха': 'Asanoha', 'Сакура': 'Sakura',
+  'Кольца': 'Rings', 'Соты': 'Honeycomb', 'Стрелы': 'Arrows', 'Гинкго': 'Ginkgo', 'Клён': 'Maple', 'Бамбук': 'Bamboo', 'Эвкалипт': 'Eucalyptus',
+  'Листва': 'Foliage', 'Жюлиа': 'Julia', 'Ньютон': 'Newton', 'Дракон': 'Dragon', 'Ковёр': 'Carpet', 'Снежинки': 'Snowflakes', 'Папоротник': 'Fern',
+  // модели, главы, советы
+  'Поверни': 'Turn', 'Переверни': 'Flip over', 'Пополам': 'Half', 'Угол к углу': 'Corner to corner', 'Уголок': 'Ell', 'Вчетверо': 'Quarters',
+  'Домик': 'House', 'Удвоение': 'Doubling', 'Гайка': 'Nut', 'Блинчик': 'Blintz', 'Ушко': 'Ear', 'Расплющи': 'Squash', 'Лепесток': 'Petal',
+  'Тюльпан': 'Tulip', 'Пёс': 'Dog', 'Стакан': 'Cup', 'Кот': 'Cat', 'Шапка': 'Hat', 'Змей': 'Kite', 'Самолёт': 'Plane', 'Журавлик': 'Crane',
+  'Шапка: углы': 'Hat: corners', 'Шапка: поля': 'Hat: brim', 'Журавлик: карман': 'Crane: pocket', 'Журавлик: база': 'Crane: base',
+  'Журавлик: лепестки': 'Crane: petals', 'Журавлик: ноги': 'Crane: legs', 'Журавлик: шея и хвост': 'Crane: neck and tail',
+  'Журавлик: голова': 'Crane: head', 'Журавлик: крылья': 'Crane: wings',
+  'Q и E поворачивают лист на 45°. Тяни за середину — лист едет': 'Q and E turn the sheet 45°. Drag its middle to move it',
+  'Дырка — зеркало листа, поворотом не попасть. Переверни (F)': 'The hole is the sheet’s mirror image, turning won’t do. Flip it (F)',
+  'Тяни край туда, где он должен лечь: складка пройдёт ровно посередине': 'Drag an edge to where it should land: the crease falls right in between',
+  'Угол на угол, потом поверни треугольник остриём вниз': 'Corner onto corner, then turn the triangle point down',
+  'Лист не обязан быть квадратом': 'A sheet doesn’t have to be square',
+  'Сгиб уменьшает лист самое большее вдвое: из четырёх клеток в одну — два сгиба': 'A fold at most halves the sheet: four cells into one takes two folds',
+  'Углы и середины краёв притягивают': 'Corners and edge midpoints snap', 'Три угла через один — в центр': 'Every other corner to the centre',
+  'Все четыре угла — в центр': 'All four corners to the centre',
+  'Из восьми клеток в одну — три сгиба, и стопка уже в восемь слоёв': 'Eight cells into one takes three folds, and the stack is eight layers thick',
+  'Теперь лист — ромб: углы к средней линии': 'Now the sheet is a diamond: corners to the centre line',
+  'Змей пополам назад, потом крылья по одному': 'Kite in half behind, then the wings one at a time',
+  'Лист 3 : 4. Пополам, потом верхние углы к середине': 'A 3 : 4 sheet. In half, then the top corners to the middle',
+  'Нижние полоски вверх: передняя, потом с той стороны': 'Bottom strips up: the front one, then the one behind',
+  'Треугольник остриём вниз, один угол вниз — ухо': 'Triangle point down, one corner down — an ear',
+  'Подними верхний треугольник, раскрой карман и расплющи в квадрат': 'Lift the top triangle, open the pocket and squash it into a square',
+  'Включи «Внутрь» (I) и тяни верхний угол к правому краю: он уйдёт между слоями': 'Turn on Inside (I) and drag the top corner to the right edge: it goes between the layers',
+  'Нижний угол верхнего слоя — вверх, бока сами сложатся к середине': 'Bottom corner of the top layer up, the sides fold to the middle by themselves',
+  'Пополам, ещё раз пополам и расплющи карман': 'In half, in half again, then squash the pocket',
+  'Переверни и расплющи второй карман: квадратная база': 'Flip over and squash the second pocket: a square base',
+  'Лепесток с обеих сторон': 'A petal on both sides', 'Нижние края к середине, спереди и сзади': 'Bottom edges to the middle, front and back',
+  '«Внутрь» (I) и ноги вверх, между крыльями': 'Inside (I), then the legs up between the wings', '«Внутрь» (I) и кончик шеи вниз': 'Inside (I), then the neck tip down',
+  'Крылья вниз по одному': 'Wings down one at a time', 'Длинная модель: 15 шагов. Подсказка покажет каждый': 'A long model: 15 steps. The hint shows each one',
+  // шаги
+  'Верхний угол к нижнему': 'Top corner to the bottom one', 'Нижний угол к верхнему': 'Bottom corner to the top one',
+  'Левое ухо вниз': 'Left ear down', 'Правое ухо вниз': 'Right ear down', 'Левое ухо вверх': 'Left ear up', 'Правое ухо вверх': 'Right ear up',
+  'Макушку вниз': 'Crown down', 'Левый угол к правому краю': 'Left corner to the right edge', 'Правый угол к левому краю': 'Right corner to the left edge',
+  'Передний клапан вниз': 'Front flap down', 'Задний клапан назад': 'Back flap behind', 'Передний клапан назад': 'Front flap down',
+  'Левый угол к середине': 'Left corner to the middle', 'Правый угол к середине': 'Right corner to the middle', 'Сложи пополам назад': 'Fold in half behind',
+  'Переднее крыло': 'Front wing', 'Заднее крыло': 'Back wing', 'Расправь крылья': 'Spread the wings', 'Правый угол к левому': 'Right corner to the left one',
+  'Раскрой карман и расплющи в квадрат': 'Open the pocket and squash it into a square', 'Второй карман — тоже в квадрат': 'The second pocket into a square too',
+  'Лепесток: нижний угол вверх': 'Petal: bottom corner up', 'Змей: левый край к середине': 'Kite: left edge to the middle',
+  'Змей: правый край к середине': 'Kite: right edge to the middle', 'Верх вниз по линии змея': 'Top down along the kite line',
+  'Лепесток с другой стороны': 'A petal on the other side', 'Сузь ноги: края к середине': 'Narrow the legs: edges to the middle',
+  'Шея: вывернуть ногу вверх внутрь': 'Neck: a leg up, inside', 'Хвост: вторую ногу так же': 'Tail: the other leg the same way',
+  'Голова: кончик шеи вниз внутрь': 'Head: the neck tip down, inside', 'Переднее крыло вниз': 'Front wing down', 'Заднее крыло вниз': 'Back wing down',
+  'Левый угол вверх — лепесток': 'Left corner up — a petal', 'Правый угол вверх': 'Right corner up', 'Лист пополам: верх к низу': 'Sheet in half: top to bottom',
+  'Левый верхний угол к середине': 'Left top corner to the middle', 'Правый верхний угол к середине': 'Right top corner to the middle',
+  'Переднюю полоску вверх': 'Front strip up', 'Вторую полоску вверх': 'The other strip up', 'Верхний край к нижнему': 'Top edge to the bottom one',
+  'Угол к противоположному углу': 'Corner to the opposite corner', 'Выступ назад на лист': 'The tab back onto the sheet', 'Правый край к левому': 'Right edge to the left one',
+  'И ещё раз пополам': 'And in half again', 'Крышу вниз': 'Roof down', 'Угол в центр': 'Corner to the centre', 'Ещё раз': 'Again', 'И ещё': 'And again',
+  'Верхний угол внутрь, к правому краю': 'Top corner inside, to the right edge',
+};
