@@ -492,6 +492,48 @@ export function creaseAngles(st, fin, m = mesh(fin)) {
 }
 
 // Точки привязки для свободного складывания: вершины и середины рёбер граней на столе.
+// Магниты сгиба: куда может лечь взятая точка from. Углы и середины рёбер; отражения from в прямых через два угла
+// (сгиб по линии между точками, в том числе по старой складке); точки рёбер, куда from кладёт сгиб через угол
+// (край к линии). Точки на самом from — не сгиб.
+export function foldTargets(st, from) {
+  const seen = new Map(), add = p => { if (Math.hypot(p[0] - from[0], p[1] - from[1]) > 0.02) seen.set(p.map(v => Math.round(v * 1e4)).join(), p); };
+  const segs = st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
+  const V = [...new Map(segs.map(([a]) => [a.map(v => Math.round(v * 1e4)).join(), a])).values()];
+  for (const [a, b] of segs) { add(a); add([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
+  for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
+    const a = V[i], d = [V[j][0] - a[0], V[j][1] - a[1]], L = Math.hypot(d[0], d[1]);
+    if (L < 0.05) continue;
+    const n = [-d[1] / L, d[0] / L], k = 2 * ((from[0] - a[0]) * n[0] + (from[1] - a[1]) * n[1]);
+    add([from[0] - k * n[0], from[1] - k * n[1]]);
+  }
+  if (V.length <= 40) for (const [a, b] of segs) {   // ponytail: у сложной модели (журавлик) таких точек тысячи — там шаги ведёт рецепт
+    const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] * d[0] + d[1] * d[1];
+    for (const P of V) {
+      const w = [a[0] - P[0], a[1] - P[1]], r2 = (from[0] - P[0]) ** 2 + (from[1] - P[1]) ** 2, B = w[0] * d[0] + w[1] * d[1], D = B * B - L2 * (w[0] * w[0] + w[1] * w[1] - r2);
+      if (r2 > 1e-8 && D >= 0) for (const t of [(-B - Math.sqrt(D)) / L2, (-B + Math.sqrt(D)) / L2]) if (t > -1e-9 && t < 1 + 1e-9) add([a[0] + d[0] * t, a[1] + d[1] * t]);
+    }
+  }
+  return [...seen.values()];
+}
+
+// Край объединения выпуклых многоугольников: рёбра, у которых бумага только с одной стороны.
+export function rim(polys) {
+  const inConvex = (q, p) => {
+    let sg = 0;
+    for (let i = 0; i < q.length; i++) {
+      const a = q[i], b = q[(i + 1) % q.length], c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+      if (Math.abs(c) < 1e-12) continue;
+      if (sg && Math.sign(c) !== sg) return false;
+      sg = Math.sign(c);
+    }
+    return true;
+  };
+  return polys.flatMap(q => q.map((a, i) => [a, q[(i + 1) % q.length]])).filter(([a, b]) => {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L * 1e-3, (b[0] - a[0]) / L * 1e-3];
+    return polys.some(q => inConvex(q, [m[0] + n[0], m[1] + n[1]])) !== polys.some(q => inConvex(q, [m[0] - n[0], m[1] - n[1]]));
+  });
+}
+
 export function keyPoints(st) {
   const seen = new Map();
   const add = p => { const key = p.map(v => Math.round(v * 1e3)).join(); if (!seen.has(key)) seen.set(key, p); };
@@ -530,20 +572,22 @@ const cat = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2
 // gs берётся по паре граней, которые совпали: грань рецепта f, грань листа f2, f2.m = g⁻¹ ∘ f.m ∘ gs.
 // При равенстве — без поворота, иначе первая подходящая симметрия.
 const pcache = new WeakMap(), r3 = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
-export function onPath(path, st) {
+export function onPath(path, st, all = false) {
   if (!pcache.has(path)) pcache.set(path, { keys: path.map(x => shapeKey(x)), syms: SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0])) });
-  const { keys, syms } = pcache.get(path);
-  let best = null;
-  for (const g of syms) { const i = keys.lastIndexOf(shapeKey(st, g)); if (i >= 0 && (!best || i > best.i)) best = { i, g }; }
-  if (!best) return null;
-  const R = path[best.i], hr = heights(R), hs = heights(st), key = (f, h, g) => f.poly.map(p => ap(g, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
+  const { keys, syms } = pcache.get(path), hits = syms.map(g => ({ i: keys.lastIndexOf(shapeKey(st, g)), g })).filter(x => x.i >= 0);
+  if (!hits.length) return all ? [] : null;
+  const top = Math.max(...hits.map(x => x.i)), R = path[top], hr = heights(R), hs = heights(st), key = (f, h, g) => f.poly.map(p => ap(g, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
   const twin = new Map(R.facets.map(f => [key(f, hr, SYM[0]), f]));
-  for (const f2 of st.facets) {
-    const f = twin.get(key(f2, hs, best.g)), m = f && cat(unturn(f.m), cat(best.g, f2.m));   // gs = f.m⁻¹ ∘ g ∘ f2.m
-    const gs = m && syms.find(e => e.every((v, k) => Math.abs(v - m[k]) < 1e-6));
-    if (gs) return { ...best, gs };
-  }
-  return { ...best, gs: best.g };
+  const withGs = best => {
+    for (const f2 of st.facets) {
+      const f = twin.get(key(f2, hs, best.g)), m = f && cat(unturn(f.m), cat(best.g, f2.m));   // gs = f.m⁻¹ ∘ g ∘ f2.m
+      const gs = m && syms.find(e => e.every((v, k) => Math.abs(v - m[k]) < 1e-6));
+      if (gs) return { ...best, gs };
+    }
+    return { ...best, gs: best.g };
+  };
+  const best = hits.filter(x => x.i === top);   // all — каждая сторона, в которую лист совпал с рецептом (у ромба их 8)
+  return all ? best.map(withGs) : withGs(best[0]);
 }
 // Шаг рецепта для листа, который совпал с рецептом при поворотах g и gs: рука идёт через g⁻¹, а куски листа (sel)
 // узнаются в координатах рецепта. Переворот и позы координат не имеют. Один и тот же объект на шаг и поворот — по нему
@@ -578,6 +622,17 @@ export function shapeMatch(a, b, h = 0.02) {
     best = Math.max(best, i / u);
   }
   return best;
+}
+// Как лист P лежит в дырке H (оба — выпуклые многоугольники на столе): fill — доля дырки под бумагой, over — бумага
+// вне дырки, в долях площади дырки. Сетка сдвинута с круглых чисел: край фигуры ровно по центру клетки делил бы её как попало.
+export function coverage(P, H, h = 0.02) {
+  const q = [...P, ...H].flat(), xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+  const N = Math.ceil(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / h) + 4;
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2 + h * 0.37, cy = (Math.max(...ys) + Math.min(...ys)) / 2 + h * 0.21;
+  const mp = raster(P, h, cx, cy, N), mh = raster(H, h, cx, cy, N);
+  let i = 0, a = 0, k = 0;
+  for (let j = 0; j < mp.length; j++) { i += mp[j] & mh[j]; a += mp[j]; k += mh[j]; }
+  return { fill: i / k, over: (a - i) / k, inter: i };
 }
 // Какие клетки сетки N×N с шагом h и центром (cx, cy) накрыты многоугольниками. Грани выпуклые: в строке одна полоса.
 function raster(P, h, cx, cy, N) {

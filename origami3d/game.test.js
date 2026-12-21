@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage } from './paper.js';
 import { MODELS, LEVELS, sayTurned } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -147,6 +147,7 @@ test('силуэт не зависит от места и поворота, а �
 test('рецепт узнаётся в любую сторону: каждая модель складывается во всех поворотах и отражениях листа', () => {
   for (const [id, m] of Object.entries(MODELS)) {
     const path = m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(m.paper)]);
+    if (!m.steps.length) continue;   // «Поверни», «Переверни»: сгибов нет
     for (const g of SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0]))) {
       const tag = `${id}, симметрия ${SYM.indexOf(g)}`;
       let st = step(path[0], turn(m.steps[0], g));   // первый сгиб — в эту сторону, дальше как игра: узнать и повернуть шаг
@@ -168,4 +169,43 @@ test('подсказка словами поворачивается вмест�
   assert.equal(sayTurned('Левое ухо вниз', rot90), 'Нижнее ухо вправо');
   assert.equal(sayTurned('Переднее крыло вниз', mirror), 'Переднее крыло вниз');
   assert.equal(sayTurned('Лист пополам: верх к низу', rot180), 'Лист пополам: низ к верху');
+});
+
+const near = (p, q, e = 1e-6) => Math.hypot(p[0] - q[0], p[1] - q[1]) < e;
+const pathOf = m => m.steps.reduce((a, s) => [...a, step(a.at(-1), s)], [sheet(m.paper)]);
+const polys = (st, dx = 0, dy = 0) => st.facets.map(f => f.poly.map(p => { const q = ap(f.m, p); return [q[0] + dx, q[1] + dy]; }));
+
+test('дырка: лист точно в ней — заполнена целиком; сдвинут на 0,05 — вылезает и не засчитан', () => {
+  for (const id of ['half', 'dog', 'over']) {
+    const fin = pathOf(MODELS[id]).at(-1), H = polys(fin, 3, 1);
+    const ok = coverage(polys(fin, 3, 1), H, 0.01), off = coverage(polys(fin, 3.05, 1), H, 0.01);
+    assert.ok(ok.fill > 0.999 && ok.over < 0.001, `${id}: ${JSON.stringify(ok)}`);
+    assert.ok(off.over > 0.01, `${id}: сдвинутый вылезает (${off.over})`);
+  }
+  assert.equal(coverage(polys(sheet(), -5, 0), polys(sheet(), 5, 0)).inter, 0, 'далеко от дырки — ни клетки');
+});
+
+test('магниты сгиба: углы, середины рёбер и отражения в линиях через два угла, но не сама точка', () => {
+  const sq = sheet([[[-1, -1], [1, -1], [1, 1], [-1, 1]]]), t = foldTargets(sq, [-1, 1]);
+  for (const p of [[-1, -1], [1, 1], [0, -1], [1, 0]]) assert.ok(t.some(q => near(q, p)), `есть ${p}`);
+  assert.ok(!t.some(q => near(q, [-1, 1], 0.01)), 'точка на себя — не сгиб');
+  const tri = fold(sheet(), [0, 1], [0, -1]);   // треугольник: край к линии — сгиб через нижний угол кладёт левый на правый край
+  assert.ok(foldTargets(tri, [-1, 0]).some(q => Math.abs(Math.hypot(q[0], q[1] + 1) - Math.SQRT2) < 1e-6 && q[0] > 0.1), 'край к линии через угол');
+});
+
+test('рецепт со всех сторон: на чистом ромбе первый шаг змея годится и вверх, и вниз', () => {
+  const m = MODELS.zmey, path = pathOf(m), all = onPath(path, path[0], true);
+  assert.equal(all.length, 8);
+  const tos = all.map(t => turn(m.steps[0], t.g, t.gs)).filter(s => near(s.from, [-1, 0])).map(s => s.to);
+  assert.ok(tos.some(p => near(p, [0, 1 - Math.SQRT2])) && tos.some(p => near(p, [0, Math.SQRT2 - 1])), JSON.stringify(tos));
+});
+
+test('простой шаг рецепта берётся за угол или середину ребра — рука туда липнет', () => {
+  for (const id of LEVELS) {
+    const m = MODELS[id], path = pathOf(m);
+    m.steps.forEach((s, i) => {
+      if (s.flip || s.open || s.parts || s.place || s.mountain) return;   // особые шаги ведёт жест по стрелке
+      assert.ok(keyPoints(path[i]).some(p => near(p, s.from, 1e-3)), `${id}, шаг ${i + 1}: ${s.from}`);
+    });
+  }
 });

@@ -1,6 +1,6 @@
 // Игра мышью, клавишами и касанием в настоящем Chrome: node qa/ui.mjs. Снимки — в qa/shots/ui.
 // Нужен сервер игры на :8765 и Chrome без окна:
-// "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &
+// "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --mute-audio --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &   # без звука: игра шуршит и щёлкает, а Кирилл рядом
 import { open } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS } from '../models.js';
 const U = 'http://127.0.0.1:8765/index.html'; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
 let bad = 0; const ok = (name, cond, extra) => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${extra === undefined ? '' : ' — ' + extra}`); };
@@ -27,6 +27,31 @@ async function foldAll(p, id, from = 0) {
     await drag(p, await at(p, s.from), await at(p, s.to), s.from && Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) > 0.6 ? 100 : 90);
   }
 }
+// Положить поделку в дырку, как игрок: поворачивать по 45° (Q), если не выходит — перевернуть (F), и тащить за
+// тело листа — за точку подальше от краёв и углов, там рука переносит, а не складывает.
+const PIECE = `import('./paper.js').then(P => {
+  const d = ori.desk, T = d.T, c = Math.cos(T.a), s = Math.sin(T.a), on = a => [c * a[0] - s * a[1] + T.x, s * a[0] + c * a[1] + T.y];
+  const loc = d.st.facets.map(f => f.poly.map(q => P.ap(f.m, q))), polys = loc.map(q => q.map(on));
+  const mid = Q => { const q = Q.flat(), xs = q.map(p => p[0]), ys = q.map(p => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
+  const a = mid(polys), b = mid(d.hole), f = P.coverage(polys.map(q => q.map(p => [p[0] + b[0] - a[0], p[1] + b[1] - a[1]])), d.hole, 0.01);
+  const kp = P.keyPoints(d.st), rim = P.rim(loc), near = (p, u, v) => { const e = [v[0] - u[0], v[1] - u[1]], t = Math.max(0, Math.min(1, ((p[0] - u[0]) * e[0] + (p[1] - u[1]) * e[1]) / (e[0] * e[0] + e[1] * e[1] || 1))); return Math.hypot(u[0] + e[0] * t - p[0], u[1] + e[1] * t - p[1]); };
+  let body = null, best = -1;   // точка листа дальше всех от углов и краёв
+  for (const q of loc) for (let i = 0; i <= 6; i++) for (let j = 0; i + j <= 6; j++) {
+    const w = [i / 6, j / 6], p = [0, 1].map(k => q[0][k] + (q[1][k] - q[0][k]) * w[0] + (q[q.length - 1][k] - q[0][k]) * w[1]);
+    const e = Math.min(...kp.map(k => Math.hypot(k[0] - p[0], k[1] - p[1])), ...rim.map(([u, v]) => near(p, u, v)));
+    if (e > best) { best = e; body = p; }
+  }
+  return { fits: f.fill > 0.98 && f.over < 0.01, from: ori.toScreen(body), by: [b[0] - a[0], b[1] - a[1]], at: ori.toScreen(on(body), true), to: ori.toScreen([on(body)[0] + b[0] - a[0], on(body)[1] + b[1] - a[1]], true) };
+})`;
+async function toHole(p) {
+  for (let i = 0; i < 16; i++) {
+    if (i === 8) { await key(p, 'f'); await tick(p, 45); }
+    else if (i) { await key(p, 'q'); await tick(p, 20); }
+    const c = await p.ev(PIECE);
+    if (c.fits) { await drag(p, c.at, c.to, 120, 24); return true; }   // и звёзды успели загореться
+  }
+  return false;
+}
 // то же, когда лист уже пошёл в другую сторону: следующий шаг берётся у игры — повёрнутый вместе с листом
 async function foldOn(p, id) {
   const all = await steps(p, id);
@@ -42,26 +67,43 @@ await p.ev("localStorage.clear()"); await p.close();
 
 // меню: уровни Андрея и оригами, боя нет
 p = await open(U, 1280, 800); await tick(p, 10);
-ok('в меню 16 уровней, первым — «Пополам»', (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === '16,Пополам');
-ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge')"));
+ok(`в меню ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
+ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge, #intro')"));
 await shot(p, 'menu', 1280, 800);
 
-// уровень 1: край к краю — лист лёг в дырку, три звезды
+// уровень 1: повернуть и перенести, без сгибов
 await click(p, '[data-go=play]'); await tick(p, 20);
-ok('«Играть» открывает первый уровень сразу, без выбора бумаги', (await p.ev('ori.desk.id')) === 'half' && !(await shown(p, '#intro')));
-await shot(p, 'half', 1280, 800);
-const K = Math.SQRT1_2;
-await drag(p, await at(p, [-K, K]), await at(p, [-K, -K]), 120);
-ok('«Пополам»: сложил — победа, три звезды', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, await p.ev("document.querySelector('#winText').textContent"));
-await shot(p, 'half-win', 1280, 800);
+ok('«Играть» открывает первый уровень сразу, без выбора бумаги', (await p.ev('ori.desk.id')) === 'turn');
+ok('уровень: вид не крутится и не приближается', await p.ev('!ori.table.controls.enabled'));
+const hole0 = await p.ev('JSON.stringify(ori.desk.hole)');
+await shot(p, 'turn', 1280, 800);
+await key(p, 'f'); await tick(p, 45); await key(p, 'f'); await tick(p, 45);
+ok('переворот не двигает дырку', (await p.ev('JSON.stringify(ori.desk.hole)')) === hole0);
+ok('«Поверни»: Q и перенос — победа', (await toHole(p)) && (await shown(p, '#win')), await p.ev("document.querySelector('#winText').textContent"));
 
-// фигуры и оригами чередуются: после «Пополам» — оригами, перед ним выбор бумаги
+// «Пополам»: сгиб сам по себе не выигрывает, выигрывает перенос в дырку
+await p.ev(`ori.go('play', ${LEVELS.indexOf('half')})`); await tick(p, 20);
+const K = Math.SQRT1_2, B0 = await at(p, [-K, -K]);
+await drag(p, await at(p, [-K, K]), [B0[0] + 18, B0[1] - 8], 120);   // промах 20 px — магнит кладёт ровно
+ok('«Пополам»: сгиб с промахом лёг ровно по рецепту, но это ещё не победа', (await p.ev("ori.posOn('half')")) === 1 && !(await shown(p, '#win')));
+await shot(p, 'half', 1280, 800);
+ok('«Пополам»: перенёс в дырку — победа, три звезды', (await toHole(p)) && (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, await p.ev("document.querySelector('#winText').textContent"));
+await shot(p, 'half-win', 1280, 800);
 await click(p, '[data-act=next]'); await tick(p, 20);
-ok('после «Пополам» — оригами «Змей» с выбором бумаги', (await p.ev('ori.desk.id')) === 'zmey' && await shown(p, '#intro'));
-// «Угол к углу» другой диагональю: силуэт тот же — засчитано
-await p.ev(`ori.go('play', ${LEVELS.indexOf('corner')})`); await tick(p, 20);
+ok('после «Пополам» — «Угол к углу», без окна выбора бумаги', (await p.ev('ori.desk.id')) === 'corner');
+
+// «Угол к углу» любой диагональю: треугольник повернуть и перенести
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 120);
-ok('«Угол к углу» другой диагональю — тоже победа', (await p.ev('ori.desk.id')) === 'corner' && await shown(p, '#win'));
+ok('«Угол к углу» другой диагональю, поворот и перенос — победа', (await toHole(p)) && await shown(p, '#win'));
+
+// мимо всех магнитов — сгиба нет, жетон цел
+await p.ev(`ori.go('play', ${LEVELS.indexOf('zmey')})`); await tick(p, 20);
+const L0 = await at(p, [-1, 0]), Q0 = await at(p, [0, Math.SQRT2 - 1]);
+await drag(p, L0, [Q0[0] + 14, Q0[1] + 14], 100);
+ok('«Змей»: угол к средней линии с промахом 20 px — ровно по рецепту', (await p.ev("ori.posOn('zmey')")) === 1);
+await key(p, 'z'); await tick(p, 30);
+await drag(p, await at(p, [1, 0]), [L0[0] + 40, L0[1] + 160], 60);
+ok('сгиб мимо всех магнитов не делается и не тратит жетон', (await p.ev('ori.desk.n')) === 0 && (await p.ev('ori.desk.msg')).includes('Не прилипло'));
 
 // назад и подсказка
 await p.ev(`ori.go('play', ${LEVELS.indexOf('blintz')})`); await tick(p, 20);
@@ -80,21 +122,13 @@ await mouse(p, 'mouseMoved', r0[0], r0[1]); await mouse(p, 'mousePressed', r0[0]
 await mouse(p, 'mouseMoved', r1[0], r1[1]); await mouse(p, 'mousePressed', r1[0], r1[1], 1); await mouse(p, 'mouseReleased', r1[0], r1[1]); await tick(p, 60);
 ok('с подсказкой сгиб делается двумя нажатиями', (await p.ev("document.querySelector('#stepNum').textContent")) === 'Шаг 2 из 4');
 await foldAll(p, 'blintz', 1); await tick(p, 40);   // остальные три угла
-ok('с подсказкой — не больше двух звёзд', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 2, await p.ev("document.querySelector('#winText').textContent"));
-
-// стол крутится мимо бумаги и не складывает
-await p.ev("ori.go('play', 0)"); await tick(p, 20);
-const e0 = await empty(p), az = await p.ev('ori.table.controls.getAzimuthalAngle()');
-await drag(p, e0, [e0[0] + 160, e0[1] - 20], 20);
-ok('мимо бумаги — крутится стол, лист цел', Math.abs((await p.ev('ori.table.controls.getAzimuthalAngle()')) - az) > 0.2 && (await p.ev('ori.desk.n')) === 0);
+ok('с подсказкой — не больше двух звёзд', (await toHole(p)) && (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 2, await p.ev("document.querySelector('#winText').textContent"));
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
 // журавлик на уровне — одними жестами, без подсказки: составные шаги жест по стрелке делает сам
 p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
-ok('перед оригами — выбор бумаги', await shown(p, '#intro')); await shot(p, 'crane-intro', 1280, 800);
-await click(p, '[data-act=start]'); await tick(p, 10);
 await foldAll(p, 'crane');
-await tick(p, 200);
+await toHole(p); await tick(p, 200);
 ok('журавлик сложен без подсказки: победа, 3 звезды, 12 сгибов', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3 && (await p.ev('ori.desk.n')) === 12, `сгибов ${await p.ev('ori.desk.n')}, шаг рецепта ${await p.ev("ori.posOn('crane')")}`);
 ok('в финале крылья расправлены', (await p.ev("ori.desk.st.folds.slice(-2).map(f => f.angle.toFixed(2)).join()")) === (Math.PI * 0.55).toFixed(2) + ',' + (Math.PI * 0.55).toFixed(2));
 await shot(p, 'crane-win', 1280, 800);
@@ -103,10 +137,9 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
 
 // журавлик в другую сторону: первый сгиб снизу вверх — рецепт тот же, жесты и подсказка идут за листом
 p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
-await click(p, '[data-act=start]'); await tick(p, 10);
 await drag(p, await at(p, [0, -1]), await at(p, [0, 1]), 100);
 ok('журавлик снизу вверх — рецепт узнан', (await p.ev("ori.posOn('crane')")) === 1, `шаг ${await p.ev("ori.posOn('crane')")}`);
-await foldOn(p, 'crane'); await tick(p, 200);
+await foldOn(p, 'crane'); await toHole(p); await tick(p, 200);
 ok('журавлик снизу вверх сложен жестами до конца', (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, `шаг ${await p.ev("ori.posOn('crane')")}`);
 await shot(p, 'crane-turned', 1280, 800);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
@@ -119,12 +152,14 @@ const was = await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length
 await click(p, '[data-act=toShelf]'); await tick(p, 140);
 ok('«На полку» узнаёт журавлика', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].name")) === 'Журавлик' && (await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length")) === was + 1);
 await shot(p, 'free', 1280, 800);
+const e0 = await empty(p), az = await p.ev('ori.table.controls.getAzimuthalAngle()');
+await drag(p, e0, [e0[0] + 160, e0[1] - 20], 20);
+ok('«Свободно»: мимо бумаги крутится стол', Math.abs((await p.ev('ori.table.controls.getAzimuthalAngle()')) - az) > 0.2);
 await p.ev("ori.go('shelf')"); await tick(p, 10); await shot(p, 'shelf', 1280, 800);
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
 // телефон: всё влезает, жест пальцем складывает
 p = await open(U + '#play=dog', 390, 844); await p.send('Emulation.setTouchEmulationEnabled', { enabled: true }); await tick(p, 10);
-await click(p, '[data-act=start]'); await tick(p, 10);
 ok('телефон: без горизонтальной прокрутки', (await p.ev('document.documentElement.scrollWidth')) <= 390);
 const A = await at(p, [0, 1]), B = await at(p, [0, -1]);
 await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: A[0], y: A[1] }] }); await tick(p, 2);
