@@ -1,0 +1,14 @@
+{
+  "name": "fold-to-fit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A paper-folding puzzle: fold, turn and flip a sheet until it fits through a hole in the wall.",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "clipper-lib": "6.4.2"
+  }
+}

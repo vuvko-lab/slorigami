@@ -1,0 +1,311 @@
+// Fold to fit: game state, gestures, animation and screens.
+import * as F from './engine.js';
+import { LEVELS } from './levels.js';
+import { Renderer, COL } from './render.js';
+import { pointer } from './input.js';
+import { sfx, unlock, buzz, isMuted, setMuted } from './audio.js';
+import { startDemo } from './demo.js';
+import { initSettings } from './settings.js';
+
+const $ = id => document.getElementById(id);
+const R = new Renderer($('cv'));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const OFFSET = 72;           // touch cursor sits this far above the finger (px)
+const SNAP = { touch: 24, pen: 16, mouse: 14 };
+
+const S = {
+  screen: 'menu', li: 0, lvl: null, holes: [], holeSn: [], st: null, used: 0, hist: [],
+  tool: 'fold', step: 90, anim: null, gest: null, pick: null, confirm: null, hover: null,
+  met: null, won: false, best: {}
+};
+try { S.best = JSON.parse(localStorage.getItem('fold-best') || '{}') || {}; } catch (e) { S.best = {}; }
+const save = () => { try { localStorage.setItem('fold-best', JSON.stringify(S.best)); localStorage.setItem('fold-level', String(S.li)); } catch (e) { /* ignore */ } };
+
+// ---------------- helpers ----------------
+const canFold = () => S.used < S.lvl.limit;
+const nearest = (list, p, rpx) => { let b = null, bd = rpx; for (const q of list) { const d = Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) * R.view.sc; if (d < bd) { bd = d; b = q; } } return b; };
+const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const backOut = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+let toastT = 0;
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 2400); }
+
+// ---------------- render loop ----------------
+let looping = false;
+const busy = () => S.anim || S.pick || S.confirm || (S.gest && S.gest.type === 'fold');
+function kick() {
+  if (looping) return; looping = true;
+  const fr = now => {
+    try {
+      if (S.anim) { const a = S.anim; a.t = a.dur ? Math.min(1, (now - a.t0) / a.dur) : 1; if (a.t >= 1) { S.anim = null; draw(); a.done?.(); } }
+      draw();
+    } finally { if (busy()) requestAnimationFrame(fr); else looping = false; }
+  };
+  requestAnimationFrame(fr);
+}
+function run(a) { S.anim = Object.assign(a, { t: 0, t0: performance.now() }); S.hover = null; kick(); }
+
+function draw() {
+  if (!S.lvl || !R.W || S.screen !== 'play') return;
+  R.begin(); R.wall(S.holes);
+  if (S.anim) { S.anim.draw(S.anim.t); return; }
+  R.pieces(R.flat(S.st.facets));
+  if (S.met && S.met.inter > 1e-4) R.overhang(S.met.overPolys);
+  const G = S.gest, now = performance.now(), pulse = (now % 1100) / 1100;
+  if (S.tool === 'fold' && canFold() && !G && !S.confirm) R.snapDots(F.paperSnaps(S.st), S.pick ? 0.55 : 0.85);
+  if (G && G.type === 'move' && G.snapPt) R.ring(R.toS(G.snapPt), 9);
+  if (S.pick) { R.snapDots(G?.targets || targetsFrom(S.pick.p), 0.5); R.ring(R.toS(S.pick.p), 10, COL.accent, true, pulse); }
+  if (S.confirm) { R.preview(S.confirm.pf); R.ring(R.toS(S.confirm.a), 8, COL.accent, true); R.ring(R.toS(S.confirm.b), 9, COL.accent, false, pulse); }
+  if (G && G.type === 'fold') {
+    if (G.moved) R.snapDots(G.targets, 0.5);
+    if (G.pf) R.preview(G.pf);
+    R.ring(R.toS(G.start), 9, COL.accent, true);
+    if (G.touch && G.moved) { R.cursor(G.finger, R.toS(G.end), G.endSnap); R.loupe(R.toS(G.end), G.finger, G.endSnap ? 'snapped' : ''); }
+    else if (G.moved) R.ring(R.toS(G.end), G.endSnap ? 10 : 6, G.endSnap ? COL.accent : COL.ink, !G.endSnap);
+  }
+  if (S.hover && !G) R.ring(R.toS(S.hover.p), 8);
+}
+
+// ---------------- levels ----------------
+function loadLevel(i, keep) {
+  S.li = (i + LEVELS.length) % LEVELS.length; S.lvl = LEVELS[S.li];
+  const L = S.lvl, hb = F.bbox(L.hole);
+  S.holes = [L.hole.map(([x, y]) => [x - hb.cx, y - hb.cy])];
+  const pb = F.bbox(L.paper), gap = Math.max(0.8, 0.3 * Math.max(hb.w, hb.h, pb.w, pb.h));
+  const wide = R.W >= R.H * 0.95;
+  const px = wide ? -(hb.w / 2 + gap + pb.w / 2) : 0, py = wide ? 0 : hb.h / 2 + gap + pb.h / 2;
+  S.st = keep?.st || F.makeSheet(L.paper, F.translate(px - pb.cx, py - pb.cy));
+  const start = F.makeSheet(L.paper, F.translate(px - pb.cx, py - pb.cy));
+  const b = F.bbox(S.holes[0].concat(F.allPts(start))), m = 0.22 * Math.max(b.w, b.h) + 0.5;
+  R.fit({ cx: b.cx, cy: b.cy, w: b.w + m, h: b.h + m });
+  S.holeSn = F.holeSnaps(S.holes); S.used = keep?.used || 0; S.hist = []; S.won = false;
+  S.anim = null; S.gest = null; S.pick = null; S.confirm = null; S.hover = null;
+  $('win').hidden = true; $('confirm').hidden = true;
+  $('lvlnum').textContent = `Level ${S.li + 1}`; $('lvlname').textContent = L.name;
+  $('hintText').textContent = L.hint; $('hint').hidden = false; R.top = 0;
+  setTool(L.limit === 0 ? 'move' : 'fold');
+  setHint(true); save(); update(false);
+  if (!keep && !reduce) {
+    const G = F.centre(S.st);
+    run({ dur: 520, draw(t) { const s = 1.25 - 0.25 * backOut(t); R.pieces(R.flat(S.st.facets, [s, 0, 0, s, G[0] * (1 - s), G[1] * (1 - s)]), t < 0.9); } });
+  }
+}
+
+// ---------------- HUD, metrics, winning ----------------
+function update(checkWin = true) {
+  S.met = F.metrics(S.st, S.holes);
+  const m = S.met, L = S.lvl;
+  $('tokens').innerHTML = L.limit ? Array.from({ length: L.limit }, (_, i) => `<i class="${i < L.limit - S.used ? 'on' : ''}"></i>`).join('') : '<em>none</em>';
+  $('foldsLeft').textContent = L.limit ? `${L.limit - S.used} left` : 'No folds';
+  $('area').innerHTML = `${m.paper.toFixed(2)}<small> / ${m.hole.toFixed(2)}</small>`;
+  const cov = m.coverage > 0.9995 ? 100 : Math.floor(m.coverage * 1000) / 10;
+  $('fillPct').textContent = cov + '%';
+  $('fillBar').style.width = Math.min(100, cov) + '%';
+  const out = m.over > 2e-4 && m.inter > 1e-4;
+  $('fillNote').textContent = out ? `${m.over.toFixed(2)} sticking out` : m.inter > 1e-4 ? 'inside the hole' : 'not in the hole yet';
+  $('meter').classList.toggle('out', out); $('meter').classList.toggle('full', m.fits && cov === 100);
+  $('undo').disabled = !S.hist.length;
+  $('bestStars').textContent = '★'.repeat(S.best[S.li] || 0);
+  if (checkWin) {
+    if (m.fits && !S.won) { S.won = true; celebrate(); }
+    else if (!m.fits) { S.won = false; $('win').hidden = true; }
+  }
+  draw();
+}
+function stars() { const m = S.met; return 1 + (m.coverage > 0.999 ? 1 : 0) + (S.used <= S.lvl.par ? 1 : 0); }
+function celebrate() {
+  const n = stars();
+  if ((S.best[S.li] || 0) < n) { S.best[S.li] = n; save(); renderLevels(); }
+  sfx.win(); buzz([20, 40, 30]);
+  const done = () => showWin(n);
+  if (reduce) return done();
+  const G = F.centre(S.st);
+  run({ dur: 700, draw(t) { const k = 1 - 0.06 * Math.sin(Math.PI * t), glow = 0.45 * Math.sin(Math.PI * t); R.pieces(R.flat(S.st.facets, [k, 0, 0, k, G[0] * (1 - k), G[1] * (1 - k)]), false, glow); }, done });
+}
+function showWin(n) {
+  const msg = n === 3 ? 'Perfect fit!' : S.met.coverage <= 0.999 ? 'It fits, with gaps' : `It fits! Par is ${S.lvl.par} fold${S.lvl.par === 1 ? '' : 's'}`;
+  $('winTitle').textContent = msg;
+  $('winStats').textContent = `${S.used} fold${S.used === 1 ? '' : 's'} · fills ${S.met.coverage > 0.9995 ? 100 : (S.met.coverage * 100).toFixed(1)}% of the hole`;
+  const st = $('winStars'); st.innerHTML = '<i></i><i></i><i></i>';
+  $('win').hidden = false; $('winNext').textContent = S.li + 1 < LEVELS.length ? 'Next level' : 'Back to start';
+  [...st.children].forEach((el, i) => setTimeout(() => { if (i < n) { el.className = 'on'; sfx.star(i); } }, reduce ? 0 : 250 + i * 260));
+  const b = F.bbox(S.holes[0].map(p => R.toS(p))), r = $('cv').getBoundingClientRect();
+  if (window.confetti && !reduce) window.confetti({ particleCount: 90 + 40 * n, spread: 75, startVelocity: 38, origin: { x: (r.left + b.cx) / innerWidth, y: (r.top + b.cy) / innerHeight }, colors: ['#ffddcb', '#f3b5a8', '#cd7a87', '#86c1a3', '#c9dab8', '#b37fa1'], disableForReducedMotion: true });
+}
+
+// ---------------- actions ----------------
+function commit(next, fold) { S.hist.push({ st: S.st, used: S.used }); S.st = next; if (fold) S.used++; update(); }
+const extent = facets => { const b = F.bbox(facets.flatMap(F.world)); return Math.max(b.w, b.h); };
+function startFold(pf) {
+  S.pick = null; S.confirm = null; $('confirm').hidden = true;
+  const stat = pf.stat.slice().sort((a, b) => a.z - b.z), D = 4 * extent(S.st.facets) + 4, cw = F.centre({ facets: pf.moving });
+  sfx.fold(); buzz(12);
+  run({ dur: reduce ? 0 : 680, draw(t) { R.pieces(R.flat(stat)); R.spin(pf.moving, pf.P, pf.n, Math.PI * ease(t), 0, D, cw); }, done() { commit(pf.result, true); } });
+}
+function flip(dir) {
+  if (S.anim) return; clearPick();
+  const next = F.flip(S.st, dir), G = F.centre(S.st), n = dir === 'h' ? [1, 0] : [0, 1], fs = S.st.facets, ext = extent(fs), D = 4 * ext + 4;
+  sfx.flip();
+  run({ dur: reduce ? 0 : 720, draw(t) { const e = ease(t); R.spin(fs, G, n, Math.PI * e, 0.35 * ext * Math.sin(Math.PI * e), D, G); }, done() { commit(next, false); } });
+}
+function turn(sign) {
+  if (S.anim) return; clearPick();
+  const a = sign * S.step * Math.PI / 180, next = F.rotateState(S.st, a), G = F.centre(S.st), fs = S.st.facets;
+  sfx.turn();
+  run({ dur: reduce ? 0 : 300, draw(t) { R.pieces(R.flat(fs, F.rotate(G, a * ease(t)))); }, done() { commit(next, false); } });
+}
+function undo() { if (S.anim) return; clearPick(); const h = S.hist.pop(); if (!h) return; S.st = h.st; S.used = h.used; $('win').hidden = true; S.won = false; update(); }
+function clearPick() { S.pick = null; S.confirm = null; $('confirm').hidden = true; }
+function setTool(t) {
+  S.tool = t; clearPick();
+  $('tFold').setAttribute('aria-pressed', t === 'fold'); $('tMove').setAttribute('aria-pressed', t === 'move');
+  $('cv').classList.toggle('move', t === 'move'); draw();
+}
+function setStep(s) { S.step = s; $('step').textContent = s + '°'; $('step').setAttribute('aria-label', `Turn step ${s} degrees`); }
+
+// ---------------- gestures ----------------
+// Landing targets for a fold that starts at `start`: corners, midpoints, the hole's points, and mirror images of
+// `start` across every line through two corners (so folds along such lines snap exactly).
+const targetsFrom = start => { const base = F.paperSnaps(S.st).filter(q => !same(q.p, start)).concat(S.holeSn); return base.concat(F.mirrorTargets(S.st, start).filter(m => !base.some(q => same(q.p, m.p)))); };
+function badFold(pf) {
+  sfx.bad(); buzz([10, 30, 10]);
+  toast(!pf ? 'Drag further to make a crease.' : pf.why === 'all' ? 'That crease misses the paper.' : 'Nothing on that side to fold.', true);
+}
+function aimTouch(p, d) {
+  // Ramp the offset in over the first 40px so the cursor doesn't jump; go sideways near the top edge.
+  const k = Math.min(1, d.moved / 40), off = OFFSET * k;
+  if (p[1] - OFFSET < 10) return [p[0] + (p[0] > R.W / 2 ? -off : off), p[1]];
+  return [p[0], p[1] - off];
+}
+function onFoldMove(p, d) {
+  const G = S.gest; G.finger = p; G.moved = G.moved || d.moved > 8;
+  const aim = G.touch ? aimTouch(p, d) : p, w = R.toW(aim[0], aim[1]);
+  const sn = nearest(G.targets, w, SNAP[d.type] || 14);
+  const was = G.endSnap; G.end = sn ? sn.p : w; G.endSnap = sn ? sn.p : null;
+  if (sn && (!was || !same(was, sn.p))) { sfx.snap(); buzz(6); }
+  G.pf = Math.hypot(G.start[0] - G.end[0], G.start[1] - G.end[1]) * R.view.sc < 6 ? null : F.foldDrag(S.st, G.start, G.end);
+}
+function tapFold(w, type) {
+  const r = SNAP[type] || 14;
+  if (S.pick || S.confirm) {
+    const a = S.pick ? S.pick.p : S.confirm.a;
+    if (S.pick && Math.hypot(a[0] - w[0], a[1] - w[1]) * R.view.sc < r) { clearPick(); draw(); return; }
+    const sn = nearest(targetsFrom(a), w, r), b = sn ? sn.p : w, pf = F.foldDrag(S.st, a, b);
+    if (!pf || !pf.ok) { badFold(pf); return; }
+    sfx.snap(); S.pick = null; S.confirm = { a, b, pf }; $('confirm').hidden = false; kick(); return;
+  }
+  const sn = nearest(F.paperSnaps(S.st), w, r);
+  if (!sn && !F.hit(S.st, w)) { toast('Tap a corner or a point on the paper first.'); return; }
+  S.pick = { p: sn ? sn.p : w }; sfx.pick(); buzz(8);
+  toast('Now tap where that point should land.'); kick();
+}
+pointer($('cv'), {
+  down(p, d) {
+    unlock(); if (S.anim || !$('win').hidden) return;
+    const w = R.toW(p[0], p[1]);
+    S.hover = null;
+    if (S.tool === 'move') { S.gest = { type: 'move', base: S.st, p0: w, bsn: F.paperSnaps(S.st), moved: false }; clearPick(); return; }
+    if (!canFold()) { toast(S.lvl.limit ? 'No folds left. Undo, or start again.' : 'No folds on this level: move, turn and flip.', true); return; }
+    const sn = nearest(F.paperSnaps(S.st), w, SNAP[d.type] || 14);
+    const start = sn ? sn.p : F.hit(S.st, w) ? w : null;
+    S.gest = { type: 'fold', start, startSnap: !!sn, end: start, endSnap: null, finger: p, touch: d.type !== 'mouse', moved: false, pf: null, targets: start ? targetsFrom(start) : [], tapOnly: !start };
+  },
+  move(p, d) {
+    const G = S.gest; if (!G) return;
+    if (G.type === 'move') {
+      const w = R.toW(p[0], p[1]); let dx = w[0] - G.p0[0], dy = w[1] - G.p0[1], bd = SNAP[d.type] || 14, snap = null; const was = G.snapPt; G.snapPt = null;
+      for (const a of G.bsn) for (const h of S.holeSn) { const dd = Math.hypot(a.p[0] + dx - h.p[0], a.p[1] + dy - h.p[1]) * R.view.sc; if (dd < bd) { bd = dd; snap = [h.p[0] - a.p[0], h.p[1] - a.p[1]]; G.snapPt = h.p; } }
+      if (snap) [dx, dy] = snap;
+      if (G.snapPt && (!was || !same(was, G.snapPt))) { sfx.snap(); buzz(6); }
+      G.moved = G.moved || d.moved > 3; S.st = F.translateState(G.base, dx, dy); update(false); return;
+    }
+    if (G.tapOnly) return;
+    if (d.moved > 8 && (S.pick || S.confirm)) clearPick();
+    onFoldMove(p, d); kick();
+  },
+  up(p, d, cancel) {
+    const G = S.gest; S.gest = null; if (!G) return;
+    if (G.type === 'move') { if (cancel) S.st = G.base; else if (G.moved) S.hist.push({ st: G.base, used: S.used }); update(!cancel); return; }
+    if (cancel) { draw(); return; }
+    if (d.tap) { tapFold(R.toW(p[0], p[1]), d.type); draw(); return; }
+    if (G.tapOnly) { toast('Start the fold on the paper. Use Move to drag the sheet.'); draw(); return; }
+    if (G.pf && G.pf.ok) startFold(G.pf); else { badFold(G.pf); draw(); }
+  },
+  hover(p, type) {
+    if (type !== 'mouse' || S.anim || S.tool !== 'fold' || !S.lvl || !canFold()) return;
+    const w = R.toW(p[0], p[1]), h = S.pick ? nearest(targetsFrom(S.pick.p), w, 14) : nearest(F.paperSnaps(S.st), w, 14);
+    if ((h && h.p) !== (S.hover && S.hover.p)) { S.hover = h; draw(); }
+  },
+  leave() { if (S.hover) { S.hover = null; draw(); } }
+});
+
+// ---------------- screens and buttons ----------------
+function renderLevels() {
+  $('levels').innerHTML = LEVELS.map((l, i) => {
+    const s = S.best[i] || 0;
+    return `<button class="btn f2 lv${s ? ' done' : ''}" data-i="${i}" aria-label="Level ${i + 1}, ${l.name.replace(/"/g, '&quot;')}${s ? `, ${s} stars` : ''}"><b>${i + 1}</b><span>${l.name}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u></i></button>`;
+  }).join('');
+}
+let stopDemo = null;
+function show(screen) {
+  S.screen = screen; document.body.dataset.screen = screen;
+  if (screen === 'menu' && !stopDemo) stopDemo = startDemo($('demo'), $('demoCap'));
+  if (screen !== 'menu' && stopDemo) { stopDemo(); stopDemo = null; }
+  if (screen === 'play') { R.resize(); if (!S.lvl) loadLevel(S.li); else { R.fit(); draw(); } }
+}
+function play(i) { show('play'); loadLevel(i); }
+$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { unlock(); play(+b.dataset.i); } });
+$('playBtn').onclick = () => { unlock(); const next = LEVELS.findIndex((_, i) => !S.best[i]); play(next < 0 ? 0 : next); };
+$('menuBtn').onclick = () => { clearPick(); renderLevels(); show('menu'); };
+$('reset').onclick = () => !S.anim && loadLevel(S.li);
+function setHint(on) { $('hint').hidden = !on; R.fit(null, on ? $('hint').offsetHeight + 16 : 0); draw(); }
+$('hintBtn').onclick = () => setHint($('hint').hidden);
+$('hintClose').onclick = () => setHint(false);
+$('tFold').onclick = () => setTool('fold');
+$('tMove').onclick = () => setTool('move');
+$('rL').onclick = () => turn(1);
+$('rR').onclick = () => turn(-1);
+$('step').onclick = () => setStep(S.step === 90 ? 15 : 90);
+$('fH').onclick = () => flip('h');
+$('undo').onclick = undo;
+$('cOk').onclick = () => S.confirm && startFold(S.confirm.pf);
+$('cNo').onclick = () => { clearPick(); draw(); };
+$('winNext').onclick = () => S.li + 1 < LEVELS.length ? loadLevel(S.li + 1) : (renderLevels(), show('menu'));
+$('winAgain').onclick = () => loadLevel(S.li);
+$('winStay').onclick = () => { $('win').hidden = true; };
+// Settings: font and text size change layout, so refit the board and redraw.
+const settings = initSettings($('settings'), {
+  onChange: () => { if (S.screen === 'play') { R.resize(); setHint(!$('hint').hidden); } },
+  onSound: () => { unlock(); sfx.pick(); }
+});
+const openSettings = () => { unlock(); settings.open(); };
+$('setBtn').onclick = openSettings; $('setBtn2').onclick = openSettings;
+$('setDone').onclick = () => settings.close();
+$('settings').addEventListener('click', e => { if (e.target.id === 'settings') settings.close(); });
+
+addEventListener('keydown', e => {
+  if (!$('settings').hidden) { if (e.key === 'Escape') settings.close(); return; }
+  if (S.screen !== 'play') return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape') { if (S.gest) S.gest = null; clearPick(); $('win').hidden = true; draw(); return; }
+  if (S.anim || S.gest) return;
+  if (k === 'enter' && S.confirm) startFold(S.confirm.pf);
+  else if (k === 'f') setTool('fold'); else if (k === 'm') setTool('move');
+  else if (k === 'q') turn(1); else if (k === 'e') turn(-1); else if (k === 's') setStep(S.step === 90 ? 15 : 90);
+  else if (k === 'h') flip('h'); else if (k === 'v') flip('v');
+  else if (k === 'z') undo(); else if (k === 'r') loadLevel(S.li);
+  else return;
+  e.preventDefault();
+});
+new ResizeObserver(() => { if (S.screen === 'play') { R.resize(); setHint(!$('hint').hidden); } }).observe($('stage'));
+
+// ---------------- start; keep the game through page updates ----------------
+window.foldDebug = () => ({ S, R });
+function start(d) {
+  try { S.li = +(localStorage.getItem('fold-level') || 0) || 0; } catch (e) { S.li = 0; }
+  renderLevels(); setStep(90);
+  if (d && d.screen === 'play' && Number.isInteger(d.li)) { show('play'); loadLevel(d.li, d.st ? { st: d.st, used: d.used } : null); }
+  else show('menu');
+}
+window.claude?.hot?.snapshot?.(() => ({ screen: S.screen, li: S.li, st: S.st, used: S.used }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

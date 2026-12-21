@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#100b27">
+<title>Fold to fit</title>
+<meta name="claude:search" content="A paper-folding puzzle game: fold, turn and flip a sheet of paper until it fits through a hole in a foam wall, like a game show. Drag or tap corners to fold with animated creases, a magnifier and offset cursor for touch, sounds and confetti. Ten levels in the spirit of origami silhouette puzzles and Hole in the Wall, in a soft pink, plum and teal palette.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Palette: Wisteric 17 (Lospec) */
+:root{--font:'Fredoka',system-ui,sans-serif;--ts:1;color-scheme:dark;--night:#100b27;--navy:#162841;--plum:#331541;--grape:#53315a;--wine:#732d72;--mauve:#a75b80;--rose:#cd7a87;--peach:#f3b5a8;--cream:#ffddcb;--teal:#569082;--deep:#2d535b;--mint:#86c1a3;--sage:#c9dab8;--orchid:#b37fa1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--cream);font:500 calc(16px*var(--ts))/1.4 var(--font);display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+/* Origami corners: no rounding anywhere. .f4 = four corners folded in, .f2 = two diagonal corners, plain = square.
+   A fold is the corner clipped off along its diagonal plus a triangle of the paper's back (--flap) lying on top. */
+/* The paper is a ::before layer behind the content, so it can grow (--g) and unfold (--c) while labels and icons keep their size. */
+.f4,.f2{--c:8px;--g:0px;--bg:var(--plum);--flap:var(--grape);border-radius:0;position:relative;isolation:isolate;background:none}
+.f4::before,.f2::before{content:"";position:absolute;inset:var(--g);z-index:-1;pointer-events:none;transition:inset .3s cubic-bezier(.3,1.5,.5,1),clip-path .3s cubic-bezier(.3,1.5,.5,1),background-size .3s cubic-bezier(.3,1.5,.5,1)}
+.f4::before{background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to bottom left,transparent 50%,var(--flap) 50%) 100% 0/var(--c) var(--c) no-repeat,linear-gradient(to top right,transparent 50%,var(--flap) 50%) 0 100%/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--flap) 50%) 100% 100%/var(--c) var(--c) no-repeat,var(--bg);clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
+.f2::before{background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--flap) 50%) 100% 100%/var(--c) var(--c) no-repeat,var(--bg);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.big{--c:12px}
+.f4.sq{--c:0px} /* icon-only buttons are square; buttons with words keep four folds */
+.lift{filter:drop-shadow(0 4px 0 rgba(0,0,0,.55))}
+.btn{height:48px;min-width:48px;padding:0 14px;border:0;color:var(--cream);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+@media(hover:hover){.btn:not(:disabled):hover{--c:0px;--g:-4px;z-index:1}}
+.btn:not(:disabled):active,.btn:focus-visible{--c:0px;--g:-4px;z-index:1}
+.btn:focus-visible{outline:3px solid var(--mint);outline-offset:-6px}
+.btn:disabled{opacity:.4}
+.btn.hot,.btn[aria-pressed=true]{--bg:var(--rose);--flap:var(--peach);color:var(--night)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+body[data-screen=menu] #play,body[data-screen=play] #menu{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-screen="menu">
+
+<style>
+#menu{position:relative;flex:1;overflow-y:auto;background:radial-gradient(120% 70% at 50% 0,var(--grape),var(--night) 70%)}
+.wrap{max-width:720px;margin:0 auto;padding:28px 18px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.demo{width:min(86vw,340px);display:flex;flex-direction:column;align-items:center;gap:6px}
+#menu #demo{position:static;width:100%;height:190px;display:block}
+#demoCap{--c:6px;--bg:var(--night);--flap:var(--grape);font-size:calc(14px*var(--ts));color:var(--peach);padding:3px 12px;min-height:26px}
+#menu h1{font:700 calc(clamp(44px,12vw,68px)*var(--ts))/.95 var(--font);margin:0;color:var(--cream);letter-spacing:-.01em;text-shadow:0 5px 0 var(--wine)}
+#menu p{margin:0;color:var(--peach);max-width:34ch;font-size:calc(17px*var(--ts))}
+#playBtn{--bg:var(--rose);--flap:var(--peach);height:60px;padding:0 44px;font-size:calc(22px*var(--ts));color:var(--night)}
+#levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;width:100%}
+.lv{--c:12px;border:0;padding:10px 12px 9px;text-align:left;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;justify-content:start;height:auto}
+.lv b{grid-row:span 2;font-size:calc(26px*var(--ts));width:42px;height:42px;background:var(--grape);display:grid;place-items:center}
+.lv.done b{background:var(--teal);color:var(--night)}
+.lv span{font-size:calc(14px*var(--ts));line-height:1.15;color:var(--cream)}
+.lv i{font-style:normal;color:var(--peach);font-size:calc(14px*var(--ts));letter-spacing:1px}
+.lv i u{text-decoration:none;color:var(--grape)}
+.credit{font-size:calc(13px*var(--ts))!important;color:var(--orchid);max-width:46ch;line-height:1.45}
+.credit a{color:var(--peach)}
+.menutop{position:absolute;top:12px;right:12px;z-index:2}
+</style>
+<main id="menu">
+  <div class="menutop lift"><button class="btn f4 sq" id="setBtn2" aria-label="Settings: font, text size and sound"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><path d="M15 5v4M9 15v4"/></svg></button></div>
+  <div class="wrap">
+    <div class="demo" aria-hidden="true"><canvas id="demo"></canvas><span id="demoCap" class="f2"></span></div>
+    <h1>Fold to fit</h1>
+    <p>Fold, turn and flip the paper until it slips through the hole in the wall.</p>
+    <span class="lift"><button class="btn f4 big" id="playBtn">Play</button></span>
+    <div id="levels" class="lift"></div>
+    <p class="credit">Inspired by the ICFP Programming Contest 2016 (Origami) and 2021 (Brain Wall). Colours: Wisteric 17 palette from Lospec.</p>
+  </div>
+</main>
+
+<style>
+#play{flex:1;display:flex;flex-direction:column;min-height:0}
+.hud{display:flex;align-items:center;gap:8px;padding:8px 12px 6px;max-width:1100px;width:100%;margin:0 auto}
+.hud .title{flex:1;line-height:1.05}
+.hud .title small{display:block;color:var(--orchid);font-size:calc(13px*var(--ts))}
+.hud .title strong{font-size:calc(22px*var(--ts));font-weight:700}
+.hud .title em{font-style:normal;color:var(--peach);font-size:calc(15px*var(--ts));margin-left:6px}
+.hud .btn{height:44px;min-width:44px;padding:0 10px}
+#stage{position:relative;flex:1;min-height:220px;max-width:1100px;width:100%;margin:0 auto;overflow:hidden;box-shadow:inset 0 0 0 3px var(--plum)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+canvas.move{cursor:grab}
+#hint{--c:14px;--bg:var(--cream);--flap:var(--peach);position:absolute;left:10px;right:10px;top:10px;margin:0 auto;max-width:520px;color:var(--night);padding:10px 44px 10px 16px;font-size:calc(15px*var(--ts));line-height:1.35}
+#hint button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:none;color:var(--wine);font-size:calc(22px*var(--ts))}
+#toast{--c:8px;--bg:var(--night);--flap:var(--grape);position:absolute;left:50%;bottom:12px;transform:translate(-50%,10px);color:var(--cream);padding:9px 18px;font-size:calc(15px*var(--ts));opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:92%;text-align:center}
+#toast.show{opacity:.95;transform:translate(-50%,0)}
+#toast.bad{--bg:var(--wine);--flap:var(--mauve)}
+#confirm:not([hidden])~#toast{bottom:86px}
+#confirm{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px;background:rgba(16,11,39,.85);padding:8px}
+#confirm .btn{height:52px}
+#cOk{--bg:var(--rose);--flap:var(--peach);color:var(--night);padding:0 22px;font-size:calc(18px*var(--ts));white-space:nowrap}
+</style>
+<style>
+#win{position:absolute;inset:0;display:grid;place-items:center;background:rgba(16,11,39,.45);padding:16px}
+.card{--c:20px;--bg:var(--plum);--flap:var(--grape);padding:24px 22px 18px;width:min(340px,100%);text-align:center;animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.cardwrap{filter:drop-shadow(0 10px 0 var(--night)) drop-shadow(0 20px 30px rgba(0,0,0,.45))}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+#winStars{display:flex;justify-content:center;gap:8px;margin-bottom:6px}
+#winStars i{width:54px;height:54px;background:var(--grape);clip-path:polygon(50% 0,62% 35%,100% 38%,70% 60%,80% 98%,50% 76%,20% 98%,30% 60%,0 38%,38% 35%);transition:transform .3s cubic-bezier(.3,1.8,.5,1),background .2s}
+#winStars i:nth-child(2){transform:translateY(-10px)}
+#winStars i.on{background:var(--peach);transform:scale(1.15)}
+#winStars i.on:nth-child(2){transform:translateY(-10px) scale(1.15)}
+#winTitle{font-size:calc(28px*var(--ts));font-weight:700;margin:4px 0 2px}
+#winStats{color:var(--orchid);font-size:calc(15px*var(--ts));margin-bottom:16px}
+.row{display:flex;gap:10px;justify-content:center}
+#winNext{--bg:var(--rose);--flap:var(--peach);color:var(--night);flex:1}
+#winStay{background:none;color:var(--orchid);margin-top:8px;height:40px;font-size:calc(14px*var(--ts))}
+</style>
+<section id="play" aria-label="Puzzle">
+  <div class="hud lift">
+    <button class="btn f4 sq" id="menuBtn" aria-label="Levels"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>
+    <div class="title"><small id="lvlnum">Level 1</small><strong id="lvlname">Turn it</strong><em id="bestStars"></em></div>
+    <button class="btn f4 sq" id="hintBtn" aria-label="Show hint">?</button>
+    <button class="btn f4 sq" id="setBtn" aria-label="Settings: font, text size and sound"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><path d="M15 5v4M9 15v4"/></svg></button>
+    <button class="btn f4 sq" id="reset" aria-label="Start level again"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+  </div>
+  <div id="stage">
+    <canvas id="cv" aria-label="Puzzle board: a sheet of paper and a hole in a foam wall"></canvas>
+    <div id="hint" class="f2"><span id="hintText"></span><button id="hintClose" aria-label="Hide hint">&times;</button></div>
+    <div id="confirm" hidden><button class="btn f4 sq" id="cNo" aria-label="Cancel fold"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="btn f4" id="cOk">Fold here</button></div>
+    <div id="toast" class="f2" role="status"></div>
+    <div id="win" hidden><div class="cardwrap"><div class="card f4" role="dialog" aria-labelledby="winTitle">
+      <div id="winStars"></div><div id="winTitle">It fits!</div><div id="winStats"></div>
+      <div class="row"><button class="btn f4 sq" id="winAgain" aria-label="Play this level again"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button><button class="btn f4" id="winNext">Next level</button></div>
+      <button class="btn" id="winStay">Keep looking</button>
+    </div></div></div>
+  </div>
+
+<style>
+#meter{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;padding:8px 12px 2px;max-width:1100px;width:100%;margin:0 auto;font-size:calc(13px*var(--ts));color:var(--orchid)}
+#meter>div{--c:10px;padding:6px 12px}
+#meter b{display:block;color:var(--cream);font-size:calc(18px*var(--ts));font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#meter b small{font-size:calc(13px*var(--ts));color:var(--orchid)}
+#tokens{display:flex;gap:4px;height:24px;align-items:center}
+#tokens i{width:18px;height:18px;background:var(--grape);clip-path:polygon(0 0,62% 0,100% 38%,100% 100%,0 100%)}
+#tokens i.on{background:var(--teal);box-shadow:inset -6px 6px 0 var(--sage)}
+#tokens em{font-style:normal;color:var(--orchid);font-size:calc(15px*var(--ts))}
+.bar{height:8px;background:var(--night);overflow:hidden;margin-top:4px}
+#fillBar{height:100%;width:0;background:var(--mint);transition:width .25s}
+#meter.out #fillBar{background:var(--rose)}
+#meter.out #fillNote{color:var(--rose)}
+#meter.full #fillPct{color:var(--mint)}
+.fillhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.fillhead b{display:inline!important}
+#fillNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dock{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));max-width:1100px;width:100%;margin:0 auto}
+.grp{display:flex;gap:6px}
+.lbl{font-size:calc(15px*var(--ts))}
+#step{min-width:54px;font-size:calc(15px*var(--ts));--bg:var(--grape);--flap:var(--mauve)}
+@media(max-width:430px){.lbl{display:none}#meter{gap:6px;padding:6px 10px 0}#meter>div{padding:5px 9px}#meter b{font-size:calc(16px*var(--ts))}.hud .title strong{font-size:calc(19px*var(--ts))}#dock{gap:6px 8px;padding-top:8px}.grp{gap:5px}.btn{min-width:44px;padding:0 8px}#step{min-width:48px}}
+</style>
+  <div id="meter">
+    <div class="f2"><span id="foldsLeft">Folds</span><div id="tokens"></div></div>
+    <div class="f2"><span>Area / hole</span><b id="area">0</b></div>
+    <div class="f2"><div class="fillhead"><span>Fills hole</span><b id="fillPct">0%</b></div><div class="bar"><div id="fillBar"></div></div><div id="fillNote"></div></div>
+  </div>
+  <div id="dock" class="lift">
+    <div class="grp" role="group" aria-label="Tool">
+      <button class="btn f4 sq" id="tFold" aria-pressed="true" title="Fold (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6"/></svg><span class="lbl">Fold</span></button>
+      <button class="btn f4 sq" id="tMove" aria-pressed="false" title="Move (M)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span class="lbl">Move</span></button>
+    </div>
+    <div class="grp" role="group" aria-label="Turn">
+      <button class="btn f4 sq" id="rL" aria-label="Turn left" title="Turn left (Q)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 1 7"/><path d="M4 4v5h5"/></svg></button>
+      <button class="btn f4" id="step" title="Turn step (S)">90°</button>
+      <button class="btn f4 sq" id="rR" aria-label="Turn right" title="Turn right (E)"><svg class="i" viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1 7"/><path d="M20 4v5h-5"/></svg></button>
+    </div>
+    <div class="grp" role="group" aria-label="Flip">
+      <button class="btn f4 sq" id="fH" aria-label="Flip over" title="Flip over (H; V flips top–bottom)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L4 12l5 5z"/><path d="M15 7l5 5-5 5z"/></svg><span class="lbl">Flip</span></button>
+    </div>
+    <button class="btn f4 sq" id="undo" aria-label="Undo" title="Undo (Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="lbl">Undo</span></button>
+  </div>
+</section>
+
+
+<style>
+#settings{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(16,11,39,.7);padding:14px;overflow-y:auto}
+#settings .card{width:min(440px,100%);text-align:left;display:flex;flex-direction:column;gap:14px}
+#settings h2{margin:0;font-size:calc(26px*var(--ts));font-weight:700}
+#settings fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#settings legend{font-size:calc(15px*var(--ts));color:var(--orchid);margin-bottom:6px;padding:0}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opts.row{flex-direction:row}
+.opt{--c:8px;--bg:var(--night);--flap:var(--grape);display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 12px;cursor:pointer}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt b{flex:none;font-size:calc(19px*var(--ts));font-weight:600;line-height:1.2}
+.opt span{font-size:calc(13px*var(--ts));color:var(--orchid)}
+.opt:has(input:checked){--bg:var(--rose);--flap:var(--peach);color:var(--night)}
+.opt:has(input:checked) span{color:var(--wine)}
+.opt:has(input:focus-visible){outline:3px solid var(--mint);outline-offset:2px}
+.sz{flex:1;align-items:center}
+.sz b{font-family:inherit}
+.soundrow{display:flex;align-items:center;gap:10px;font-size:calc(16px*var(--ts));cursor:pointer}
+.soundrow input{width:22px;height:22px;accent-color:var(--rose)}
+#setDone{--bg:var(--rose);--flap:var(--peach);color:var(--night);align-self:stretch}
+</style>
+<div id="settings" hidden><div class="cardwrap"><div class="card f4" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <h2 id="setTitle">Settings</h2>
+  <fieldset><legend>Font</legend><div class="opts" id="fontOpts"></div></fieldset>
+  <fieldset><legend>Text size</legend><div class="opts row" id="sizeOpts"></div></fieldset>
+  <label class="soundrow"><input type="checkbox" id="soundChk"> Sound effects</label>
+  <button class="btn f4" id="setDone">Done</button>
+</div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" async></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
