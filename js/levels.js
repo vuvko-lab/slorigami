@@ -6,7 +6,7 @@ import { STONES, FIGURES } from './figures.js';
 const S2 = Math.SQRT2;
 const BASICS = [
     { name: 'Turn it', limit: 0, par: 0, teach: ['rL|rR'],
-      hint: 'No folds here. Drag the strip over the slot (Move is on), then turn it upright with the turn buttons so it drops in.',
+      hint: 'No folds here. Turn the strip upright, then drag it into the slot.',
       paper: [[0, 0], [3, 0], [3, 1], [0, 1]], hole: [[0, 0], [1, 0], [1, 3], [0, 3]], solution: [['turn', 90]] },
     { name: 'Turn it over', limit: 0, par: 0, teach: ['fH'],
       hint: 'This hole is the mirror image of the paper, so turning won\u2019t do it. Flip the sheet over, then move it in.',

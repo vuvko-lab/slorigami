@@ -6,7 +6,7 @@ Each level shows how much of the hole the paper fills and how much sticks out, a
 
 Two chapters:
 
-- **Learning to fold:** eleven short puzzles about turning, flipping and folding, on sheets of different shapes. On a first play the buttons a level needs pulse until you press them.
+- **Learning to fold:** eleven short puzzles about turning, flipping and folding, on sheets of different shapes. There's no text to read: the first time through, the game points at what to do next. The corner to fold and its landing spot pulse on the board, the button you need pulses, and an arrow shows the way into the hole. The "?" button still opens a written hint.
 - **Stepping stones:** five levels that each teach one origami move on its own: a triangle on its point, a flat top, an ear, a petal, corners folded across.
 - **Folded figures:** single puzzles whose hole is the outline of a simple origami figure: a tulip, a dog, a cup and a cat. Fold a triangle, line it up over the hole, then fold the corners onto the hole's points. Each figure is printed like real origami paper, with a colour and pattern per side plus details such as eyes and a nose, so the finished fold looks like the animal or flower. The hole shows the finished figure faintly.
 - **The crane:** seven levels that follow the traditional paper crane: square base, kite folds, petal folds, narrowing the legs, neck and tail, head, wings. Each level starts where the last one ended. The next step is drawn like an origami diagram, with a caption, and the model is turned over between front and back folds just as in paper. The hole is the outline of the stage you're folding towards.

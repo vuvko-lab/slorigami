@@ -57,6 +57,7 @@ function draw() {
   const G = S.gest, now = performance.now(), pulse = (now % 1100) / 1100;
   if (S.tool === 'fold' && canFold() && !G && !S.confirm && !S.moves) R.snapDots(F.paperSnaps(S.st), S.pick ? 0.55 : 0.85);
   if (S.moves && !G && !S.confirm && !S.pick && canFold()) { const pl = nextStep(); if (pl) R.stepGuide(R.toS(pl.from), R.toS(pl.to)); }
+  if (S.nudge && !G && !S.confirm && !S.pick) R.stepGuide(R.toS(S.nudge[0]), R.toS(S.nudge[1]));
   if (G && G.type === 'move' && G.snapPt) R.ring(R.toS(G.snapPt), 9);
   if (S.pick) { R.snapDots(G?.targets || targetsFrom(S.pick.p), 0.5); R.ring(R.toS(S.pick.p), 10, COL.accent, true, pulse); }
   if (S.confirm) { R.preview(S.confirm.pf); R.ring(R.toS(S.confirm.a), 8, COL.accent, true); R.ring(R.toS(S.confirm.b), 9, COL.accent, false, pulse); }
@@ -85,7 +86,7 @@ function loadLevel(i, keep) {
     const paper = crane ? [[0, 0], [2, 0], [2, 2], [0, 2]] : L.paper, pb = F.bbox(paper);
     const gap = Math.max(0.8, 0.3 * Math.max(hb.w, hb.h, pb.w, pb.h)), wide = R.W >= R.H * 0.95;
     const px = wide ? -(hb.w / 2 + gap + pb.w / 2) : 0, py = wide ? 0 : hb.h / 2 + gap + pb.h / 2;
-    start = F.makeSheet(paper, F.translate(px - pb.cx, py - pb.cy));
+    start = F.makeSheet(paper, F.translate(px - pb.cx, py - pb.cy)); S.off = [px - pb.cx, py - pb.cy];
   }
   S.st = keep?.st || start;
   const b = F.bbox(S.holes.flat().concat(F.allPts(start))), m = 0.22 * Math.max(b.w, b.h) + 0.5;
@@ -102,7 +103,8 @@ function loadLevel(i, keep) {
   $('hintText').textContent = L.hint; $('hint').hidden = false; $('fH').classList.remove('due');
   setTool(S.limit === 0 ? 'move' : 'fold');
   S.teach = S.best[S.li] ? [] : [...(L.teach || [])]; S.outOfFolds = false;
-  setHint(true); save(); update(false);
+  S.coach = !S.best[S.li] && L.chapter === 'Learning to fold' && !crane ? coachPlan(L, start) : null; S.nudge = null;
+  setHint(false); save(); update(false);
   if (!keep && !reduce) {
     const G = F.centre(S.st);
     run({ dur: 520, draw(t) { const s = 1.25 - 0.25 * backOut(t); R.pieces(R.flat(S.st.facets, [s, 0, 0, s, G[0] * (1 - s), G[1] * (1 - s)]), t < 0.9); } });
@@ -158,7 +160,18 @@ function guide() {
   }
   if (S.teach.length) S.teach[0].split('|').forEach(id => on.add(id));
   const sameSize = Math.abs(m.paper - m.hole) < 1e-3 * Math.max(1, m.hole);
-  if (!S.moves && !m.fits && sameSize && m.coverage < 0.999 && S.tool !== 'move') on.add('tMove');
+  S.nudge = null;
+  if (S.coach && !m.fits) {
+    // First time through: show the next fold of the reference solution while the paper still matches it,
+    // and once the shape matches the hole, the turn, flip or move that makes it fit.
+    const k = S.coach.findIndex(c => c.fold && sameState(c.st, S.st));
+    if (k >= 0 && S.tool === 'fold' && canFold()) S.nudge = S.coach[k].fold;
+    else if (sameSize) {
+      const op = fitOp(S.st);
+      if (op === 'move') { if (S.tool !== 'move') on.add('tMove'); else S.nudge = [F.centre(S.st), F.centre({ facets: S.holes.map(h => ({ src: h, M: F.I })) })]; }
+      else if (op) on.add(op);
+    }
+  } else if (!S.moves && !m.fits && sameSize && m.coverage < 0.999 && S.tool !== 'move') on.add('tMove');
   document.querySelectorAll('#dock .btn').forEach(b => b.classList.toggle('teach', on.has(b.id)));
 }
 // Pressing a pulsing button counts as learning it.
@@ -166,6 +179,30 @@ $('dock').addEventListener('click', e => {
   const b = e.target.closest('.btn'); if (!b || !S.teach?.length) return;
   if (S.teach[0].split('|').includes(b.id)) { S.teach.shift(); guide(); }
 }, true);
+// The coach's plan: the reference solution laid on the starting sheet, as the state before each fold.
+function coachPlan(L, start) {
+  const plan = []; let st = start; const o = S.off || [0, 0], sh = p => [p[0] + o[0], p[1] + o[1]];
+  for (const [k, a, b] of L.solution || []) {
+    if (k === 'turn') st = F.rotateState(st, a * Math.PI / 180);
+    else if (k === 'flip') st = F.flip(st, a);
+    else if (k === 'fold') { plan.push({ st, fold: [sh(a), sh(b)] }); st = F.foldDrag(st, sh(a), sh(b)).result; }
+  }
+  return plan;
+}
+const sameState = (a, b) => {
+  if (a.facets.length !== b.facets.length) return false;
+  const p = F.bbox(F.allPts(a)), q = F.bbox(F.allPts(b));
+  return Math.abs(p.x0 - q.x0) + Math.abs(p.y0 - q.y0) + Math.abs(p.w - q.w) + Math.abs(p.h - q.h) < 1e-6;
+};
+// Which single action makes a same-sized shape fit: a move, a turn left or right (in 45° steps), or a flip.
+function fitOp(st) {
+  const hc = F.centre({ facets: S.holes.map(h => ({ src: h, M: F.I })) });
+  const fitsAt = t => { const c = F.centre(t); return F.metrics(F.translateState(t, hc[0] - c[0], hc[1] - c[1]), S.holes).fits; };
+  if (fitsAt(st)) return 'move';
+  for (const k of [1, 7, 2, 6, 3, 5, 4]) if (fitsAt(F.rotateState(st, k * Math.PI / 4))) return k <= 4 ? 'rL' : 'rR';
+  for (const k of [0, 1, 7, 2, 6, 3, 5, 4]) if (fitsAt(F.rotateState(F.flip(st, 'h'), k * Math.PI / 4))) return 'fH';
+  return null;
+}
 function finished(L, hb) {
   let st = F.makeSheet(L.paper);
   for (const [k, a, b] of L.solution) {
@@ -201,7 +238,7 @@ function showWin(n) {
 function commit(next, fold, step) { S.hist.push({ st: S.st, used: S.used, mi: S.mi }); S.st = next; if (fold) S.used++; if (step) S.mi++; update(); }
 const extent = facets => { const b = F.bbox(facets.flatMap(F.world)); return Math.max(b.w, b.h); };
 function startFold(pf, step) {
-  S.pick = null; S.confirm = null; $('confirm').hidden = true;
+  S.pick = null; S.confirm = null; $('confirm').hidden = true; $('toast').className = 'f2';
   const stat = pf.stat.slice().sort((a, b) => a.z - b.z), D = 4 * extent(S.st.facets) + 4, cw = F.centre({ facets: pf.moving });
   sfx.fold(); buzz(12);
   run({ dur: reduce ? 0 : 680, draw(t) { R.pieces(R.flat(stat)); R.spin(pf.moving, pf.P, pf.n, Math.PI * ease(t), 0, D, cw); }, done() { commit(pf.result, true, step); } });
@@ -225,7 +262,7 @@ function setTool(t) {
   S.tool = t; clearPick();
   $('tFold').setAttribute('aria-pressed', t === 'fold'); $('tMove').setAttribute('aria-pressed', t === 'move');
   $('tFold').classList.toggle('cur', t === 'fold'); $('tMove').classList.toggle('cur', t === 'move');
-  $('cv').classList.toggle('move', t === 'move'); draw();
+  $('cv').classList.toggle('move', t === 'move'); if (S.teach && S.met) guide(); draw();
 }
 function setStep(s) { S.step = s; $('step').textContent = s + '°'; $('step').setAttribute('aria-label', `Turn step ${s} degrees`); }
 
