@@ -254,7 +254,23 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
 await foldAll(p, 'crane');
 ok('в «Свободно» журавлик складывается жестами до конца', (await p.ev("ori.posOn('crane')")) === 14, `шаг ${await p.ev("ori.posOn('crane')")}`);
 const was = await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length");
-await click(p, '[data-act=toShelf]'); await tick(p, 140);
+// «На полку» (Кирилл, 21.12): фигурка встаёт, её расправляют руками — крыло тянется, тело не берётся
+await click(p, '[data-act=toShelf]'); await tick(p, 120);
+ok('«На полку»: журавлик встал, его можно расправить, лишних кнопок нет', (await p.ev('!!ori.desk.spread')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Расправь фигурку руками' && (await p.ev("[...document.querySelectorAll('#dock .btn')].filter(b => b.offsetParent).map(b => b.dataset.act).join()")) === 'undo,toShelf');
+{
+  // крыло — грань последнего сгиба, видная сверху: pick в её середине попадает в неё же
+  const WING = `import('./paper.js').then(P => { const cur = ori.desk.spread.cur, K = cur.folds.length - 1, fin = ori.table.sim.fin, own = P.ownersIn(cur, fin);
+    const at = fin.facets.flatMap((g, i) => { if (own[i].hinges.at(-1) !== K) return []; const c = g.poly.reduce((a, q) => [a[0] + q[0] / g.poly.length, a[1] + q[1] / g.poly.length], [0, 0]), s = ori.table.screenOf(P.point3(cur, own[i], c)); return ori.table.pick({ clientX: s[0], clientY: s[1] })?.fi === i ? [s] : []; })[0];
+    return { a: cur.folds[K].angle, at }; })`;
+  const w0 = await p.ev(WING);
+  if (w0.at) await drag(p, w0.at, [w0.at[0], w0.at[1] - 60], 60);
+  const w1 = await p.ev(WING);
+  ok('потянул крыло — раскрылось', !!w0.at && Math.abs(w1.a - w0.a) > 0.1, `угол ${(w0.a / Math.PI).toFixed(2)}π → ${(w1.a / Math.PI).toFixed(2)}π`);
+  await shot(p, 'free-spread', 1280, 800);
+}
+await click(p, '[data-act=undo]'); await tick(p, 30);
+ok('«Назад» из расправления — складывать дальше, журавлик цел', !(await p.ev('ori.desk.spread')) && (await p.ev("ori.posOn('crane')")) === 14);
+await click(p, '[data-act=toShelf]'); await tick(p, 60); await click(p, '[data-act=toShelf]'); await tick(p, 30);
 ok('«На полку» узнаёт журавлика', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].name")) === 'Журавлик' && (await p.ev("JSON.parse(localStorage.getItem('origami.shelf')).length")) === was + 1);
 await shot(p, 'free', 1280, 800);
 const e0 = await empty(p), az = await p.ev('ori.table.controls.getAzimuthalAngle()');

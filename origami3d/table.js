@@ -47,7 +47,7 @@ function props() {
   add(new THREE.CylinderGeometry(0.27, 0.27, 0.01, 8), '#6b3b2a', [2.35, 1.15, 0.36]);
   add(new THREE.TorusGeometry(0.11, 0.035, 4, 6), '#f3b5a8', [2.67, 1.15, 0.22], [Math.PI / 2, 0, 0]);
   // карандаши: шестигранник, деревянный конус и грифель
-  [[-2.45, -0.5, 0.35, '#e9b949'], [-2.3, -0.85, -0.2, '#569082']].forEach(([x, y, a, col]) => {
+  [[-2.5, -0.6, 0.3, '#e9b949'], [-2.18, -0.72, 0.15, '#569082']].forEach(([x, y, a, col]) => {   // рядом, не друг в друге
     const p = new THREE.Group(); p.position.set(x, y, 0.05); p.rotation.z = a; g.add(p);
     add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), col, [0, 0, 0], [0, 0, 0], p);
     add(new THREE.ConeGeometry(0.05, 0.16, 6), '#e8c9a0', [0, 0.63, 0], [0, 0, 0], p);
@@ -502,7 +502,7 @@ export function makeTable(canvas) {
     placeCam();
   }
 
-  let goal = null, stand = 0, standTo = 0, foot = 0, turn = 0, aimZ = 0.5, face = 0, spin = 0;   // куда увести камеру; поднять ли фигурку; куда смотреть; как развернуть
+  let goal = null, stand = 0, standTo = 0, foot = 0, turn = 0, aimZ = 0.5, face = 0, spin = 0, spinning = true;   // куда увести камеру; поднять ли фигурку; куда смотреть; как развернуть
   const aimAt = new THREE.Vector3();
   function render(t) {
     simulate();
@@ -510,7 +510,7 @@ export function makeTable(canvas) {
     stand += (standTo - stand) * 0.08;
     paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = -foot * stand;
     if (standTo) {   // показ: фигурка встаёт там, где лежит, поворачивается к камере и медленно крутится
-      spin += 0.005;
+      if (spinning) spin += 0.005;
       piece.matrix.makeRotationZ(PT.a * (1 - stand) + (face + spin) * stand).setPosition(PT.x, PT.y, 0); piece.matrixWorldNeedsUpdate = true;
       controls.target.lerp(aimAt.set(PT.x, PT.y, stand * aimZ), 0.08);
     } else if (!fit) controls.target.set(0, 0, 0);
@@ -536,8 +536,8 @@ export function makeTable(canvas) {
   // Камера приходит со стороны середины поля: вещи по углам стола остаются за фигуркой, а не между ней и камерой.
   // rot — поворот фигурки в плоскости листа (самолёт кладётся носом вбок); foot — нижняя точка после поворота.
   // frame — камера по размеру фигурки (она занимает ~60 % ширины) и смотрит ниже её середины: снизу карточка «Готово».
-  function showcase(st, rot = 0, frame = false) {
-    turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5;
+  function showcase(st, rot = 0, frame = false, still = false) {   // still — не крутится: её расправляют руками
+    turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5; spinning = !still;
     const x = P.S.x, n = x.length / 3; let hi = -Infinity, r = 0, c = [0, 0, 0];
     for (let i = 0; i < x.length; i += 3) {
       const h = x[i] * Math.sin(rot) + x[i + 1] * Math.cos(rot); foot = Math.min(foot, h); hi = Math.max(hi, h);
@@ -579,6 +579,11 @@ export function makeTable(canvas) {
   // Поставить камеру (для проверок и записи): отменяет перелёт.
   function look(pos) { goal = null; camera.position.set(...pos); controls.update(); }
 
+  // 3D-точка бумаги (координаты сетки, как у движка: paper.point3) → экран; матрицы — с прошлого кадра
+  function screenOf(x) {
+    const v = new THREE.Vector3(...x).applyMatrix4(P.mesh.matrixWorld).project(camera), r = canvas.getBoundingClientRect();
+    return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+  }
   function toScreen(p, onTable = false) {   // точка листа (или стола) → экран
     const q = onTable ? p : world(p), v = new THREE.Vector3(q[0], q[1], 0).project(camera), r = canvas.getBoundingClientRect();
     return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
@@ -607,5 +612,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, look, pick, snap, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

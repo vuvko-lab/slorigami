@@ -1,7 +1,7 @@
 // Shape Up: оригами. Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
-import { sheet, step, fold, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim } from './paper.js';
+import { sheet, step, fold, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3 } from './paper.js';
 import { MODELS, LEVELS, par, sayTurned } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
 import { sfx } from './audio.js';
@@ -168,11 +168,13 @@ function say() {
   const t0 = tr?.flip ? [-k0[0], -k0[1], k0[2], k0[3]] : k0;   // перевёрнут — ещё и отражён
   const c = Math.round(Math.cos(desk.T.a)), sn = Math.round(Math.sin(desk.T.a)), tk = t0 && Math.abs(c) + Math.abs(sn) === 1 ? [c * t0[0] - sn * t0[2], c * t0[1] - sn * t0[3], sn * t0[0] + c * t0[2], sn * t0[1] + c * t0[3]] : t0;   // и поделка на столе (на 45° — слова как есть)
   $('#lvNum').textContent = m ? t('Уровень {0} из {1}', level + 1, LEVELS.length) : t('Свободно');
-  $('#lvName').textContent = t(m ? m.name : 'Своя модель');
+  $('#lvName').textContent = t(m ? m.name : desk.spread?.name ?? 'Своя модель');
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t('Сложено — положи в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
-  $('#tip').textContent = h || desk.done || desk.co ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
+  document.body.classList.toggle('spreading', !!desk.spread);
+  if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t('Тяни клапаны, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
+  else $('#tip').textContent = h || desk.done || desk.co ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
   const k = m ? par(m) : 0;
   $('#tokens').innerHTML = Array.from({ length: m ? k + 1 : 0 }, (_, i) => `<i class="${i < desk.n ? 'on' : ''}${i >= k ? ' over' : ''}"></i>`).join('');
   $('#tokens').title = m ? t('Норма — {0} {1}, ещё один про запас', k, plural(k, 'сгиб', 'сгиба', 'сгибов')) : '';
@@ -188,7 +190,8 @@ function markHint() {
   if (goal) drawFigure($('#goalCv'), MODELS[goal].of ?? goal);   // у главы — модель целиком
 }
 function redraw() {
-  table.place(desk.T); table.pose(desk.st, desk.st, 1);
+  const sp = desk.spread?.cur ?? desk.st;
+  table.place(desk.T); table.pose(sp, sp, 1);
   const h = desk.anim || desk.drag || desk.done ? null : hintAt(), co = desk.co = h ? null : coach(), s = h?.s ?? co?.s;
   zoomHint(h?.full ? s : null);
   table.hint(desk.st, s, co?.s && !co.move ? 'coach' : !h?.full && !co?.move); table.ghost(desk.st, s && h?.full ? ghostOf(desk.st, s) : null);
@@ -252,7 +255,7 @@ function ghostOf(st, s) {
 }
 function start(id) {   // id — модель уровня, null — «Свободно»
   const st = id ? pathOf(id)[0] : sheet();   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null });
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null });
   markKind(); $('#foldBtn').hidden = true;
   layout(); showDesk();
 }
@@ -319,6 +322,7 @@ function doStep(s, t0 = 0) {
 }
 const doFlip = () => { if (!busy() && !desk.done && desk.st) flipPiece(); };
 function undo() {
+  if (desk.spread) return busy() || endSpread();   // расправляли фигурку — назад к складыванию
   if (desk.anim) settle();   // сгиб или откат ещё катится: Z не теряется, сгиб засчитывается и сразу отменяется
   if (busy() || desk.done || !desk.hist.length) return;
   if (desk.hist.at(-1)[2] === 'flip') { const h = desk.hist.pop(); desk.n = h[1]; return flipPiece(h); }
@@ -433,6 +437,7 @@ const RING = 36;
 const atRing = (ev, s = hintAt()?.s) => s?.from && Math.hypot(...table.toScreen(s.from).map((v, i) => v - [ev.clientX, ev.clientY][i])) < RING ? s : null;
 // над бумагой (или у её угла, у начала шага рецепта) левая кнопка складывает, над пустым столом — крутит вид («Свободно»)
 function overPaper(ev) {
+  if (desk.spread) return !!flapAt(ev);
   if (!desk.st || desk.done) return false;
   if (atRing(ev) || table.pick(ev)) return true;
   const w = table.toWorld(ev);
@@ -447,6 +452,7 @@ function dropDrag() { if (desk.drag) { desk.drag = desk.preview = null; table.ma
 tc.addEventListener('pointercancel', dropDrag);
 tc.addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) return dropDrag();
+  if (desk.spread && ev.button === 0 && !busy() && table.controls.mouseButtons.LEFT == null) return spreadDown(ev);
   if (ev.button !== 0 || busy() || !desk.st || desk.done) return;
   if (desk.pick) return pickTarget(ev);
   if (desk.armed) {   // сгиб двумя нажатиями: кольцо подсказки уже нажато, теперь — куда класть угол
@@ -508,6 +514,7 @@ tc.addEventListener('pointermove', ev => {
   const d = desk.drag;
   if (!d || !ev.isPrimary) return;
   if (d.move) return dragMove(d, ev);
+  if (d.flap) return spreadMove(d, ev);
   const e = lifted(ev, d), hand = handAt(e, d.grab);
   if (!hand) return;
   d.touch = e !== ev; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
@@ -545,6 +552,7 @@ tc.addEventListener('pointerup', ev => {
   desk.drag = null; desk.preview = null; table.marker(null); $('[data-act="inside"]').classList.remove('no');
   if (!d) return;
   if (d.move) { if (d.snapped) sfx.crease(); return rest(); }
+  if (d.flap) return;   // расправленный клапан так и стоит
   // нажал кольцо подсказки и отпустил — ждём второе нажатие, туда, куда класть угол
   if (ring?.from && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6 && Math.hypot(d.from[0] - ring.from[0], d.from[1] - ring.from[1]) < 0.3) {
     desk.armed = true; desk.msg = t('Теперь нажми туда, куда положить угол'); sfx.grab(); return redraw();
@@ -686,23 +694,60 @@ function buildShelf() {
     f.append(img, cap); return f;
   }));
 }
-// «Свободно» → полка: фигурка встаёт и крутится, снимок уходит на полку, потом лист ложится обратно.
-// Сложил известную модель — она и подписана (журавлики идут в счёт тысячи).
+// «Свободно» → полка: фигурка встаёт, её расправляют руками (тянут клапаны), второе «На полку» снимает её как видно
+// и ставит на полку, потом лист ложится обратно; «Назад» — складывать дальше. Сложил известную модель — она и
+// подписана (журавлики идут в счёт тысячи) и встаёт в своей позе (крылья расправлены).
 function toShelf() {
   if (busy()) return;
-  if (!desk.n) { desk.msg = t('Сначала сложи что-нибудь'); return say(); }
-  const was = desk.st, known = FREE.find(id => shapeMatch(was, pathOf(id).at(-1)) >= WIN), st = known ? posed(was, known) : was;
-  const name = known ? MODELS[known].name : 'Своя модель';
-  desk.done = true; redraw();
-  if (st !== was) { table.model(st, colors()); table.pose(was, st, 1); }   // после redraw: он кладёт лист как есть
-  table.showcase(st, known ? MODELS[known].rot - spin(known, was) : 0, true);
-  setTimeout(() => {
-    desk.done = false;
-    if (mode !== 'free' || desk.st !== was) return;
+  if (desk.spread) {
+    const { known, name } = desk.spread;
     putOnShelf(known || 'free', name);
     sfx.win(); desk.msg = `<span class="good">${t('{0} на полке', t(name))}</span>`;
-    table.model(was, colors()); table.resetView(TOP); redraw();
-  }, 1800);
+    return endSpread();
+  }
+  if (!desk.n) { desk.msg = t('Сначала сложи что-нибудь'); return say(); }
+  const was = desk.st, known = FREE.find(id => shapeMatch(was, pathOf(id).at(-1)) >= WIN), st = known ? posed(was, known) : was;
+  table.model(st, colors());
+  desk.spread = { cur: st, known, name: known ? MODELS[known].name : 'Своя модель', tol: tearOf(st, guide(st, table.sim.fin)) + 1e-4 };
+  desk.done = true; redraw();
+  table.showcase(st, known ? MODELS[known].rot - spin(known, was) : 0, true, true);
+}
+function endSpread() {
+  desk.spread = null; desk.done = false;
+  table.model(desk.st, colors()); table.resetView(TOP); redraw();
+}
+// Клапан под рукой: грань, взятая на 3D-сетке, и последний жест, что её двигал (переворот листа — не жест). Годится,
+// если раскрытый наполовину он не рвёт бумагу: у каждой вершины все её грани согласны, где ей быть (paper.guide).
+// Так раскрываются крылья, уши, уголки; выворот и всё, что держат поздние сгибы, — нет: там тянешь — крутится вид.
+const tearOf = (st, g) => Math.max(0, ...g.spread);
+// углы сгибов, когда жест ks раскрыт на долю t (1 — сложен); части составного сгиба связаны, как в анимации шага
+const opened = (st, ks, t) => st.folds.map((fd, j) => (!ks.includes(j) ? fd.angle : (fd.rate ?? 1) === 1 ? t * Math.PI : 2 * Math.atan(fd.rate * Math.tan(t * Math.PI / 2))));
+function flapAt(ev) {
+  const h = table.pick(ev), cur = desk.spread.cur, f = h && ownersIn(cur, h.fin)[h.fi], k = f?.hinges.findLast(j => !cur.folds[j].flip);
+  if (k === undefined) return null;
+  const g = cur.folds[k].g ?? k, ks = cur.folds.flatMap((fd, j) => ((fd.g ?? j) === g ? [j] : []));
+  if (tearOf(cur, guide(cur, h.fin, opened(cur, ks, 0.5))) > desk.spread.tol) return null;
+  return { f, s: h.s, ks, t: cur.folds[k].angle / Math.PI };
+}
+function spreadDown(ev) {
+  const flap = flapAt(ev);
+  if (!flap) return;
+  desk.drag = { flap }; tc.setPointerCapture(ev.pointerId); sfx.grab();
+}
+// рука ведёт взятую точку клапана: доля раскрытия — та, при которой точка на экране ближе всего к пальцу (ищем рядом
+// с прежней, чтобы клапан не перескакивал)
+function spreadMove(d, ev) {
+  const { f, s, ks } = d.flap, cur = desk.spread.cur, at = t => table.screenOf(point3(cur, f, s, opened(cur, ks, t)));
+  let best = d.flap.t, e = Infinity;
+  for (let i = -12; i <= 12; i++) {
+    const t = Math.min(1, Math.max(0, d.flap.t + i / 48)), q = at(t), k = Math.hypot(q[0] - ev.clientX, q[1] - ev.clientY);
+    if (k < e) { e = k; best = t; }
+  }
+  if (best === d.flap.t) return;
+  d.flap.t = best;
+  const a = opened(cur, ks, best);
+  desk.spread.cur = { facets: cur.facets, folds: cur.folds.map((fd, j) => (ks.includes(j) ? { ...fd, angle: a[j] } : fd)) };
+  table.pose(desk.spread.cur, desk.spread.cur, 1);
 }
 const act = {
   levels: () => go('menu'), restart: () => (mode === 'free' ? start(null) : startLevel(level)), again: () => startLevel(level), shelf: () => go('shelf'),
@@ -725,7 +770,7 @@ new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || m
 // ---------- экраны ----------
 function go(m, n) {
   settle();
-  if (mode === 'free' && m !== 'free') freeDesk = { ...desk, done: false };   // вышел из «Свободно» — лист ждёт
+  if (mode === 'free' && m !== 'free') freeDesk = { ...desk, done: false, spread: null };   // вышел из «Свободно» — лист ждёт
   mode = m;
   $('#menu').hidden = m !== 'menu'; $('#shelf').hidden = m !== 'shelf';
   $('#win').hidden = true;

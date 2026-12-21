@@ -63,7 +63,8 @@ const EN = {
   'Кто сложит тысячу журавликов, тому сбудется желание': 'Fold a thousand cranes and a wish comes true',
   'Бумага «{0}». Сложить своё в ней': 'Paper “{0}”. Fold your own in it', 'Бумага «{0}». Сложить ещё раз в ней': 'Paper “{0}”. Fold it again',
   'Сначала сложи что-нибудь': 'Fold something first', 'примагничено': 'snapped', 'Сложить': 'Fold',
-  'Не прилипло: нажми на точку или край': 'Didn’t snap: tap a dot or an edge', 'Проверь и нажми «Сложить»': 'Check it and press Fold', '{0} на полке': '{0} is on the shelf', 'Переверни обратно': 'Flip back',
+  'Не прилипло: нажми на точку или край': 'Didn’t snap: tap a dot or an edge', 'Проверь и нажми «Сложить»': 'Check it and press Fold', '{0} на полке': '{0} is on the shelf', 'Расправь фигурку руками': 'Shape it by hand',
+  'Тяни клапаны, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше': 'Drag a flap to open it, the background to turn · “To the shelf” to place it · “Undo” to keep folding', 'Переверни обратно': 'Flip back',
   // бумага
   'Классика': 'Classic', 'Япония': 'Japan', 'Листья': 'Leaves', 'Фракталы': 'Fractals', 'Красная': 'Red', 'Бирюза': 'Teal', 'Слива': 'Plum',
   'Полоски': 'Stripes', 'Горошек': 'Polka dots', 'Клетка': 'Check', 'Звёзды': 'Stars', 'Волны': 'Waves', 'Асаноха': 'Asanoha', 'Сакура': 'Sakura',

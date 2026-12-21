@@ -309,10 +309,11 @@ function hinge(x, fd, angle) {
 }
 
 // Высота грани в стопке: на слой выше самой высокой грани, которую она накрывает. Грань — жёсткая плоскость,
-// поэтому высота одна на всю грань, и слои не протыкают друг друга нигде.
+// поэтому высота одна на всю грань, и слои не протыкают друг друга нигде. Зависит только от граней: поза с другими
+// углами сгибов (фигурку расправляют) берёт готовое.
 const hcache = new WeakMap();
 export function heights(st) {
-  if (hcache.has(st)) return hcache.get(st);
+  if (hcache.has(st.facets)) return hcache.get(st.facets);
   const F = st.facets, order = F.map((_, i) => i).sort((a, b) => F[a].layer - F[b].layer), h = new Map();
   for (let x = 0; x < order.length; x++) {
     const f = F[order[x]];
@@ -320,7 +321,7 @@ export function heights(st) {
     for (let y = 0; y < x; y++) { const g = F[order[y]], hg = h.get(g) + 1; if (hg > top && overlap(f, g)) top = hg; }
     h.set(f, top);
   }
-  hcache.set(st, h);
+  hcache.set(st.facets, h);
   return h;
 }
 export const stackHeight = st => Math.max(0, ...heights(st).values());
