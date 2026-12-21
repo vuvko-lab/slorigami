@@ -2,15 +2,15 @@
 import { isMuted, setMuted } from './audio.js';
 
 export const FONTS = [
+  { id: 'atkinson', name: 'Atkinson Hyperlegible', note: 'Made for low vision (default)', family: "'Atkinson Hyperlegible'", q: 'Atkinson+Hyperlegible:wght@400;700' },
   { id: 'fredoka', name: 'Fredoka', note: 'Rounded and friendly', family: "'Fredoka'", q: 'Fredoka:wght@500;600;700' },
   { id: 'chakra', name: 'Chakra Petch', note: 'Cut corners, like the paper', family: "'Chakra Petch'", q: 'Chakra+Petch:wght@500;600;700' },
   { id: 'nunito', name: 'Nunito', note: 'Soft and easy to read', family: "'Nunito'", q: 'Nunito:wght@500;600;700' },
-  { id: 'atkinson', name: 'Atkinson Hyperlegible', note: 'Made for low vision', family: "'Atkinson Hyperlegible'", q: 'Atkinson+Hyperlegible:wght@400;700' },
   { id: 'pixel', name: 'Pixelify Sans', note: 'Pixel art', family: "'Pixelify Sans'", q: 'Pixelify+Sans:wght@500;600;700' }
 ];
 export const SIZES = [{ v: 0.9, name: 'Small' }, { v: 1, name: 'Normal' }, { v: 1.15, name: 'Large' }, { v: 1.3, name: 'Largest' }];
 
-const loaded = new Set(['fredoka']);
+const loaded = new Set(['atkinson']);
 function load(f) {
   if (loaded.has(f.id)) return; loaded.add(f.id);
   const l = document.createElement('link'); l.rel = 'stylesheet';
@@ -18,7 +18,7 @@ function load(f) {
   document.head.appendChild(l);
 }
 
-let cur = { font: 'fredoka', size: 1 };
+let cur = { font: 'atkinson', size: 1 };
 try { Object.assign(cur, JSON.parse(localStorage.getItem('fold-settings') || '{}')); } catch (e) { /* storage may be blocked */ }
 
 export const current = () => ({ ...cur });

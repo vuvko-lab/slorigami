@@ -6,9 +6,12 @@ Each level shows how much of the hole the paper fills and how much sticks out, a
 
 Two chapters:
 
-- **Learning to fold:** ten short puzzles about turning, flipping and folding, on sheets of different shapes.
+- **Learning to fold:** eleven short puzzles about turning, flipping and folding, on sheets of different shapes. On a first play the buttons a level needs pulse until you press them.
+- **Stepping stones:** five levels that each teach one origami move on its own: a triangle on its point, a flat top, an ear, a petal, corners folded across.
+- **Folded figures:** single puzzles whose hole is the outline of a simple origami figure: a tulip, a dog, a cup and a cat. Fold a triangle, line it up over the hole, then fold the corners onto the hole's points. Each figure is printed like real origami paper, with a colour and pattern per side plus details such as eyes and a nose, so the finished fold looks like the animal or flower. The hole shows the finished figure faintly.
 - **The crane:** seven levels that follow the traditional paper crane: square base, kite folds, petal folds, narrowing the legs, neck and tail, head, wings. Each level starts where the last one ended. The next step is drawn like an origami diagram, with a caption, and the model is turned over between front and back folds just as in paper. The hole is the outline of the stage you're folding towards.
-- **Folded figures:** single puzzles whose hole is the outline of a simple origami figure: a cup, a tulip, a cat and a dog. Fold a triangle, line it up over the hole, then fold the corners onto the hole's points.
+
+Every level shows its difficulty as one to five marks, worked out from its reference solution (see `difficulty` in `js/levels.js`).
 
 ## Run it
 
@@ -33,9 +36,11 @@ The tests replay a reference solution for every level and check that it fits exa
 
 - **Fold:** drag a point of the paper to where it should land; the crease forms halfway between. On a phone, the landing point sits above your finger and a magnifier shows it. You can also tap a point, tap where it should land, then press "Fold here".
 - **Move:** drag the sheet. Corners and edge midpoints snap to the hole.
-- **Turn** by 90° or 15°, and **flip** the sheet over. These are unlimited.
+- **Turn** by 45° (or 15° or 90°: tap the step button), and **flip** the sheet over. These are unlimited.
 - **Undo** steps back; the reset button restarts the level.
-- **Settings** has typeface, text size and sound.
+- **Tool panel:** drag its dots to move it. It latches to the right (the default), the left, the bottom, or a top corner as a small panel showing just the current tool. Released elsewhere, it springs to the nearest of these. Its place is remembered separately for portrait and landscape.
+- When the folds run out, the tool switches to Move. When the shape already matches the hole, Move pulses.
+- **Settings** has typeface (Atkinson Hyperlegible by default), text size, sound, and a button that puts the tools back on the right.
 
 Keys: F fold, M move, Q / E turn, S switch turn step, H / V flip, Z undo, R restart, Enter confirm a tapped fold, Esc cancel.
 
@@ -65,7 +70,7 @@ Plain ES modules, no framework or bundler.
 
 ### The folded figures
 
-`node tools/author-figures.mjs` folds each figure from a square and writes `js/figures.js`. Every fold starts on a snap point. It lands on a snap point, a mirror target, or a corner or edge midpoint of the figure's outline. For the last kind, the player first moves the model so one of its snap points sits on a point of the hole; the reference solution records that move. Add `--draw figures.json` to dump the folded figures for plotting.
+`node tools/author-figures.mjs` folds each figure from a square and writes `js/figures.js`. Every fold starts on a snap point. It lands on a snap point, a mirror target, or a corner or edge midpoint of the figure's outline. For the last kind, the player first moves the model so one of its snap points sits on a point of the hole; the reference solution records that move. Add `--draw figures.json` to dump the folded figures for plotting. A figure's `print` gives each side a colour and optional pattern (`dots`, `stripes`, `waves`), plus `marks` placed on the finished figure: dots, triangles, and patches that colour a whole layer. The tool carries each mark back to the flat sheet through the top layer at that spot, so folding brings it to the right place.
 
 ### The crane steps
 
@@ -73,7 +78,7 @@ Plain ES modules, no framework or bundler.
 
 ### Adding a level
 
-Add an entry to `LEVELS` in `js/levels.js`: `paper` and `hole` are outlines in world units (y up, any simple polygon), plus `limit`, `par`, `name` and `hint`. Then add its reference solution to `tests/levels.test.js` and run `npm test`. An easy way to design a level is backwards: fold a sheet, and use the result as the hole.
+Add an entry to `LEVELS` in `js/levels.js`: `paper` and `hole` are outlines in world units (y up, any simple polygon), plus `limit`, `par`, `name`, `hint`, a reference `solution` (turns in degrees), and optionally `teach` (buttons to pulse on a first play). Run `npm test`: it replays the solution, checks every fold lands on a snap point, and checks that difficulty climbs at most one mark from level to level. An easy way to design a level is backwards: fold a sheet, and use the result as the hole.
 
 ## Design notes
 

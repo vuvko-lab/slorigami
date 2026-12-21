@@ -75,3 +75,13 @@ Single puzzles whose hole is the outline of a simple origami figure (cup, tulip,
 - **45° turns.** The turn step cycles 90°, 45° and 15°, since most figures start from a triangle on its point.
 - **One fold to spare.** Each figure allows one extra fold; par is the reference solution.
 
+## Layout and learning (December 2026)
+
+- **Status on top, tools on a movable panel.** The status sits under the top bar. The tool panel latches to the right by default, or to the left, the bottom, or a top corner as a small panel. You drag it by its dots, and drop zones show while you drag (after Concepts, the Material 3 floating toolbar and Procreate). The board keeps clear of the panel; the hint floats over the board and never changes its size.
+- **45° turns by default**, since most origami starts from a triangle on its point.
+- **Atkinson Hyperlegible** is the default typeface.
+- **Teaching by highlighting.** On a first play, early levels pulse the button they need until it's pressed. Anywhere, Move pulses once the shape matches the hole but sits outside it, and running out of folds switches to Move.
+- **Difficulty marks** (1 to 5) come from each level's reference solution: folds 1, each 45° of turning 0.5, flips 1, lining up over the hole before folding onto it 1.5; guided crane steps count half. A test keeps the climb to at most one mark per level.
+- **Stepping stones** sit between the basics and the figures, one origami move per level, and the guided crane now comes last.
+- **Printed paper for figures.** Real origami paper has a colour on each side, and models are designed so the right colour shows. The figures carry a print: side colours, a pattern, and marks (eyes, nose, an ear or rim patch) placed on the finished figure and mapped back to the flat sheet. Folding then brings each mark to its place. The hole shows the finished figure faintly, so the goal is a dog or a cat, not just an outline.
+

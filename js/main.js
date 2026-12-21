@@ -1,6 +1,7 @@
 // Fold to fit: game state, gestures, animation and screens.
+import { initDock } from './dock.js';
 import * as F from './engine.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, difficulty } from './levels.js';
 import { Renderer, COL } from './render.js';
 import { pointer } from './input.js';
 import { sfx, unlock, buzz, isMuted, setMuted } from './audio.js';
@@ -30,7 +31,7 @@ const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const backOut = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
 let toastT = 0;
-function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 2400); }
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'f2 show' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => { t.className = 'f2'; }, 2400); }
 
 // ---------------- render loop ----------------
 let looping = false;
@@ -49,7 +50,7 @@ function run(a) { S.anim = Object.assign(a, { t: 0, t0: performance.now() }); S.
 
 function draw() {
   if (!S.lvl || !R.W || S.screen !== 'play') return;
-  R.begin(); R.wall(S.holes);
+  R.begin(); R.wall(S.holes); R.ghost(S.ghost, S.holes);
   if (S.anim) { S.anim.draw(S.anim.t); return; }
   R.pieces(R.flat(S.st.facets));
   if (S.met && S.met.inter > 1e-4) R.overhang(S.met.overPolys);
@@ -89,14 +90,18 @@ function loadLevel(i, keep) {
   S.st = keep?.st || start;
   const b = F.bbox(S.holes.flat().concat(F.allPts(start))), m = 0.22 * Math.max(b.w, b.h) + 0.5;
   R.fit({ cx: b.cx, cy: b.cy, w: b.w + m, h: b.h + m });
+  // Printed paper (origami figures): its colours and marks, and the finished figure shown faintly in the hole,
+  // folded from the reference solution.
+  R.setPrint(L.print); S.ghost = L.print && L.solution ? finished(L, hb) : null;
   S.holeSn = F.holeSnaps(S.holes); S.used = keep?.used || 0; S.hist = []; S.won = false;
   S.anim = null; S.gest = null; S.pick = null; S.confirm = null; S.hover = null;
   S.limit = S.moves ? crane.folds : L.limit; S.par = S.moves ? crane.folds : L.par;
   $('win').hidden = true; $('confirm').hidden = true;
   const inChapter = LEVELS.filter(l => l.chapter === L.chapter), n = inChapter.indexOf(L) + 1;
-  $('lvlnum').textContent = `${L.chapter} · ${n} of ${inChapter.length}`; $('lvlname').textContent = L.name;
-  $('hintText').textContent = L.hint; $('hint').hidden = false; R.top = 0; hintH = -1; $('fH').classList.remove('due');
+  $('lvlnum').innerHTML = `${L.chapter} · ${n} of ${inChapter.length} ${pips(levelDiff(L))}`; $('lvlnum').setAttribute('aria-label', `${L.chapter}, level ${n} of ${inChapter.length}, difficulty ${levelDiff(L)} of 5`); $('lvlname').textContent = L.name;
+  $('hintText').textContent = L.hint; $('hint').hidden = false; $('fH').classList.remove('due');
   setTool(S.limit === 0 ? 'move' : 'fold');
+  S.teach = S.best[S.li] ? [] : [...(L.teach || [])]; S.outOfFolds = false;
   setHint(true); save(); update(false);
   if (!keep && !reduce) {
     const G = F.centre(S.st);
@@ -110,7 +115,6 @@ const turnDue = () => !!curStep()?.turn;
 const nextStep = () => { const mv = curStep(); if (!mv || mv.turn) return null; const pl = placeMove(S.st, mv); return pl && !pl.mirrored ? pl : null; };
 const wrongSide = () => { const mv = curStep(); return !!mv && !mv.turn && !!placeMove(S.st, mv)?.mirrored; };
 // The hint card follows the crane steps: what to do now, or how to get back on track.
-let hintH = -1;
 function stepHint() {
   if (!S.moves) return;
   const mv = curStep(), n = S.moves.length;
@@ -118,8 +122,7 @@ function stepHint() {
     : wrongSide() ? 'This fold is on the other side. Flip the model back over.'
     : `Step ${S.mi + 1} of ${n}: ${mv.say}${mv.turn ? ' Tap Flip.' : ''}`;
   $('fH').classList.toggle('due', !!mv && (mv.turn || wrongSide()));
-  const h = $('hint').hidden ? 0 : $('hint').offsetHeight;
-  if (h !== hintH) { hintH = h; R.fit(null, h ? h + 16 : 0); }
+  hintEdge();
 }
 
 // ---------------- HUD, metrics, winning ----------------
@@ -137,7 +140,7 @@ function update(checkWin = true) {
   $('meter').classList.toggle('out', out); $('meter').classList.toggle('full', m.fits && cov === 100);
   $('undo').disabled = !S.hist.length;
   $('bestStars').textContent = '★'.repeat(S.best[S.li] || 0);
-  stepHint();
+  stepHint(); if (S.teach) guide();
   if (checkWin) {
     // A crane level is done when its outline fits and every step is folded, so the next level matches.
     const done = m.fits && (!S.moves || S.mi === S.moves.length);
@@ -145,6 +148,32 @@ function update(checkWin = true) {
     else if (!done) { S.won = false; $('win').hidden = true; }
   }
   draw();
+}
+// Which buttons pulse: the level's next lesson, plus Move when the shape already matches the hole but sits
+// outside it. When the folds run out, the tool switches to Move by itself.
+function guide() {
+  const m = S.met, on = new Set();
+  if (!S.moves && S.limit && S.used >= S.limit && S.tool === 'fold' && !m.fits) {
+    setTool('move'); if (!S.outOfFolds) toast('No folds left: Move is on, drag it into the hole.'); S.outOfFolds = true;
+  }
+  if (S.teach.length) S.teach[0].split('|').forEach(id => on.add(id));
+  const sameSize = Math.abs(m.paper - m.hole) < 1e-3 * Math.max(1, m.hole);
+  if (!S.moves && !m.fits && sameSize && m.coverage < 0.999 && S.tool !== 'move') on.add('tMove');
+  document.querySelectorAll('#dock .btn').forEach(b => b.classList.toggle('teach', on.has(b.id)));
+}
+// Pressing a pulsing button counts as learning it.
+$('dock').addEventListener('click', e => {
+  const b = e.target.closest('.btn'); if (!b || !S.teach?.length) return;
+  if (S.teach[0].split('|').includes(b.id)) { S.teach.shift(); guide(); }
+}, true);
+function finished(L, hb) {
+  let st = F.makeSheet(L.paper);
+  for (const [k, a, b] of L.solution) {
+    if (k === 'turn') st = F.rotateState(st, a * Math.PI / 180);
+    else if (k === 'flip') st = F.flip(st, a);
+    else if (k === 'fold') st = F.foldDrag(st, a, b).result;
+  }
+  return F.translateState(st, -hb.cx, -hb.cy).facets;
 }
 function stars() { const m = S.met; return 1 + (m.coverage > 0.999 ? 1 : 0) + (S.used <= S.par ? 1 : 0); }
 function celebrate() {
@@ -195,6 +224,7 @@ function clearPick() { S.pick = null; S.confirm = null; $('confirm').hidden = tr
 function setTool(t) {
   S.tool = t; clearPick();
   $('tFold').setAttribute('aria-pressed', t === 'fold'); $('tMove').setAttribute('aria-pressed', t === 'move');
+  $('tFold').classList.toggle('cur', t === 'fold'); $('tMove').classList.toggle('cur', t === 'move');
   $('cv').classList.toggle('move', t === 'move'); draw();
 }
 function setStep(s) { S.step = s; $('step').textContent = s + '°'; $('step').setAttribute('aria-label', `Turn step ${s} degrees`); }
@@ -292,13 +322,25 @@ pointer($('cv'), {
 });
 
 // ---------------- screens and buttons ----------------
+const diffCache = new Map();
+function levelDiff(l) {
+  if (!diffCache.has(l)) {
+    let g = null;
+    if (l.crane > 0) { const c = craneLevel(l.crane); g = { folds: c.folds, turns: c.moves.length - c.folds }; }
+    diffCache.set(l, difficulty(l, g));
+  }
+  return diffCache.get(l);
+}
+// Difficulty as five small folded squares, filled up to the level's mark.
+const pips = d => `<s class="diff" aria-hidden="true">${'<i class="on"></i>'.repeat(d)}${'<i></i>'.repeat(5 - d)}</s>`;
 function renderLevels() {
   let html = '', chapter = null, n = 0;
   LEVELS.forEach((l, i) => {
     if (l.chapter !== chapter) { chapter = l.chapter; n = 0; html += `<h2 class="chap">${chapter}</h2>`; }
     n++;
     const s = S.best[i] || 0;
-    html += `<button class="btn f2 lv${s ? ' done' : ''}" data-i="${i}" aria-label="${chapter}, level ${n}, ${l.name.replace(/"/g, '&quot;')}${s ? `, ${s} stars` : ''}"><b>${n}</b><span>${l.name}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u></i></button>`;
+    const d = levelDiff(l);
+    html += `<button class="btn f2 lv${s ? ' done' : ''}" data-i="${i}" aria-label="${chapter}, level ${n}, ${l.name.replace(/"/g, '&quot;')}, difficulty ${d} of 5${s ? `, ${s} stars` : ''}"><b>${n}</b><span>${l.name}</span><i>${'★'.repeat(s)}<u>${'★'.repeat(3 - s)}</u>${pips(d)}</i></button>`;
   });
   $('levels').innerHTML = html;
 }
@@ -307,21 +349,25 @@ function show(screen) {
   S.screen = screen; document.body.dataset.screen = screen;
   if (screen === 'menu' && !stopDemo) stopDemo = startDemo($('demo'), $('demoCap'));
   if (screen !== 'menu' && stopDemo) { stopDemo(); stopDemo = null; }
-  if (screen === 'play') { R.resize(); if (!S.lvl) loadLevel(S.li); else { R.fit(); draw(); } }
+  if (screen === 'play') { R.resize(); dock.layout(); if (!S.lvl) loadLevel(S.li); else { R.fit(); draw(); } }
 }
 function play(i) { show('play'); loadLevel(i); }
 $('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { unlock(); play(+b.dataset.i); } });
 $('playBtn').onclick = () => { unlock(); const next = LEVELS.findIndex((_, i) => !S.best[i]); play(next < 0 ? 0 : next); };
 $('menuBtn').onclick = () => { clearPick(); renderLevels(); show('menu'); };
 $('reset').onclick = () => !S.anim && loadLevel(S.li);
-function setHint(on) { $('hint').hidden = !on; hintH = on ? $('hint').offsetHeight : 0; R.fit(null, on ? hintH + 16 : 0); draw(); }
+// The hint card floats over the board, so showing or hiding it never resizes anything.
+// The loupe only needs to know where the card ends, to stay clear of it.
+function hintEdge() { const h = $('hint'); R.top = h.hidden ? 0 : h.offsetTop + h.offsetHeight; }
+function setHint(on) { $('hint').hidden = !on; hintEdge(); draw(); }
 $('hintBtn').onclick = () => setHint($('hint').hidden);
 $('hintClose').onclick = () => setHint(false);
 $('tFold').onclick = () => setTool('fold');
 $('tMove').onclick = () => setTool('move');
 $('rL').onclick = () => turn(1);
 $('rR').onclick = () => turn(-1);
-$('step').onclick = () => setStep(S.step === 90 ? 45 : S.step === 45 ? 15 : 90);
+const nextStep45 = () => setStep(S.step === 45 ? 15 : S.step === 15 ? 90 : 45);
+$('step').onclick = nextStep45;
 $('fH').onclick = () => flip('h');
 $('undo').onclick = undo;
 $('cOk').onclick = () => S.confirm && startFold(S.confirm.pf, S.confirm.pf.step);
@@ -329,9 +375,15 @@ $('cNo').onclick = () => { clearPick(); draw(); };
 $('winNext').onclick = () => S.li + 1 < LEVELS.length ? loadLevel(S.li + 1) : (renderLevels(), show('menu'));
 $('winAgain').onclick = () => loadLevel(S.li);
 $('winStay').onclick = () => { $('win').hidden = true; };
+// The tool panel: the board keeps clear of whichever edge it is latched to.
+const dock = initDock($('stage'), $('dock'), {
+  onLayout: ins => { R.fit(null, ins); hintEdge(); draw(); },
+  onLatch: m => { if (m) { sfx.snap(); buzz(12); } else toast('Drag the dots to move the tools to another edge.'); }
+});
+$('dockReset').onclick = () => { dock.reset(); settings.close(); };
 // Settings: font and text size change layout, so refit the board and redraw.
 const settings = initSettings($('settings'), {
-  onChange: () => { if (S.screen === 'play') { R.resize(); setHint(!$('hint').hidden); } },
+  onChange: () => { if (S.screen === 'play') { R.resize(); dock.layout(); } },
   onSound: () => { unlock(); sfx.pick(); }
 });
 const openSettings = () => { unlock(); settings.open(); };
@@ -347,19 +399,19 @@ addEventListener('keydown', e => {
   if (S.anim || S.gest) return;
   if (k === 'enter' && S.confirm) startFold(S.confirm.pf, S.confirm.pf.step);
   else if (k === 'f') setTool('fold'); else if (k === 'm') setTool('move');
-  else if (k === 'q') turn(1); else if (k === 'e') turn(-1); else if (k === 's') setStep(S.step === 90 ? 15 : 90);
+  else if (k === 'q') turn(1); else if (k === 'e') turn(-1); else if (k === 's') nextStep45();
   else if (k === 'h') flip('h'); else if (k === 'v') flip('v');
   else if (k === 'z') undo(); else if (k === 'r') loadLevel(S.li);
   else return;
   e.preventDefault();
 });
-new ResizeObserver(() => { if (S.screen === 'play') { R.resize(); setHint(!$('hint').hidden); } }).observe($('stage'));
+new ResizeObserver(() => { if (S.screen === 'play') { R.resize(); dock.layout(); } }).observe($('stage'));
 
 // ---------------- start; keep the game through page updates ----------------
 window.foldDebug = () => ({ S, R, nextStep, turnDue });
 function start(d) {
   try { S.li = +(localStorage.getItem('fold-level') || 0) || 0; } catch (e) { S.li = 0; }
-  renderLevels(); setStep(90);
+  renderLevels(); setStep(45);
   if (d && d.screen === 'play' && Number.isInteger(d.li)) { show('play'); loadLevel(d.li, d.st ? { st: d.st, used: d.used } : null); }
   else show('menu');
 }

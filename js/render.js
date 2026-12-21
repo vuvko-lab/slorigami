@@ -27,23 +27,74 @@ function fibres(size) {
   return c;
 }
 
+// Patterns printed on a paper side, drawn in paper units (one tile = half a unit).
+function printTile(kind, rgb) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), ink = `rgba(${rgb.map(v => Math.round(v * 0.72)).join(',')},.55)`, hi = 'rgba(255,255,255,.28)';
+  if (kind === 'dots') { [[16, 16, 5], [48, 48, 5], [48, 16, 2.4], [16, 48, 2.4]].forEach(([px, py, r], i) => { x.fillStyle = i < 2 ? hi : ink; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }); }
+  else if (kind === 'stripes') { x.fillStyle = hi; for (let i = -64; i < 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 12, 0); x.lineTo(i + 12 + 64, 64); x.lineTo(i + 64, 64); x.fill(); } }
+  else if (kind === 'waves') { x.strokeStyle = hi; x.lineWidth = 4; for (let y = 8; y < 64; y += 21) { x.beginPath(); for (let px = 0; px <= 64; px += 4) x.lineTo(px, y + 5 * Math.sin(px / 64 * 2 * Math.PI)); x.stroke(); } }
+  return c;
+}
+// The affine map taking a piece's paper polygon (src) to its screen polygon, from its widest three corners.
+function pieceMap(src, pts) {
+  let best = null, area = 0;
+  for (let i = 1; i < src.length - 1; i++) for (let j = i + 1; j < src.length; j++) {
+    const a = Math.abs((src[i][0] - src[0][0]) * (src[j][1] - src[0][1]) - (src[j][0] - src[0][0]) * (src[i][1] - src[0][1]));
+    if (a > area) { area = a; best = [0, i, j]; }
+  }
+  return best && area > 1e-9 ? F.affineFrom(best.map(k => src[k]), best.map(k => pts[k])) : null;
+}
+
 export class Renderer {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.W = 0; this.H = 0; this.dpr = 1; this.view = { sc: 50, ox: 0, oy: 0 }; this.box = null;
     this.foam = this.ctx.createPattern(speckle(96, 170, ['rgba(255,221,203,.55)', 'rgba(205,122,135,.30)', 'rgba(255,255,255,.25)']), 'repeat');
     this.grain = this.ctx.createPattern(fibres(120), 'repeat');
+    this.print = null;
+  }
+  // A level's printed paper: a colour per side, optional patterns and marks (eyes, noses) in paper coordinates.
+  setPrint(p) {
+    if (!p) { this.print = null; return; }
+    const pr = { front: hex(p.front), back: hex(p.back), pattern: {}, marks: p.marks || [] };
+    for (const side of ['front', 'back']) {
+      const k = p.pattern?.[side]; if (!k) continue;
+      const pat = this.ctx.createPattern(printTile(k, pr[side]), 'repeat');
+      pat.setTransform(new DOMMatrix().scale(1 / 128));
+      pr.pattern[side] = pat;
+    }
+    this.print = pr;
+  }
+  // Patterns and marks for one piece, drawn in its paper coordinates and clipped to it.
+  printOn(p) {
+    const pr = this.print, pat = pr.pattern[p.side], marks = pr.marks.filter(m => m.side === p.side);
+    if (!p.src || (!pat && !marks.length)) return;
+    const A = pieceMap(p.src, p.pts); if (!A) return;
+    const c = this.ctx, d = this.dpr, b = F.bbox(p.src);
+    c.save(); c.beginPath(); this.path(p.pts); c.clip();
+    c.setTransform(d * A[0], d * A[1], d * A[2], d * A[3], d * A[4], d * A[5]);
+    if (pat) { c.fillStyle = pat; c.fillRect(b.x0, b.y0, b.w, b.h); }
+    for (const m of marks) {
+      c.fillStyle = '#' + m.col; c.beginPath();
+      if (m.k === 'dot') c.arc(m.pts[0][0], m.pts[0][1], m.r, 0, 7); else this.path(m.pts);
+      c.fill();
+      if (m.k === 'dot' && m.r < 0.09 && m.col === '100b27') { c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(m.pts[0][0] + m.r * 0.3, m.pts[0][1] + m.r * 0.3, m.r * 0.32, 0, 7); c.fill(); }
+    }
+    c.restore();
   }
   resize() {
     const r = this.cv.getBoundingClientRect(); this.W = r.width; this.H = r.height; this.dpr = window.devicePixelRatio || 1;
     this.cv.width = Math.round(this.W * this.dpr); this.cv.height = Math.round(this.H * this.dpr); this.fit();
   }
   // Fit the world box into the canvas; `top` keeps a band clear for the hint bubble.
-  fit(box, top) {
-    if (box) this.box = box; if (top !== undefined) this.top = top; if (!this.box || !this.W) return;
-    const pad = 18, b = this.box, t = this.top || 0, h = this.H - t;
-    this.view.sc = Math.min((this.W - 2 * pad) / b.w, (h - 2 * pad) / b.h);
-    this.view.ox = this.W / 2 - b.cx * this.view.sc; this.view.oy = t + h / 2 + b.cy * this.view.sc;
+  // Fit the box into the stage minus the space the tool panel takes (ins: {t, r, b, l} in px).
+  fit(box, ins) {
+    if (box) this.box = box; if (ins) this.ins = ins; if (!this.box || !this.W) return;
+    const pad = 18, b = this.box, n = this.ins || { t: 0, r: 0, b: 0, l: 0 };
+    const w = this.W - n.l - n.r, h = this.H - n.t - n.b;
+    this.view.sc = Math.min((w - 2 * pad) / b.w, (h - 2 * pad) / b.h);
+    this.view.ox = n.l + w / 2 - b.cx * this.view.sc; this.view.oy = n.t + h / 2 + b.cy * this.view.sc;
   }
   toS(p) { return [this.view.ox + p[0] * this.view.sc, this.view.oy - p[1] * this.view.sc]; }
   toW(x, y) { return [(x - this.view.ox) / this.view.sc, (this.view.oy - y) / this.view.sc]; }
@@ -78,20 +129,29 @@ export class Renderer {
     c.strokeStyle = 'rgba(255,221,203,.95)'; c.lineWidth = 1.2; c.stroke(); c.restore();
   }
 
+  // The finished figure, faint, inside the hole: what the folded paper should look like.
+  ghost(facets, holes) {
+    if (!facets) return; const c = this.ctx;
+    c.save(); c.beginPath(); holes.forEach(h => this.path(h.map(p => this.toS(p)))); c.clip();
+    c.globalAlpha = 0.38; this.pieces(this.flat(facets), false, 0, true); c.restore();
+  }
   // ----- paper -----
   // pieces: {pts (screen), fl, side, shade, z}. Same-layer runs fill as one path, so no seams.
-  pieces(ps, lifted, glow) {
+  pieces(ps, lifted, glow, ghost) {
     const c = this.ctx;
     for (let i = 0; i < ps.length;) {
       let j = i; const k = ps[i];
       while (j < ps.length && ps[j].z === k.z && ps[j].side === k.side) j++;
       const g = ps.slice(i, j);
       c.save(); c.beginPath(); g.forEach(p => this.path(p.pts));
-      c.shadowColor = lifted ? 'rgba(16,11,39,.42)' : 'rgba(83,49,90,.38)'; c.shadowBlur = lifted ? 14 : 7; c.shadowOffsetY = lifted ? 6 : 3;
-      c.fillStyle = rgba(k.side === 'front' ? COL.front : COL.back, 1, k.shade); c.fill();
+      if (!ghost) { c.shadowColor = lifted ? 'rgba(16,11,39,.42)' : 'rgba(83,49,90,.38)'; c.shadowBlur = lifted ? 14 : 7; c.shadowOffsetY = lifted ? 6 : 3; }
+      const pr = this.print;
+      c.fillStyle = rgba(pr ? pr[k.side] : k.side === 'front' ? COL.front : COL.back, 1, k.shade); c.fill();
       c.shadowColor = 'transparent'; c.fillStyle = this.grain; c.fill();
-      if (glow) { c.fillStyle = `rgba(255,255,255,${glow})`; c.fill(); }
       c.restore();
+      if (pr) for (const p of g) this.printOn(p);
+      if (glow) { c.save(); c.beginPath(); g.forEach(p => this.path(p.pts)); c.fillStyle = `rgba(255,255,255,${glow})`; c.fill(); c.restore(); }
+      if (ghost) { i = j; continue; }
       c.save(); c.lineJoin = c.lineCap = 'round';
       for (const p of g) for (let e = 0; e < p.pts.length; e++) {
         const f = p.fl[e]; if (f === 'i') continue;
@@ -104,7 +164,7 @@ export class Renderer {
     }
   }
   flat(facets, T) {
-    return facets.slice().sort((a, b) => a.z - b.z).map(f => ({ pts: f.src.map(v => this.toS(T ? F.ap(T, F.ap(f.M, v)) : F.ap(f.M, v))), fl: f.fl, side: F.det(f.M) > 0 ? 'front' : 'back', shade: 1, z: f.z }));
+    return facets.slice().sort((a, b) => a.z - b.z).map(f => ({ src: f.src, pts: f.src.map(v => this.toS(T ? F.ap(T, F.ap(f.M, v)) : F.ap(f.M, v))), fl: f.fl, side: F.det(f.M) > 0 ? 'front' : 'back', shade: 1, z: f.z }));
   }
   blurFill(polys, a) {
     if (a <= 0.01) return; const c = this.ctx;
@@ -121,7 +181,7 @@ export class Renderer {
     };
     this.blurFill(facets.map(f => F.world(f).map(w => this.toS(proj(w, true)))), 0.3 * Math.min(1, Math.abs(sth) + lift));
     const order = facets.slice().sort((a, b) => up ? a.z - b.z : b.z - a.z);
-    this.pieces(order.map(f => ({ pts: f.src.map(v => this.toS(proj(F.ap(f.M, v)))), fl: f.fl, side: (F.det(f.M) > 0) === up ? 'front' : 'back', shade: 0.66 + 0.34 * Math.abs(cth), z: f.z })), true);
+    this.pieces(order.map(f => ({ src: f.src, pts: f.src.map(v => this.toS(proj(F.ap(f.M, v)))), fl: f.fl, side: (F.det(f.M) > 0) === up ? 'front' : 'back', shade: 0.66 + 0.34 * Math.abs(cth), z: f.z })), true);
   }
   overhang(polys) {
     const c = this.ctx; if (!polys.length) return;
@@ -185,10 +245,11 @@ export class Renderer {
   // Magnified copy of the area around `at`, in a corner away from the finger (Shift-style callout).
   loupe(at, finger, label) {
     const c = this.ctx, R = Math.min(64, this.W * 0.17), m = 12, zoom = 2.4, d = this.dpr;
+    const n = this.ins || { t: 0, r: 0, b: 0, l: 0 }, xl = n.l + R + m, xr = this.W - n.r - R - m;
     let left = finger[0] > this.W / 2;
-    const cy = (this.top || 0) + R + m;
-    if (Math.hypot((left ? R + m : this.W - R - m) - at[0], cy - at[1]) < R * 1.4) left = !left;
-    const cx = left ? R + m : this.W - R - m, s = R / zoom;
+    const cy = Math.max(this.top || 0, n.t) + R + m;
+    if (Math.hypot((left ? xl : xr) - at[0], cy - at[1]) < R * 1.4) left = !left;
+    const cx = left ? xl : xr, s = R / zoom;
     c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 16; c.shadowOffsetY = 6; c.fillStyle = rgba(COL.hole); c.fill(); c.restore();
     c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
     c.setTransform(1, 0, 0, 1, 0, 0);
