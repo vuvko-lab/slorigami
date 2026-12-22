@@ -171,9 +171,15 @@ export function makeTable(canvas) {
   };
   // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
   // Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
+  // hot — треугольник в клапане, который сейчас гнётся (рука тянет или сгиб доигрывает): он теплеет и мерцает, как у
+  // Андрея подсвечено то, что уедет. heat — общая для всех материалов сила мерцания.
+  const heat = { value: 0 };
   const inked = sh => {
-    sh.vertexShader = 'attribute float edge;\nvarying float vEdge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge;');
-    sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.uniforms.heat = heat;
+    sh.vertexShader = 'attribute float edge;\nattribute float hot;\nvarying float vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
+    sh.fragmentShader = 'uniform float heat;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * vHot * heat * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), vHot * heat * 0.35);
   float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
   vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
   diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
@@ -205,6 +211,7 @@ export function makeTable(canvas) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
     geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
+    geo.setAttribute('hot', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     const slot = new Map(), sl = Int32Array.from(m.tris.flatMap(t => t.slice(0, 3).map(v => { const k = v + ',' + t[3]; if (!slot.has(k)) slot.set(k, slot.size); return slot.get(k); })));
     const pm = new THREE.Mesh(geo, []); pm.castShadow = true; paper.add(pm);
@@ -245,14 +252,24 @@ export function makeTable(canvas) {
     const { prev, next, t } = pose, S = P.S;
     if (pose.dirty) {
       const from = prev === next ? next.folds.length : prev.folds.length;
-      if (P.pair[0] !== prev || P.pair[1] !== next) { P.pair = [prev, next]; P.shown = null; S.stack = stacks(prev, next, P.fin, P.m); }
+      if (P.pair[0] !== prev || P.pair[1] !== next) {
+        P.pair = [prev, next]; P.shown = null; S.stack = stacks(prev, next, P.fin, P.m);
+        if (prev !== next) {   // в клапане — грани, которые этот шаг двигает; лист лёг — маска остаётся для вспышки
+          const hot = P.geo.getAttribute('hot'), own = ownersIn(next, P.fin);
+          P.m.tris.forEach(([, , , f], i) => hot.array.fill(own[f]?.hinges.some(h => h >= prev.folds.length) ? 1 : 0, i * 3, i * 3 + 3));
+          hot.needsUpdate = true;
+        }
+      }
       const a0 = anglesOf(prev), a1 = anglesOf(next), mix = new Map();
       for (const [k, v] of a1) mix.set(k, a0.get(k) + (v - a0.get(k)) * t);
       setTargets(S, mix);
       S.guide = guide(next, P.fin, anglesAt(next, from, t, prev), P.m, from);
       const key = t < 0.5 ? prev : next;
       if (P.shown !== key) { P.shown = key; regroup(key); }
-      pose.dirty = false; P.still = 0;
+      // клапан в пути — светится; лёг (t дошло до 1) — вспыхивает и гаснет; вернулся недотянутым — гаснет сразу
+      const hot = t < 1 && prev !== next;
+      if (P.hotOn && !hot && (prev === next ? P.lastT : t) > 0.9) P.flash = 1;
+      P.hotOn = hot; P.lastT = t; pose.dirty = false; P.still = 0;
     }
     if (P.still > 90) return;             // лист улёгся — не считаем
     simStep(S, 1);
@@ -527,6 +544,8 @@ export function makeTable(canvas) {
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
     if (put) put.scale.setScalar(1 + 0.25 * Math.sin(t * 6 + Math.PI));   // «клади сюда» мигает вперебой с «бери тут»
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
+    heat.value = P?.hotOn ? 0.45 + 0.15 * Math.sin(t * 9) : P?.flash > 0 ? P.flash : 0;
+    if (P?.flash > 0) P.flash = Math.max(0, P.flash - 0.05);
     if (!fit || standTo) controls.update();   // уровень: камера стоит
     draw();
   }

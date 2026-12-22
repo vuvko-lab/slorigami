@@ -171,7 +171,7 @@ function spinPiece(dir) {
   const c = centre(), d = dir * Math.PI / 4, T0 = desk.T;
   const T1 = rotT(T0, c, d);
   const s = desk.holeSnaps && magnet(T1, 14), at = e => { const T = rotT(T0, c, d * e); return s ? { ...T, x: T.x + s[0] * e, y: T.y + s[1] * e } : T; };
-  sfx.grab(); hideMarks();
+  sfx.turn(); hideMarks();
   desk.move = { t: 0, dur: 0.22, f: e => table.place(at(e)), done: () => { desk.T = at(1); table.place(desk.T); rest(); } };
 }
 // Переворот — вокруг вертикали экрана через середину поделки: лист отражается движком (paper.flip — вокруг x = 0 листа),
@@ -181,7 +181,7 @@ function flipPiece(back = null) {
   if (!back) desk.hist.push([desk.st, desk.n, 'flip']);
   const b = boxOf(polysOf(desk.st)), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], T1 = { a: -desk.T.a, x: 2 * c[0] - desk.T.x, y: desk.T.y }, L = (b[2] - b[0]) / 2 + 0.05;   // в полёте край не задевает стол
   desk.st = st; desk.T = T1; desk.msg = ''; desk.armed = false;
-  table.model(st, colors(), st); hideMarks(); sfx.fold();
+  table.model(st, colors(), st); hideMarks(); sfx.flip();
   desk.move = { t: 0, dur: 0.5, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => { table.place(T1); sfx.crease(); rest(); } };
 }
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };
@@ -583,7 +583,7 @@ tc.addEventListener('pointerup', ev => {
   const d = desk.drag, pv = desk.preview, ring = hintAt()?.s;
   desk.drag = null; desk.preview = null; table.marker(null); $('[data-act="inside"]').classList.remove('no');
   if (!d) return;
-  if (d.move) { if (d.snapped) sfx.crease(); return rest(); }
+  if (d.move) { if (d.snapped) sfx.snap(); return rest(); }
   if (d.flap) return;   // расправленный клапан так и стоит
   // нажал кольцо подсказки и отпустил — ждём второе нажатие, туда, куда класть угол
   if (ring?.from && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6 && Math.hypot(d.from[0] - ring.from[0], d.from[1] - ring.from[1]) < 0.3) {
