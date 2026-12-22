@@ -9,10 +9,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js",
-  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
 <!-- всё разом, а не лесенкой: модуль за модулем игра открывалась 3 с -->
 <link rel="modulepreload" href="./vendor/three.min.js"><link rel="modulepreload" href="./vendor/OrbitControls.js">
-<link rel="modulepreload" href="./main.js?v=dev"><link rel="modulepreload" href="./table.js?v=dev"><link rel="modulepreload" href="./paper.js?v=dev"><link rel="modulepreload" href="./sim.js?v=dev"><link rel="modulepreload" href="./models.js?v=dev"><link rel="modulepreload" href="./papers.js?v=dev"><link rel="modulepreload" href="./audio.js?v=dev"><link rel="modulepreload" href="./i18n.js?v=dev"><link rel="modulepreload" href="./share.js?v=dev"><link rel="modulepreload" href="./shelf.js?v=dev"><link rel="modulepreload" href="./soft.js?v=dev"><link rel="modulepreload" href="./poses.js?v=dev">
+<link rel="modulepreload" href="./main.js?v=dev"><link rel="modulepreload" href="./table.js?v=dev"><link rel="modulepreload" href="./paper.js?v=dev"><link rel="modulepreload" href="./sim.js?v=dev"><link rel="modulepreload" href="./models.js?v=dev"><link rel="modulepreload" href="./papers.js?v=dev"><link rel="modulepreload" href="./audio.js?v=dev"><link rel="modulepreload" href="./i18n.js?v=dev"><link rel="modulepreload" href="./share.js?v=dev"><link rel="modulepreload" href="./net.js?v=dev"><link rel="modulepreload" href="./shelf.js?v=dev"><link rel="modulepreload" href="./soft.js?v=dev"><link rel="modulepreload" href="./poses.js?v=dev">
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
@@ -90,7 +90,7 @@
   .card2 h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 700; }
   .card2 p { margin: 0 0 12px; color: var(--orchid); }
   #winFact { margin-top: -6px; font-style: italic; color: var(--cream, #fff3ea); }
-  .card2 .row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+  .card2 .row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; } #win .row .btn { white-space: nowrap; padding: 0 8px; }
   .card2 .row .btn { flex: 1; }
   #winStars { display: flex; justify-content: center; gap: 8px; margin: 4px 0 6px; }
   #winStars i { width: 50px; height: 50px; background: var(--grape); clip-path: polygon(50% 0, 62% 35%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 35%); transition: transform .3s cubic-bezier(.3, 1.8, .5, 1), background .2s; }
@@ -124,7 +124,7 @@
   #menu nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   #menu nav .btn { min-width: 190px; justify-content: center; }
   #menu .lang { position: absolute; top: 14px; right: 14px; height: 36px; font-size: 14px; } #menu .btn.full { position: absolute; top: 14px; right: 68px; height: 36px; }
-  #menu > [data-act="sound"], #levelsScr > [data-act="sound"] { position: absolute; top: 14px; right: 14px; height: 36px; } #menu > [data-act="sound"] { right: 122px; } #menu:has(.full[hidden]) > [data-act="sound"] { right: 68px; }
+  #menu > [data-act="sound"], .overlay > [data-act="sound"] { position: absolute; top: 14px; right: 14px; height: 36px; } #menu > [data-act="sound"] { right: 122px; } #menu:has(.full[hidden]) > [data-act="sound"] { right: 68px; }
   @keyframes bob { 50% { transform: translateY(-6px) rotate(-2deg); } }
   .big { height: 60px !important; padding: 0 40px !important; font-size: 22px; }
   #levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; width: 100%; }
@@ -134,6 +134,11 @@
   .lv span { font-size: 17px; line-height: 1.1; color: var(--cream); font-weight: 700; }
   .lv i { font-style: normal; color: #ffd36b; letter-spacing: 1px; font-size: 14px; }
   .lv i u { text-decoration: none; color: var(--grape); }
+  #net { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; width: 100%; }
+  .lv.net { display: block; padding: 8px; } .lv.net .open { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; cursor: pointer; } .lv.net canvas { width: 100%; height: auto; }
+  .lv.net span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lv.net > div { display: flex; justify-content: space-between; margin: 4px -4px 0; }
+  .lv.net > div button { display: flex; align-items: center; gap: 6px; min-width: 44px; height: 40px; padding: 0 8px; border: 0; background: none; color: var(--orchid); cursor: pointer; justify-content: center; }
+  .lv.net svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .like b { font: 700 15px Nunito, sans-serif; } .like.on { color: #ff8b9a !important; } .like.on svg { fill: currentColor; }
   #shelf { overflow: hidden; background: var(--night); } #shelfCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
   #shelf .bar { position: absolute; inset: 0 0 auto; padding: 14px 18px; display: flex; align-items: center; gap: 16px; pointer-events: none; transition: opacity .25s; background: linear-gradient(rgba(16, 11, 39, .85) 60%, transparent); } #shelf .bar button { pointer-events: auto; }
   #shelf h1 { font-size: 44px; text-shadow: 0 4px 0 var(--wine); }
@@ -148,6 +153,7 @@
   @media (min-width: 900px) { #win { place-items: end; } #win .card2 { width: 330px; } }   /* сбоку: фигурку в это время расправляют руками, посередине карточка её закрывала */
   @media (max-width: 760px) {   /* телефон */
     #shelf .bar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; } #shelf h1 { font-size: 36px; } #shelfNote { order: 1; margin: 0 !important; max-width: none !important; font-size: 14px !important; } #shelf .bar [data-act="sound"] { margin-left: auto; }
+    #menu nav { display: grid; grid-template-columns: 1fr 1fr; } #menu nav .btn { min-width: 128px; padding: 0 8px; white-space: nowrap; font-size: clamp(18px, 5.4vw, 22px); }   /* два на два: столбик закрывал лист */
     #menu .title { padding-top: 68px; }   /* название ниже кнопок в углу */
     #dock { gap: 6px; } #dock .btn { flex: 0 0 calc(20% - 5px); min-width: 0; height: 48px; padding: 0 2px; flex-direction: column; gap: 2px; font-size: clamp(9px, 2.8vw, 12px); letter-spacing: 0; }   /* док в два ряда: подпись под значком */
     #hud { flex-wrap: wrap; gap: 6px 8px; } #hud b { font-size: 19px; } #hud small { white-space: nowrap; } #tokens { order: 1; flex: 1 0 100%; max-width: none; justify-content: center; }   /* ход сгибов — своей строкой: рядом названию не хватало места */
@@ -167,7 +173,7 @@
     #stage { grid-area: 1 / 1 / 4 / 2; } #hud { grid-area: 1 / 2; flex-wrap: wrap; gap: 6px; } #hud small { display: none; } #tokens { order: 1; flex: 1 0 100%; max-width: none; justify-content: center; }
     #bubble { grid-area: 2 / 2; align-self: start; height: auto; max-height: 100%; box-sizing: border-box; padding: 6px 12px; } #bubble b, #bubble small { white-space: normal; } #bubble b { font-size: 16px; } #bubble small { font-size: 13px; line-height: 1.2; min-height: 0; }
     #dock { grid-area: 3 / 2; gap: 6px; } #dock .btn { flex: 0 0 calc(25% - 5px); min-width: 0; height: 42px; padding: 0 2px; flex-direction: column; gap: 1px; font-size: 10px; letter-spacing: 0; } #dock .btn svg { width: 18px; height: 18px; }
-    #menu .title { padding-top: 14px; } #menu h1 { font-size: 60px; } #menu nav .btn { min-width: 150px; }
+    #menu .title { padding-top: 14px; } #menu h1 { font-size: clamp(42px, 7.6vw, 60px); } #menu nav { display: flex; flex-wrap: nowrap; } #menu nav .btn { min-width: 0; padding: 0 clamp(12px, 2.6vw, 20px); font-size: clamp(17px, 3vw, 22px); }
     #app:has(#win:not([hidden])) #hud { display: none; } #win { inset: auto max(10px, env(safe-area-inset-right)) 8px auto; width: 256px; padding: 0; }
   }
 </style>
@@ -192,7 +198,8 @@
       <h2>Поделиться</h2>
       <p>PDF — схема по шагам, в нём же уровень. Файл и код тоже открываются уровнем.</p>
       <input id="ioName" maxlength="40" aria-label="Название" autocomplete="off">
-      <div class="row"><button class="btn primary out" data-act="pdf" title="PDF-инструкция: схема по шагам, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div>
+      <div class="row"><button class="btn primary out" data-act="publish" title="Схема встанет в «Схемы»: её сложат и поставят «нравится»">Выложить всем</button></div>
+      <div class="row"><button class="btn out" data-act="pdf" title="PDF-инструкция: схема по шагам, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div>
       <h3>Открыть уровень</h3>
       <textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea>
       <div class="row"><button class="btn" data-act="openFile">PDF или файл</button><button class="btn" data-act="paste">По коду</button></div>
@@ -212,7 +219,7 @@
     <div id="win" class="pop" hidden><div class="card2">
       <div id="winStars"><i></i><i></i><i></i></div>
       <h2 id="winTitle"></h2><p id="winText"></p><p id="winFact" hidden></p>
-      <div class="row"><button class="btn" data-act="again">Ещё раз</button><button class="btn primary" data-act="next">Дальше</button></div>
+      <div class="row"><button class="btn" data-act="again">Ещё раз</button><button id="winLike" class="btn like" aria-label="Нравится" hidden><svg viewBox="0 0 24 24"><path d="M12 20.5 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6z"/></svg><b></b></button><button class="btn primary" data-act="next">Дальше</button></div>
       <div><button class="link" data-act="shelf">Полка поделок</button> · <button class="link" data-act="photo">Сохранить картинку</button></div>
     </div></div>
   </div>
@@ -232,7 +239,7 @@
 </div>
 <div id="menu" class="overlay"><div class="title">
   <h1>Little Folds</h1>
-  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="shelf">Полка</button></nav>
+  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="net">Схемы</button><button class="btn big" data-go="shelf">Полка</button></nav>
   <button class="btn full" data-act="full" aria-label="Во весь экран" title="Во весь экран"><svg viewBox="0 0 24 24"><path class="w" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="x" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <button class="btn lang" data-act="lang" aria-label="Language / Язык">EN</button>
 </div></div>
@@ -240,6 +247,13 @@
   <h1>Уровни</h1>
   <div id="levels"></div>
   <div class="row"><button data-go="menu" data-en="Back">Назад</button></div>
+</div></div>
+<div id="netScr" class="overlay" hidden><div class="wrap">
+  <h1>Схемы</h1>
+  <div class="row"><button data-sort="top">Любимые</button><button data-sort="new">Новые</button></div>
+  <div id="net"></div>
+  <p id="netNote"></p>
+  <div class="row"><button id="netMore" hidden>Ещё</button><button data-go="menu" data-en="Back">Назад</button></div>
 </div></div>
 <div id="shelf" class="overlay" hidden>
   <canvas id="shelfCv" tabindex="0" aria-label="Полка"></canvas>

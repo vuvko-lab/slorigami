@@ -28,7 +28,7 @@ export function stepsOf(data) {
   let st = sheet(piecesOf(data));
   return data.steps.map(x => {
     const u = unpack(x), s = u?.op ? openings(st, u.from).find(o => o.op === u.op) : u;
-    if (!s || !(st = step(st, s))) throw new Error('not a level');
+    if (!s || !(st = step(st, s)) || st.facets.length > 2000) throw new Error('not a level');   // журавлик — около сотни кусков; чужая схема не повесит вкладку
     return s;
   });
 }

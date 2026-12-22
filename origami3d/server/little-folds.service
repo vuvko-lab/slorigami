@@ -1,0 +1,30 @@
+[Unit]
+Description=Little Folds API: shared folds and likes (example.com/little-folds)
+After=network.target
+
+[Service]
+Type=simple
+User=little-folds
+Group=little-folds
+WorkingDirectory=/opt/little-folds
+Environment=ADDR=127.0.0.1:18096 DATA=/opt/little-folds/data
+ExecStart=/opt/little-folds/bin/little-folds
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=little-folds
+
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/little-folds/data
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

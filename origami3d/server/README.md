@@ -1,0 +1,10 @@
+# Общие схемы: сервер
+
+Один бинарь Go без зависимостей, данные — `data/schemes.json`. Проверка: `go test ./...`, весь путь в игре — `node qa/net.mjs`.
+Стоит на example.com: `/opt/little-folds`, юнит `little-folds.service`, порт 127.0.0.1:18096, снаружи `/little-folds/api/` (`nginx.conf`).
+
+    # обновить
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /tmp/little-folds . && scp /tmp/little-folds user@example.com:/opt/little-folds/bin/little-folds.new
+    ssh user@example.com 'mv /opt/little-folds/bin/little-folds.new /opt/little-folds/bin/little-folds && systemctl restart little-folds'
+    # убрать схему по id (он в ссылке #scheme=…)
+    ssh user@example.com 'cd /opt/little-folds/data && systemctl stop little-folds && jq --arg id ID "map(select(.id != \$id))" schemes.json > s && chown little-folds: s && mv s schemes.json; systemctl start little-folds'
