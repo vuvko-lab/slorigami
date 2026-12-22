@@ -72,7 +72,7 @@ const EN = {
   'Листва': 'Foliage', 'Жюлиа': 'Julia', 'Ньютон': 'Newton', 'Дракон': 'Dragon', 'Ковёр': 'Carpet', 'Снежинки': 'Snowflakes', 'Папоротник': 'Fern',
   // модели, главы, советы
   'Поверни': 'Turn', 'Переверни': 'Flip over', 'Пополам': 'Half', 'Угол к углу': 'Corner to corner', 'Уголок': 'Ell', 'Вчетверо': 'Quarters',
-  'Домик': 'House', 'Удвоение': 'Doubling', 'Гайка': 'Nut', 'Блинчик': 'Blintz', 'Ушко': 'Ear', 'Расплющи': 'Squash', 'Лепесток': 'Petal',
+  'Домик': 'House', 'Удвоение': 'Doubling', 'Гайка': 'Nut', 'Блинчик': 'Blintz', 'Расплющи': 'Squash', 'Лепесток': 'Petal',
   'Тюльпан': 'Tulip', 'Пёс': 'Dog', 'Стакан': 'Cup', 'Кот': 'Cat', 'Шапка': 'Hat', 'Змей': 'Kite', 'Самолёт': 'Plane', 'Журавлик': 'Crane',
   'Чайка': 'Gull', 'Лебедь': 'Swan',
   'Q и E поворачивают лист на 45°. Тяни за середину — лист едет': 'Q and E turn the sheet 45°. Drag its middle to move it',
@@ -119,6 +119,10 @@ const EN = {
   // финал: поделку расправляют
   'Отогни уши': 'Lift the ears', 'Отогни клапаны': 'Lift the flaps', 'Раскрой лепестки': 'Open the petals', 'Отогни поля': 'Turn up the brim',
   'Расправь крыло': 'Spread a wing',
+  // подсказка без сгибов: повернуть, перевернуть; гора — с той стороны; имя старых записей полки
+  'Переверни: следующая складка — назад': 'Flip it over: the next fold goes behind', 'Переверни лист: F или мигающая кнопка': 'Flip the sheet: F or the blinking button',
+  'Поверни лист: Q, E или мигающая кнопка': 'Turn the sheet: Q, E or the blinking button', 'Сложи пополам': 'Fold in half', 'Нос: нижний кончик вверх': 'Nose: the bottom tip up',
+  'Треугольник': 'Triangle',
   'Поделиться': 'Share', 'Поделиться: PDF-инструкция, файл или код уровня; открыть чужой уровень': 'Share: PDF instructions, a level file or code; open someone else’s level',
   'PDF — схема по шагам, в нём же уровень. Файл и код тоже открываются уровнем.': 'The PDF has step-by-step diagrams and carries the level. The file and the code open as a level too.',
   'PDF-инструкция: схема по шагам, в ней же уровень': 'PDF instructions: step-by-step diagrams that carry the level', 'Файл уровня (.json)': 'Level file (.json)',

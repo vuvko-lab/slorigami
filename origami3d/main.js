@@ -70,7 +70,8 @@ function nextStep(id, t) {
   if (t.flip) {
     if (!s.mountain || s.parts || s.place) return { flip: true, say: 'Переверни обратно' };   // слова — ключи словаря i18n, переводит say()
     const v = turn(s, t.g, t.gs), m = p => [-p[0], p[1]];   // переворот листа — отражение x → −x
-    return { ...v, from: m(v.from), to: m(v.to), mountain: false, say: v.say?.replace(/[Зз]адн/g, w => (w[0] === 'З' ? 'Передн' : 'передн')) };
+    const say = v.say?.replace(/[Зз]адн/g, w => (w[0] === 'З' ? 'Передн' : 'передн')).replace(/ клапан назад$/, ' клапан вниз').replace(/ пополам назад$/, ' пополам');
+    return { ...v, from: m(v.from), to: m(v.to), mountain: false, say };
   }
   return turn(s, t.g, t.gs) ?? null;
 }
@@ -81,9 +82,11 @@ const nexts = () => (desk.id ? [desk.id] : FREE).map(nextOf).filter(s => s?.from
 const special = s => s.parts || s.place || s.mountain || s.open;
 // Подсказка на уровне — в две ступени (разбор критика, п. 7): hint 1 — мигает, что взять, и нужная кнопка, звезду не
 // снимает; hint 2 — кольцо, стрелка и где ляжет, минус звезда. В «Свободно» — сразу полная, по выбранной модели.
+// Складку назад (гору) подсказка делает, как на бумаге: переверни, сложи обычно, переверни обратно (Кирилл, 22.12).
 function hintAt() {
   const id = desk.id ? desk.hint && desk.id : desk.target;
-  const s = id && nextOf(id);   // поза (расправить крылья) делается сама в финале — подсказывать нечего
+  let s = id && nextOf(id);   // поза (расправить крылья) делается сама в финале — подсказывать нечего
+  if (s?.mountain && !s.parts && !s.place) s = { flip: true, say: 'Переверни: следующая складка — назад' };
   return id ? { id, i: posOn(id), s: s?.open ? null : s, full: !desk.id || desk.hint === 2 } : null;
 }
 // Насколько фигурка повёрнута на столе против рецепта: финал разворачивает её к нам, как задумано в модели.
@@ -185,6 +188,17 @@ function flipPiece(back = null) {
   desk.move = { t: 0, dur: 0.5, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => { table.place(T1); sfx.crease(); rest(); } };
 }
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };
+// Мордочка пса и кота — на самой бумаге (table.face), как только модель сложена: и в показе, и на снимке для полки.
+// Глаза и нос заданы в раскладке рецепта; лист повёрнут на столе — точки поворачиваются с ним. Перевёрнут — лицо внизу.
+function faceOf(st) {
+  for (const id of desk.id ? [desk.id] : FREE) {
+    const M = MODELS[id], t = (M.eyes.length || M.nose) && track(id, st);
+    if (!t || t.via || t.flip || M.steps.slice(t.i).some(s => !s.open)) continue;
+    const g = unturn(t.g);
+    return [...M.eyes.map(e => [...ap(g, e), 0.05]), ...(M.nose ? [[...ap(g, M.nose), 0.04]] : [])];
+  }
+  return null;
+}
 // готовая фигурка в позе: лист на рецепте и остались только позы (расправить крылья) — они делаются сами
 function posed(st, id) {
   const t = track(id, st), rest = !t || t.via || t.flip ? [] : MODELS[id].steps.slice(t.i);
@@ -199,7 +213,7 @@ function say() {
   $('#lvNum').textContent = m ? t('Уровень {0} из {1}', level + 1, LEVELS.length) : t('Свободно');
   $('#lvName').textContent = t(m ? m.name : desk.spread?.name ?? 'Своя модель');
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
-  $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t('Сложено — положи в дырку') : t('{0} готов', t(M.name)))
+  $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? 'Переверни лист: F или мигающая кнопка' : desk.co?.btn ? 'Поверни лист: Q, E или мигающая кнопка' : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
   document.body.classList.toggle('spreading', !!desk.spread);
   if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t('Тяни клапаны, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
@@ -216,16 +230,17 @@ function markHint() {
   b.lastChild.textContent = desk.id ? t(['Подсказка', 'Стрелка −★', 'Скрыть'][desk.hint]) : t('Подсказка: {0}', t(MODELS[desk.target]?.name ?? 'нет'));
   $('#goal').hidden = !goal || !!MODELS[goal].hole;   // у фигур цель — дырка, у оригами ещё и картинка готовой модели
   $('[data-act="inside"]').hidden = !!model()?.hole;   // у фигур Андрея обратного сгиба нет
-  if (goal) drawFigure($('#goalCv'), MODELS[goal].of ?? goal);   // у главы — модель целиком
+  if (goal) drawFigure($('#goalCv'), goal);   // у ступеньки — она сама, не модель целиком
 }
 function redraw() {
   const sp = desk.spread?.cur ?? desk.st;
   table.place(desk.T); table.pose(sp, sp, 1);
-  const h = desk.anim || desk.drag || desk.done ? null : hintAt(), co = desk.co = h ? null : coach(), s = h?.s ?? co?.s;
+  const h = desk.anim || desk.drag || desk.done ? null : hintAt(), co = desk.co = h?.s ? null : coach(!!h), s = h?.s ?? co?.s;
   zoomHint(h?.full ? s : null);
-  table.hint(desk.st, s, co?.s && !co.move ? 'coach' : !h?.full && !co?.move); table.ghost(desk.st, s && h?.full ? ghostOf(desk.st, s) : null);
+  table.hint(desk.st, s, co?.s && !co.move ? 'coach' : !h?.full && !co?.move); table.ghost(desk.st, h?.s && h.full ? ghostOf(desk.st, h.s) : null);   // у коуча (стрелка в дырку) призрака нет
   const pts = desk.anim || desk.done ? [] : keyPoints(desk.st);
   table.dots(desk.st, pts, !!s);
+  table.face(desk.anim || desk.drag ? null : faceOf(sp));
   for (const b of ['undo', 'left', 'right']) $(`[data-act="${b}"]`).classList.toggle('pulse', co?.btn === b);
   $('[data-act="flip"]').classList.toggle('pulse', !!s?.flip || co?.btn === 'flip');   // переворот по подсказке — кнопкой, она мигает
   $('[data-act="inside"]').classList.toggle('pulse', !!s?.place && desk.kind !== 'inside');
@@ -233,9 +248,11 @@ function redraw() {
 }
 // Коуч без текста (разбор критика, п. 12): первый проход уровней 1–6 — мигают точка и место шага (бесплатно, как первая
 // ступень подсказки), нужная кнопка (переворот, поворот, «Назад», если ушёл от рецепта) и стрелка переноса в дырку.
-function coach() {
+// force — подсказка включена, а складывать уже нечего («Поверни», «Переверни», сложенная модель): ведёт так же.
+function coach(force = false) {
   const i = LEVELS.indexOf(desk.id);
-  if (mode !== 'play' || i < 0 || i >= 6 || stars[desk.id] || desk.hint || desk.done || busy() || !desk.hole) return null;
+  if (mode !== 'play' || desk.done || busy() || !desk.hole) return null;
+  if (!force && (i < 0 || i >= 6 || stars[desk.id] || desk.hint)) return null;
   const t = track(desk.id);
   if (!t) return { btn: 'undo' };
   const s = nextStep(desk.id, t);
@@ -335,7 +352,7 @@ function toggleKind() { if (busy() || desk.done) return; desk.kind = desk.kind =
 function commit(next, t0, dur, folded = true) {
   if (desk.kind !== 'fold') { desk.kind = 'fold'; markKind(); }
   desk.hist.push([desk.st, desk.n]); if (folded && !(desk.id && track(desk.id, next)?.via)) desk.n++;   // змей перед лепестком — часть лепестка
-  desk.msg = ''; table.model(next, colors());
+  desk.msg = ''; table.face(null); table.model(next, colors());
   animate(desk.st, next, t0, 1, dur, () => {
     desk.st = next;
     rest();
@@ -359,7 +376,7 @@ function undo() {
   if (busy() || desk.done || !desk.hist.length) return;
   if (desk.hist.at(-1)[2] === 'flip') { const h = desk.hist.pop(); desk.n = h[1]; return flipPiece(h); }
   const was = desk.st; [desk.st, desk.n] = desk.hist.pop();
-  desk.msg = ''; say(); animate(desk.st, was, 1, 0, 0.3, redraw);
+  desk.msg = ''; say(); table.face(null); animate(desk.st, was, 1, 0, 0.3, redraw);
 }
 function toggleHint() {
   if (busy() || desk.done) return;
@@ -514,7 +531,7 @@ tc.addEventListener('pointerdown', ev => {
   };
   desk.msg = ''; say();
   tc.setPointerCapture(ev.pointerId); sfx.grab();
-  table.hint(null); table.ghost(null); table.marker(p); table.dots(null);
+  table.hint(null); table.ghost(null); table.marker(p); table.dots(null); table.face(null);
 });
 // второй тап: цель — ближайший магнит (палец толстый — радиус как у касания), в «Свободно» без него — точка тапа;
 // тот же угол ещё раз — передумал
@@ -665,7 +682,7 @@ function toast(html) {
 // выбранной; полка «сложить ещё раз» — в той, что на снимке (nextPaper). В «Свободно» — снова выбранная игроком.
 // лицо листа не розовое (горошек, стрелы): на розовом столе лист пропадает
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
-  blintz: 'dragon', ear: 'ginkgo', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
+  blintz: 'dragon', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
   cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red' };
 let nextPaper = null;
 function startLevel(n, intro = false) {
@@ -684,7 +701,7 @@ function finishLevel(f) {
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
   if (m.hole || m.stage) return setTimeout(win, 450);   // лист лёг в дырку; ступенька — ещё не модель
   const show = () => {
-    table.showcase(st, m.rot - spin(id, st), true);   // фигурка встаёт крутиться в точной позе
+    table.face(faceOf(st)); table.showcase(st, m.rot - spin(id, st), true);   // фигурка встаёт крутиться в точной позе
     setTimeout(() => { if (mode === 'play' && desk.st === st) { putOnShelf(m.of ?? id, MODELS[m.of ?? id].name); win(); } }, 2200);
   };
   if (st === desk.st) return show();
@@ -738,7 +755,7 @@ function buildShelf() {
   $('#shelfNote').title = t('Кто сложит тысячу журавликов, тому сбудется желание');
   $('#shelfItems').replaceChildren(...shelf.map(x => {
     const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), i = levelOf(x.id);
-    img.src = x.img; img.alt = cap.textContent = t(x.name);
+    img.src = x.img; img.alt = cap.textContent = t(MODELS[x.id]?.name ?? x.name);
     f.title = t(i < 0 ? 'Бумага «{0}». Сложить своё в ней' : 'Бумага «{0}». Сложить ещё раз в ней', t(paperById(x.paper).name));
     f.onclick = () => { sfx.tap(); if (i >= 0) { nextPaper = paperById(x.paper); return go('play', i); } store.set('origami.paper', x.paper); go('free'); };
     f.append(img, cap); return f;
@@ -995,7 +1012,7 @@ function frame(now) {
   if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
   requestAnimationFrame(frame);
 }
-window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, fit, spinPiece, doFlip, toScreen: table.toScreen,
+window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, faceOf, fit, spinPiece, doFlip, toScreen: table.toScreen,
   share: { code: () => levelCode(shareData()), pdf: async () => { let r = ''; for (const c of await makePdf(shareData())) r += String.fromCharCode(c); return btoa(r); }, add: importText } };   // для проверок и записи демо
 if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');

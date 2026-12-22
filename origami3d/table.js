@@ -1,7 +1,7 @@
 // 3D-стол: лист бумаги на коврике, подсказка сгиба, перевод мыши в координаты стола.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn, rim } from './paper.js';
+import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn, rim, ap } from './paper.js';
 import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
 
 // Узор на бумаге — ровно по краям квадрата листа (лист лежит ромбом): uv = ((x+y), (y−x))·UVK, 2,5 плитки на сторону.
@@ -194,6 +194,7 @@ export function makeTable(canvas) {
     return mats.get(k);
   };
   let P = null;   // { fin, m, S, geo, mesh, ang: WeakMap, pair: [prev, next], shown: состояние, по которому разложены слои }
+  let faceSpec = null, faceAt = null;   // мордочка: точки в раскладке листа и где они на сетке (setFace)
   const pose = { prev: null, next: null, t: 1, dirty: true };
 
   // Новая основа сетки: fin — состояние со всеми складками, которые будут видны (рецепт целиком или текущий сгиб).
@@ -204,7 +205,7 @@ export function makeTable(canvas) {
     sides[0].color = colors.front; sides[1] = colors.tile ? { color: '#fff', map: texOf(colors.tile) } : { color: colors.back, map: fiber };
     for (const [k, m] of mats) { m.color.set(sides[k[0]].color); m.map = sides[k[0]].map; }
     if (P && P.fin === fin && !at) return;
-    const m = mesh(fin), S = fromMesh(m), T = m.tris.length;
+    const was = P?.fin.facets, m = mesh(fin), S = fromMesh(m), T = m.tris.length;
     if (P && !at) S.x.set(resample(P.m, P.S.x, m));
     else if (at) S.x.set(guide(at, fin, null, m));
     if (P) { paper.remove(P.mesh); P.geo.dispose(); }
@@ -219,6 +220,53 @@ export function makeTable(canvas) {
     const left = new Map(); m.tris.forEach(([, a, b, f]) => left.set(a + ',' + b, f));
     P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)), sl, ns: new Float64Array(slot.size * 3) };
     pose.dirty = true;
+    if (faceSpec) { if (was === fin.facets) placeFace(); else setFace(null); }   // поза (уши отогнуты) — та же раскладка, мордочка остаётся
+  }
+  // Мордочка пса и кота — на самой бумаге. Кружок держится за треугольник сетки верхней грани (веса вершин), поэтому
+  // едет с бумагой: фигурка встаёт, уши отгибаются, клапан расправляют руками. pts — [[x, y, r]] в раскладке листа или null.
+  const faceG = new THREE.Group(), faceMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d', polygonOffset: true, polygonOffsetFactor: -LAYER.slope * 24, polygonOffsetUnits: -LAYER.units * 24 }), faceGeo = new THREE.CircleGeometry(1, 18);
+  const faceZ = new THREE.Vector3(0, 0, 1), faceN = new THREE.Vector3(), faceT = new THREE.Vector3();
+  paper.add(faceG);
+  function setFace(pts) {
+    if (JSON.stringify(pts ?? null) === JSON.stringify(faceSpec)) return;   // та же мордочка — не выскакивает заново
+    faceSpec = pts ?? null; placeFace();
+  }
+  // Гвоздик: точка раскладки → место на сетке. Верхний слой под точкой (выше всех на сетке сейчас), его треугольник и
+  // веса вершин; up — куда смотрит лицо этой грани. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
+  function pinOf([x, y]) {
+    const { fin, m } = P, X = P.S.x, cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    let hit = null;
+    for (const t of m.tris) {
+      const f = fin.facets[t[3]], q = [0, 1, 2].map(k => ap(f.m, m.verts[t[k]])), d = cr(...q);
+      if (Math.abs(d) < 1e-12) continue;
+      const w = [0, cr(q[0], [x, y], q[2]) / d, cr(q[0], q[1], [x, y]) / d];
+      if (w[1] < -1e-4 || w[2] < -1e-4 || w[1] + w[2] > 1 + 1e-4) continue;
+      w[0] = 1 - w[1] - w[2];
+      const z = w.reduce((a, k, j) => a + k * X[t[j] * 3 + 2], 0);
+      if (!hit || z > hit.z + 1e-5) hit = { z, v: t.slice(0, 3), w, up: Math.sign(d) };
+    }
+    return hit;
+  }
+  function pinTo(o, e, lift) {   // поставить o на гвоздик e: на бумагу, по нормали, лицом наружу
+    const x = P.S.x, [a, b, c] = e.v.map(v => v * 3);
+    for (let j = 0; j < 3; j++) o.position.setComponent(j, e.w[0] * x[a + j] + e.w[1] * x[b + j] + e.w[2] * x[c + j]);
+    faceN.set(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]).cross(faceT.set(x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2])).normalize().multiplyScalar(e.up);
+    o.position.addScaledVector(faceN, lift); o.quaternion.setFromUnitVectors(faceZ, faceN);
+  }
+  function placeFace() {
+    faceG.clear(); faceAt = null;
+    if (!faceSpec || !P) return;
+    faceAt = faceSpec.flatMap(([x, y, r]) => { const e = pinOf([x, y]); return e ? [{ ...e, r, k: 0 }] : []; });
+    for (const _ of faceAt) faceG.add(new THREE.Mesh(faceGeo, faceMat));
+  }
+  function movePins() {   // каждый кадр: мордочка и точки едут за бумагой; мордочка появляется с отскоком
+    if (!P) return;
+    faceG.position.z = dotsG.position.z = P.mesh.position.z;
+    faceAt?.forEach((e, i) => {
+      const o = faceG.children[i]; pinTo(o, e, 0.002);
+      e.k = Math.min(1, e.k + 0.08); o.scale.setScalar(e.r * (1 + 0.35 * Math.sin(Math.PI * e.k)) * Math.min(1, e.k * 2));
+    });
+    for (const o of dotsG.children) if (o.userData.pin) { pinTo(o, o.userData.pin, 0.004); o.scale.setScalar(o.userData.k); }
   }
   const anglesOf = st => { if (!P.ang.has(st)) P.ang.set(st, creaseAngles(st, P.fin, P.m)); return P.ang.get(st); };
 
@@ -383,11 +431,11 @@ export function makeTable(canvas) {
     dotsG.clear();
     for (const m of dotMat) { m.transparent = dim; m.opacity = dim ? 0.3 : 1; m.needsUpdate = true; }
     if (!st) return;
-    const z = (stackHeight(st) + 2) * THICK + 0.003;
+    const z = (stackHeight(st) + 2) * THICK + 0.003, on = P?.fin === st;   // лист в 3D изогнут — точка садится на бумагу (гвоздик), а не висит над ней
     for (const p of pts) {   // в тесноте точка мельче, чтобы не закрыть бумагу: не больше трети расстояния до соседней
       const near = Math.min(...pts.map(q => q === p ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1])));
-      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u;
-      for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; dotsG.add(o); }
+      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u, pin = on && pinOf(p);
+      for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; o.userData = { pin, k }; dotsG.add(o); }
     }
   }
 
@@ -529,7 +577,7 @@ export function makeTable(canvas) {
   let goal = null, stand = 0, standTo = 0, foot = 0, turn = 0, aimZ = 0.5, face = 0, spin = 0, spinning = true;   // куда увести камеру; поднять ли фигурку; куда смотреть; как развернуть
   const aimAt = new THREE.Vector3();
   function render(t) {
-    simulate();
+    simulate(); movePins();
     if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
     stand += (standTo - stand) * 0.08;
     paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = -foot * stand;
@@ -645,5 +693,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, face: setFace, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }
