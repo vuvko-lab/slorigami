@@ -63,7 +63,7 @@ const EN = {
   'с подсказкой': 'with hints', 'без подсказки': 'no hints', 'Уровень {0}, {1}': 'Level {0}, {1}', ', звёзд: {0}': ', stars: {0}',
   'Сложено: {0} · журавликов {1} из 1000': 'Folded: {0} · cranes {1} of 1000', 'Пока пусто: сложи первую фигурку, и она встанет сюда': 'Empty for now: fold your first model and it will stand here',
   'Кто сложит тысячу журавликов, тому сбудется желание': 'Fold a thousand cranes and a wish comes true',
-  'Бумага «{0}». Сложить своё в ней': 'Paper “{0}”. Fold your own in it', 'Бумага «{0}». Сложить ещё раз в ней': 'Paper “{0}”. Fold it again',
+  'Бумага «{0}»': 'Paper “{0}”', 'На место': 'Put back', 'Сложить ещё раз': 'Fold again',
   'Сначала сложи что-нибудь': 'Fold something first', 'примагничено': 'snapped', 'Сложить': 'Fold',
   'Не прилипло: нажми на точку или край': 'Didn’t snap: tap a dot or an edge', 'Проверь и нажми «Сложить»': 'Check it and press Fold', '{0} на полке': '{0} is on the shelf', 'Расправь фигурку руками': 'Shape it by hand',
   'Тяни клапаны, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше': 'Drag a flap to open it, the background to turn · “To the shelf” to place it · “Undo” to keep folding', 'Переверни обратно': 'Flip back',

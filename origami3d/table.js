@@ -8,7 +8,7 @@ import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
 export const UVK = 1.25;
 const ACCENT = '#732d72';
 
-function noiseTexture() {
+export function noiseTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d'), img = g.createImageData(256, 256);
   for (let i = 0; i < img.data.length; i += 4) {
@@ -83,6 +83,100 @@ function props() {
   return g;
 }
 
+// Ретро только у фона (стол с вещами, доски полки): он рисуется в маленькую текстуру — RETRO пикселей по высоте, целое число точек
+// экрана на пиксель — и растягиваются крупными пикселями с дизерингом Байера и огрублённым цветом. Бумага и подсказки
+// идут поверх в полном разрешении, а предметы закрывают их по глубине фона, нарисованной заново в полном разрешении.
+export function makeRetro(renderer) {
+  const RETRO = 270, LEVELS = 24;
+  const rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { tex: { value: rt.texture }, size: { value: new THREE.Vector2(1, 1) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tex; uniform vec2 size; varying vec2 vUv;
+      float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+      void main() {
+        vec4 c = texture2D(tex, vUv);
+        vec3 s = sRGBTransferOETF(c).rgb;
+        float d = bayer4(floor(vUv * size)) - 0.47;
+        gl_FragColor = vec4(floor(s * ${LEVELS}.0 + d + 0.5) / ${LEVELS}.0, c.a);
+      }`,
+    depthTest: false, depthWrite: false,
+  }));
+  const postScene = new THREE.Scene(), postCam = new THREE.Camera(); postScene.add(post);
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  renderer.shadowMap.autoUpdate = false;   // тень считается один раз за кадр, в проходе фона, где бумага ещё отбрасывает тень
+  function draw({ scene, camera, back, top, paper, mats }) {   // back — фон, top — всё, что рисуется поверх в полном разрешении, paper — бумага с материалами mats
+    const seen = top.map(o => o.visible), bg = scene.background;
+    const ink = on => { for (const m of mats.values()) m.colorWrite = m.depthWrite = on; };
+    ink(false); top.forEach(o => { o.visible = false; });   // бумага невидима, но тень отбрасывает
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(rt); renderer.render(scene, camera); ink(true);
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+    renderer.autoClear = false; scene.background = null;
+    paper.visible = false; scene.overrideMaterial = depthOnly; renderer.render(scene, camera);   // глубина фона
+    scene.overrideMaterial = null; paper.visible = true; top.forEach((o, i) => { o.visible = seen[i]; });
+    const was = back.map(o => o.visible); back.forEach(o => { o.visible = false; });
+    renderer.render(scene, camera);   // бумага и подсказки
+    back.forEach((o, i) => { o.visible = was[i]; }); scene.background = bg; renderer.autoClear = true;
+  }
+  const resize = (w, h) => {
+    const k = Math.max(1, Math.round(h / RETRO));
+    rt.setSize(Math.ceil(w / k), Math.ceil(h / k)); post.material.uniforms.size.value.set(Math.ceil(w / k), Math.ceil(h / k));
+  };
+  return { draw, resize };
+}
+
+// плитка рисунка: per плиток на сторону листа (c.per из papers.js), середина листа — в середине плитки
+const texs = new Map();
+export const texOf = c => {
+  if (!texs.has(c)) {
+    const t = new THREE.CanvasTexture(c), r = (c.per ?? 2.5) / 2.5;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 16;
+    t.repeat.set(r, r * c.width / c.height); t.offset.set(0.5, 0.5);
+    texs.set(c, t);
+  }
+  return texs.get(c);
+};
+// Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
+// Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
+export const creaseInk = (heat, glow) => sh => {
+  sh.uniforms.heat = heat; sh.uniforms.glow = glow;
+  sh.vertexShader = 'attribute float edge;\nattribute float hot;\nvarying float vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
+  sh.fragmentShader = 'uniform float heat;\nuniform float glow;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * (vHot * heat + glow) * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), min(1.0, vHot * heat + glow) * 0.35);
+float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
+vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
+diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
+};
+
+// Гвоздик: точка раскладки → место на сетке. Верхний слой под точкой (выше всех на сетке сейчас), его треугольник и
+// веса вершин; up — куда смотрит лицо этой грани. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
+export function pinOf(fin, m, X, [x, y]) {
+  const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+  let hit = null;
+  for (const t of m.tris) {
+    const f = fin.facets[t[3]], q = [0, 1, 2].map(k => ap(f.m, m.verts[t[k]])), d = cr(...q);
+    if (Math.abs(d) < 1e-12) continue;
+    const w = [0, cr(q[0], [x, y], q[2]) / d, cr(q[0], q[1], [x, y]) / d];
+    if (w[1] < -1e-4 || w[2] < -1e-4 || w[1] + w[2] > 1 + 1e-4) continue;
+    w[0] = 1 - w[1] - w[2];
+    const z = w.reduce((a, k, j) => a + k * X[t[j] * 3 + 2], 0);
+    if (!hit || z > hit.z + 1e-5) hit = { z, v: t.slice(0, 3), w, up: Math.sign(d) };
+  }
+  return hit;
+}
+const faceZ = new THREE.Vector3(0, 0, 1), faceN = new THREE.Vector3(), faceT = new THREE.Vector3();
+export function pinTo(o, e, x, lift) {   // поставить o на гвоздик e: на бумагу, по нормали, лицом наружу
+  const [a, b, c] = e.v.map(v => v * 3);
+  for (let j = 0; j < 3; j++) o.position.setComponent(j, e.w[0] * x[a + j] + e.w[1] * x[b + j] + e.w[2] * x[c + j]);
+  faceN.set(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]).cross(faceT.set(x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2])).normalize().multiplyScalar(e.up);
+  o.position.addScaledVector(faceN, lift); o.quaternion.setFromUnitVectors(faceZ, faceN);
+}
+export const faceMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d', polygonOffset: true, polygonOffsetFactor: -LAYER.slope * 24, polygonOffsetUnits: -LAYER.units * 24 }), faceGeo = new THREE.CircleGeometry(1, 18);
+
 export function makeTable(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // alpha — снимок фигурки на полку без фона
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -108,43 +202,7 @@ export function makeTable(canvas) {
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
   const stuff = props(); scene.add(stuff);
 
-  // Ретро только у фона: стол и предметы рисуются в маленькую текстуру — RETRO пикселей по высоте, целое число точек
-  // экрана на пиксель — и растягиваются крупными пикселями с дизерингом Байера и огрублённым цветом. Бумага и подсказки
-  // идут поверх в полном разрешении, а предметы закрывают их по глубине фона, нарисованной заново в полном разрешении.
-  const RETRO = 270, LEVELS = 24;
-  const rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  rt.texture.colorSpace = THREE.SRGBColorSpace;
-  const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { tex: { value: rt.texture }, size: { value: new THREE.Vector2(1, 1) } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tex; uniform vec2 size; varying vec2 vUv;
-      float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
-      float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
-      void main() {
-        vec4 c = texture2D(tex, vUv);
-        vec3 s = sRGBTransferOETF(c).rgb;
-        float d = bayer4(floor(vUv * size)) - 0.47;
-        gl_FragColor = vec4(floor(s * ${LEVELS}.0 + d + 0.5) / ${LEVELS}.0, c.a);
-      }`,
-    depthTest: false, depthWrite: false,
-  }));
-  const postScene = new THREE.Scene(), postCam = new THREE.Camera(); postScene.add(post);
-  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
-  renderer.shadowMap.autoUpdate = false;   // тень считается один раз за кадр, в проходе фона, где бумага ещё отбрасывает тень
-  function draw() {
-    const top = [hintG, dot, ghostM, dotsG, board, overM], seen = top.map(o => o.visible), bg = scene.background;   // доска с дыркой — в полном разрешении
-    const ink = on => { for (const m of mats.values()) m.colorWrite = m.depthWrite = on; };
-    ink(false); top.forEach(o => { o.visible = false; });   // бумага невидима, но тень отбрасывает
-    renderer.shadowMap.needsUpdate = true;
-    renderer.setRenderTarget(rt); renderer.render(scene, camera); ink(true);
-    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-    renderer.autoClear = false; scene.background = null;
-    paper.visible = false; scene.overrideMaterial = depthOnly; renderer.render(scene, camera);   // глубина фона
-    scene.overrideMaterial = null; paper.visible = true; top.forEach((o, i) => { o.visible = seen[i]; });
-    const back = [mat, stuff], was = back.map(o => o.visible); back.forEach(o => { o.visible = false; });
-    renderer.render(scene, camera);   // бумага и подсказки
-    back.forEach((o, i) => { o.visible = was[i]; }); scene.background = bg; renderer.autoClear = true;
-  }
+  const retro = makeRetro(renderer), draw = () => retro.draw({ scene, camera, back: [mat, stuff], top: [hintG, dot, ghostM, dotsG, board, overM], paper, mats });   // доска с дыркой — в полном разрешении
 
   const fiber = noiseTexture();
   // Поделка: лист и всё, что нарисовано на нём (подсказка, точки, призрак), едут и крутятся по столу вместе.
@@ -159,32 +217,10 @@ export function makeTable(canvas) {
   // Лист — одна сетка с общими вершинами (sim.js), порваться она не может. Рука ведёт лист по шагу движка (paper.guide),
   // на выворотах положение бумаги считает физика. Порядок совпавших слоёв — по уровню в стопке (paper.levels).
   const mats = new Map(), sides = [{ color: '#fff', map: fiber }, { color: '#fff', map: fiber }];   // лицо, изнанка
-  // плитка рисунка: per плиток на сторону листа (c.per из papers.js), середина листа — в середине плитки
-  const texs = new Map(), texOf = c => {
-    if (!texs.has(c)) {
-      const t = new THREE.CanvasTexture(c), r = (c.per ?? 2.5) / 2.5;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      t.repeat.set(r, r * c.width / c.height); t.offset.set(0.5, 0.5);
-      texs.set(c, t);
-    }
-    return texs.get(c);
-  };
-  // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
-  // Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
   // hot — треугольник в клапане, который сейчас гнётся (рука тянет или сгиб доигрывает): он теплеет и мерцает, как у
   // Андрея подсвечено то, что уедет. heat — общая для всех материалов сила мерцания.
   // glow — вспышка всей поделки разом (влезла в дырку), гаснет сама
-  const heat = { value: 0 }, glow = { value: 0 };
-  const inked = sh => {
-    sh.uniforms.heat = heat; sh.uniforms.glow = glow;
-    sh.vertexShader = 'attribute float edge;\nattribute float hot;\nvarying float vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
-    sh.fragmentShader = 'uniform float heat;\nuniform float glow;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * (vHot * heat + glow) * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), min(1.0, vHot * heat + glow) * 0.35);
-  float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
-  vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
-  diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
-  };
+  const heat = { value: 0 }, glow = { value: 0 }, inked = creaseInk(heat, glow);
   const matFor = (side, lvl) => {
     const k = side + ':' + lvl;
     if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshStandardMaterial({
@@ -224,49 +260,26 @@ export function makeTable(canvas) {
   }
   // Мордочка пса и кота — на самой бумаге. Кружок держится за треугольник сетки верхней грани (веса вершин), поэтому
   // едет с бумагой: фигурка встаёт, уши отгибаются, клапан расправляют руками. pts — [[x, y, r]] в раскладке листа или null.
-  const faceG = new THREE.Group(), faceMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d', polygonOffset: true, polygonOffsetFactor: -LAYER.slope * 24, polygonOffsetUnits: -LAYER.units * 24 }), faceGeo = new THREE.CircleGeometry(1, 18);
-  const faceZ = new THREE.Vector3(0, 0, 1), faceN = new THREE.Vector3(), faceT = new THREE.Vector3();
+  const faceG = new THREE.Group();
   paper.add(faceG);
   function setFace(pts) {
     if (JSON.stringify(pts ?? null) === JSON.stringify(faceSpec)) return;   // та же мордочка — не выскакивает заново
     faceSpec = pts ?? null; placeFace();
   }
-  // Гвоздик: точка раскладки → место на сетке. Верхний слой под точкой (выше всех на сетке сейчас), его треугольник и
-  // веса вершин; up — куда смотрит лицо этой грани. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
-  function pinOf([x, y]) {
-    const { fin, m } = P, X = P.S.x, cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    let hit = null;
-    for (const t of m.tris) {
-      const f = fin.facets[t[3]], q = [0, 1, 2].map(k => ap(f.m, m.verts[t[k]])), d = cr(...q);
-      if (Math.abs(d) < 1e-12) continue;
-      const w = [0, cr(q[0], [x, y], q[2]) / d, cr(q[0], q[1], [x, y]) / d];
-      if (w[1] < -1e-4 || w[2] < -1e-4 || w[1] + w[2] > 1 + 1e-4) continue;
-      w[0] = 1 - w[1] - w[2];
-      const z = w.reduce((a, k, j) => a + k * X[t[j] * 3 + 2], 0);
-      if (!hit || z > hit.z + 1e-5) hit = { z, v: t.slice(0, 3), w, up: Math.sign(d) };
-    }
-    return hit;
-  }
-  function pinTo(o, e, lift) {   // поставить o на гвоздик e: на бумагу, по нормали, лицом наружу
-    const x = P.S.x, [a, b, c] = e.v.map(v => v * 3);
-    for (let j = 0; j < 3; j++) o.position.setComponent(j, e.w[0] * x[a + j] + e.w[1] * x[b + j] + e.w[2] * x[c + j]);
-    faceN.set(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]).cross(faceT.set(x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2])).normalize().multiplyScalar(e.up);
-    o.position.addScaledVector(faceN, lift); o.quaternion.setFromUnitVectors(faceZ, faceN);
-  }
   function placeFace() {
     faceG.clear(); faceAt = null;
     if (!faceSpec || !P) return;
-    faceAt = faceSpec.flatMap(([x, y, r]) => { const e = pinOf([x, y]); return e ? [{ ...e, r, k: 0 }] : []; });
+    faceAt = faceSpec.flatMap(([x, y, r]) => { const e = pinOf(P.fin, P.m, P.S.x, [x, y]); return e ? [{ ...e, r, k: 0 }] : []; });
     for (const _ of faceAt) faceG.add(new THREE.Mesh(faceGeo, faceMat));
   }
   function movePins() {   // каждый кадр: мордочка и точки едут за бумагой; мордочка появляется с отскоком
     if (!P) return;
     faceG.position.z = dotsG.position.z = P.mesh.position.z;
     faceAt?.forEach((e, i) => {
-      const o = faceG.children[i]; pinTo(o, e, 0.002);
+      const o = faceG.children[i]; pinTo(o, e, P.S.x, 0.002);
       e.k = Math.min(1, e.k + 0.08); o.scale.setScalar(e.r * (1 + 0.35 * Math.sin(Math.PI * e.k)) * Math.min(1, e.k * 2));
     });
-    for (const o of dotsG.children) if (o.userData.pin) { pinTo(o, o.userData.pin, 0.004); o.scale.setScalar(o.userData.k); }
+    for (const o of dotsG.children) if (o.userData.pin) { pinTo(o, o.userData.pin, P.S.x, 0.004); o.scale.setScalar(o.userData.k); }
   }
   const anglesOf = st => { if (!P.ang.has(st)) P.ang.set(st, creaseAngles(st, P.fin, P.m)); return P.ang.get(st); };
 
@@ -434,7 +447,7 @@ export function makeTable(canvas) {
     const z = (stackHeight(st) + 2) * THICK + 0.003, on = P?.fin === st;   // лист в 3D изогнут — точка садится на бумагу (гвоздик), а не висит над ней
     for (const p of pts) {   // в тесноте точка мельче, чтобы не закрыть бумагу: не больше трети расстояния до соседней
       const near = Math.min(...pts.map(q => q === p ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1])));
-      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u, pin = on && pinOf(p);
+      const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u, pin = on && pinOf(P.fin, P.m, P.S.x, p);
       for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; o.userData = { pin, k }; dotsG.add(o); }
     }
   }
@@ -585,8 +598,7 @@ export function makeTable(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h;
-    const k = Math.max(1, Math.round(h / RETRO));
-    rt.setSize(Math.ceil(w / k), Math.ceil(h / k)); post.material.uniforms.size.value.set(Math.ceil(w / k), Math.ceil(h / k));
+    retro.resize(w, h);
     camera.fov = 2 * Math.atan(Math.tan(35 * Math.PI / 360) / Math.min(1, camera.aspect)) * 180 / Math.PI;   // узкий экран: лист влезает по ширине
     camera.updateProjectionMatrix();
     placeCam();

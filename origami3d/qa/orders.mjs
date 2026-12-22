@@ -1,7 +1,7 @@
 // Независимые шаги — в любом порядке (уши и нос у пса): каждый уровень, у которого есть порядок не по рецепту, складывается
 // в этом порядке без подсказки: игра должна предложить каждый шаг, простой сгиб делается рукой. node qa/orders.mjs [id,id…]
 // Нужны сервер игры на :8765 и Chrome без окна на :9333 (как для qa/ui.mjs).
-import { open } from './cdp.mjs';
+import { parallel } from './cdp.mjs';
 import { MODELS, LEVELS } from '../models.js';
 import { sheet, step, recipeGraph } from '../paper.js';
 const U = 'http://127.0.0.1:8765/index.html?lang=ru';
@@ -26,10 +26,9 @@ function otherOrder(M) {
   return order;
 }
 const ids = process.argv[2]?.split(',') ?? LEVELS;
-let bad = 0;
-for (const id of ids) {
-  const M = MODELS[id], order = otherOrder(M);
-  if (!order || order.every((k, i) => k === i)) continue;
+const todo = ids.map(id => [id, otherOrder(MODELS[id])]).filter(([, o]) => o?.some((k, i) => k !== i)).sort(([, a], [, b]) => b.length - a.length);
+const run = list => async (open, ok) => { for (const [id, order] of list) {
+  const M = MODELS[id];
   const p = await open(U, 1280, 800); await tick(p, 5);
   await p.ev(`ori.go('play', ${LEVELS.indexOf(id)})`); await tick(p, 40);
   const log = [];
@@ -46,10 +45,9 @@ for (const id of ids) {
     log.push(`${k + 1}→${await p.ev(`ori.posOn('${id}')`)}`);
   }
   const n = M.steps.filter(s => !s.open).length, pos = await p.ev(`ori.posOn('${id}')`);
-  const good = pos === n;
-  if (!good) bad++;
-  console.log(`${good ? '✓' : '✗'} ${id}: порядок ${order.map(k => k + 1).join(' ')} — сделано ${pos} из ${n} (${log.join(', ')})`);
+  ok(`${id}: порядок ${order.map(k => k + 1).join(' ')}`, pos === n, `сделано ${pos} из ${n} (${log.join(', ')})`);
   await p.close();
-}
+} };
+const N = 4, bad = await parallel(Array.from({ length: N }, (_, i) => [`порядки ${i + 1}`, run(todo.filter((_, k) => k % N === i))]));
 console.log(bad ? `не сложилось: ${bad}` : 'все порядки складываются');
 process.exit(bad ? 1 : 0);

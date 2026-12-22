@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js",
-  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev" } }</script>
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./shelf.js": "./shelf.js?v=dev" } }</script>
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
@@ -17,11 +17,11 @@
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
   /* лоу-поли: углы срезаны, а не скруглены; тень — скос внутри (снаружи её срезал бы clip-path) */
-  .btn, .sw, #choose button, .overlay .row button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #table, #shelfNote, #shelfItems figcaption {
+  .btn, .sw, #choose button, .overlay .row button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #table, #shelfNote {
     --c: 8px; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
   }
-  #bubble, .lv, #table { --c: 12px; } #goal { --c: 14px; } .card2 { --c: 20px; } #toast, .lv canvas, #shelfNote { --c: 6px; } #shelfItems figcaption { --c: 3px; }
-  h1, h2, #hud b, .lv span, .btn, .overlay .row button, #shelfNote, #shelfItems figcaption { font-family: Tiny5, Nunito, system-ui, sans-serif; font-weight: 400 !important; letter-spacing: .03em; }   /* у Tiny5 одно начертание: жирное браузер дорисовал бы криво */
+  #bubble, .lv, #table { --c: 12px; } #goal { --c: 14px; } .card2 { --c: 20px; } #toast, .lv canvas, #shelfNote { --c: 6px; }
+  h1, h2, #hud b, .lv span, .btn, .overlay .row button, #shelfNote { font-family: Tiny5, Nunito, system-ui, sans-serif; font-weight: 400 !important; letter-spacing: .03em; }   /* у Tiny5 одно начертание: жирное браузер дорисовал бы криво */
   .btn, .overlay .row button { border: 0; background: var(--plum); color: var(--cream); padding: 0 14px; height: 44px; box-shadow: inset 0 -4px 0 rgba(7, 4, 26, .55), inset 0 2px 0 rgba(255, 255, 255, .1); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .btn:active, .overlay .row button:active { transform: translateY(2px); box-shadow: inset 0 -2px 0 rgba(7, 4, 26, .55); }
   .btn.primary, .overlay .row button.primary { background: var(--rose); color: var(--night); box-shadow: inset 0 -4px 0 var(--wine), inset 0 2px 0 rgba(255, 255, 255, .25); }
@@ -128,21 +128,17 @@
   .lv span { font-size: 17px; line-height: 1.1; color: var(--cream); font-weight: 700; }
   .lv i { font-style: normal; color: #ffd36b; letter-spacing: 1px; font-size: 14px; }
   .lv i u { text-decoration: none; color: var(--grape); }
-  #shelf { background: repeating-conic-gradient(#1d1438 0 25%, #171030 0 50%) 0 0 / 24px 24px; }   /* обои в клетку */
-  #shelfNote { background: var(--cream); color: var(--night); padding: 6px 14px; font-size: 16px; box-shadow: inset 0 -3px 0 rgba(115, 45, 114, .3); }
-  /* доски — фоном на каждый ряд во всю ширину: светлая кромка, торец, тень; под доской два кронштейна */
-  #shelfItems { --plank: linear-gradient(transparent 0 134px, #c99263 0 138px, #8a5a3c 0 148px, #5e3a25 0 152px, rgba(7, 4, 26, .45) 0 156px, transparent 0);
-    --bracket: linear-gradient(transparent 0 152px, #5e3a25 0 160px, #4a2d1c 0 168px, transparent 0);
-    width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); grid-auto-rows: 156px; row-gap: 34px; padding: 8px 0 18px;
-    background: var(--bracket) 32px 0 / 12px 190px repeat-y content-box padding-box, var(--bracket) calc(100% - 32px) 0 / 12px 190px repeat-y content-box padding-box, var(--plank) 0 0 / 100% 190px repeat-y content-box padding-box; min-height: 156px; }   /* пустая полка — тоже доска */
-  #shelfItems figure { margin: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 22px; box-sizing: border-box; cursor: pointer; }
-  #shelfItems figure:hover img { animation: wiggle .5s steps(4) ; }
-  @keyframes wiggle { 30% { transform: rotate(-6deg) translateY(-4px); } 70% { transform: rotate(5deg); } }
-  #shelfItems img { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 6px 0 rgba(7, 4, 26, .45)); }
-  #shelfItems figcaption { position: absolute; bottom: 9px; max-width: 86%; padding: 0 5px; background: var(--cream); color: var(--night); font-size: 11px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* табличка на торце */
+  #shelf { overflow: hidden; background: var(--night); } #shelfCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
+  #shelf .bar { position: absolute; inset: 0 0 auto; padding: 14px 18px; display: flex; align-items: center; gap: 16px; pointer-events: none; transition: opacity .25s; background: linear-gradient(rgba(16, 11, 39, .85) 60%, transparent); } #shelf .bar button { pointer-events: auto; }
+  #shelf h1 { font-size: 44px; text-shadow: 0 4px 0 var(--wine); }
+  #shelfNote { margin-left: auto !important; background: var(--cream); color: var(--night) !important; padding: 6px 14px; font-size: 16px !important; box-shadow: inset 0 -3px 0 rgba(115, 45, 114, .3); }
+  #shelf.held .bar { opacity: 0; } #shelf.held .bar button { pointer-events: none; }
+  #shelfCard { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; text-align: center; width: max-content; max-width: 94vw; } #shelfCard[hidden] { display: none; }
+  #shelfCard b { font: 400 34px/1 Tiny5, Nunito, sans-serif; } #shelfCard small { color: var(--peach); font-size: 15px; margin-bottom: 8px; }
 
   @media (max-height: 760px) { .card2 { padding: 12px 16px; } }
   @media (max-width: 760px) {   /* телефон */
+    #shelf .bar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; } #shelf h1 { font-size: 36px; } #shelfNote { margin: 0 !important; max-width: none !important; font-size: 14px !important; }
     #dock { gap: 6px; } #dock .btn { padding: 0 10px; }   /* док в два ряда */
     #hud b { font-size: 19px; }
     #bubble b { font-size: 17px; }
@@ -220,12 +216,11 @@
   <div id="levels"></div>
   <div class="row"><button data-go="menu" data-en="Back">Назад</button></div>
 </div></div>
-<div id="shelf" class="overlay" hidden><div class="wrap">
-  <h1>Полка</h1>
-  <p id="shelfNote"></p>
-  <div id="shelfItems"></div>
-  <div class="row"><button data-go="menu" data-en="Back">Назад</button></div>
-</div></div>
+<div id="shelf" class="overlay" hidden>
+  <canvas id="shelfCv" tabindex="0" aria-label="Полка"></canvas>
+  <div class="bar"><button class="btn" data-go="menu" data-en="Back">Назад</button><h1>Полка</h1><p id="shelfNote"></p></div>
+  <div id="shelfCard" hidden><b></b><small></small><div class="row"><button data-act="putBack">На место</button><button class="primary" data-act="refold">Сложить ещё раз</button></div></div>
+</div>
 <script type="module">import './main.js';</script>
 </body>
 </html>
