@@ -663,9 +663,10 @@ function toast(html) {
 }
 // Свой лист у каждого уровня (Кирилл, 22.12): бумага меняется от уровня к уровню, у моделей — под стать. Свои уровни — в
 // выбранной; полка «сложить ещё раз» — в той, что на снимке (nextPaper). В «Свободно» — снова выбранная игроком.
-const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'dots', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
-  blintz: 'yagasuri', ear: 'ginkgo', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
-  cup: 'dots', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', bird: 'teal', dragon: 'dragon', frog: 'foliage' };
+// лицо листа не розовое (горошек, стрелы): на розовом столе лист пропадает
+const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
+  blintz: 'dragon', ear: 'ginkgo', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
+  cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red' };
 let nextPaper = null;
 function startLevel(n, intro = false) {
   level = (n + LEVELS.length) % LEVELS.length;
