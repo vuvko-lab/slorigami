@@ -173,13 +173,14 @@ export function makeTable(canvas) {
   // Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
   // hot — треугольник в клапане, который сейчас гнётся (рука тянет или сгиб доигрывает): он теплеет и мерцает, как у
   // Андрея подсвечено то, что уедет. heat — общая для всех материалов сила мерцания.
-  const heat = { value: 0 };
+  // glow — вспышка всей поделки разом (влезла в дырку), гаснет сама
+  const heat = { value: 0 }, glow = { value: 0 };
   const inked = sh => {
-    sh.uniforms.heat = heat;
+    sh.uniforms.heat = heat; sh.uniforms.glow = glow;
     sh.vertexShader = 'attribute float edge;\nattribute float hot;\nvarying float vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
-    sh.fragmentShader = 'uniform float heat;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * vHot * heat * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), vHot * heat * 0.35);
+    sh.fragmentShader = 'uniform float heat;\nuniform float glow;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * (vHot * heat + glow) * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), min(1.0, vHot * heat + glow) * 0.35);
   float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
   vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
   diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
@@ -546,6 +547,7 @@ export function makeTable(canvas) {
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
     heat.value = P?.hotOn ? 0.45 + 0.15 * Math.sin(t * 9) : P?.flash > 0 ? P.flash : 0;
     if (P?.flash > 0) P.flash = Math.max(0, P.flash - 0.05);
+    glow.value = Math.max(0, glow.value - 0.025);
     if (!fit || standTo) controls.update();   // уровень: камера стоит
     draw();
   }
@@ -600,6 +602,7 @@ export function makeTable(canvas) {
     return c.toDataURL(type, 0.85);
   }
 
+  const flashAll = () => { glow.value = 1; };   // поделка влезла — вспыхивает вся
   // Камера плавно летит в pos («Свободно»: влёт к виду сверху-спереди)
   function flyTo(pos) { goal = new THREE.Vector3(...pos); }
   // Титул: фигурка плавно ложится обратно, камера остаётся, где была (она облетает стол)
@@ -641,5 +644,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, lieDown, flyTo, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

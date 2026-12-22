@@ -678,7 +678,7 @@ function startLevel(n, intro = false) {
 // Звёзды: влезло; заполнено на 100 %; сгибов не больше нормы. Подсказка снимает одну.
 function finishLevel(f) {
   const id = desk.id, m = model(), st = posed(desk.st, id), n = Math.max(1, 1 + (f.fill > 0.995 ? 1 : 0) + (desk.n <= par(m) ? 1 : 0) - (desk.help ? 1 : 0));
-  desk.done = true; sfx.crease();
+  desk.done = true; sfx.crease(); table.flashAll();
   if ((stars[id] || 0) < n) { stars[id] = n; store.set('origami.stars', stars); }
   redraw();
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
