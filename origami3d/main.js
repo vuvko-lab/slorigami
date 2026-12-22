@@ -85,6 +85,7 @@ function tracks(id, st = desk.st) {   // все стороны, в которы�
 }
 const track = (id, st = desk.st) => tracks(id, st)[0] ?? null;   // { i, g, gs, via?, flip? } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
+const folded = () => { const i = desk.id ? posOn(desk.id) : null; return i != null && MODELS[desk.id].steps.slice(i).every(s => s.open); };   // складывать больше нечего: лист только едет к дырке
 // Следующий шаг из места t на рецепте: в середине via — следующий его сгиб, дальше — сам шаг, который сперва
 // распрямит via (unvia); перевёрнутый лист — гора долиной с этой стороны или «переверни обратно».
 function nextStep(id, t) {
@@ -575,8 +576,8 @@ tc.addEventListener('pointerdown', ev => {
   const ring = atRing(ev), g = ring ? { p: ring.from, w: ring.from, z: table.z } : grabAt(ev);
   if (!g) return;
   const p = ring ? ring.from : grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? openings(desk.st, p) : null;
-  if (!ring && !ops?.length && (moving || !atEdge(g.p))) {   // по телу листа (или с «Двигать») — перенос, мимо бумаги и краёв — ничего
-    if (!g.h) return;
+  if (!ring && !ops?.length && (moving || folded() || !atEdge(g.p))) {   // по телу листа (сложенную или с «Двигать» — за что угодно) — перенос, мимо бумаги и краёв — ничего
+    if (!g.h && !atEdge(g.p)) return;
     const w = table.onTable(ev);
     if (!w) return;
     desk.drag = { move: true, w0: w, T0: { ...desk.T }, snapped: false };

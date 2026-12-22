@@ -657,7 +657,9 @@ export function makeTable(canvas) {
     if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
     stand += (standTo - stand) * 0.08;
     if (standTo && P) { foot = Infinity; for (let i = 0, x = P.S.x; i < x.length; i += 3) foot = Math.min(foot, x[i] * Math.sin(turn) + x[i + 1] * Math.cos(turn)); }   // тело раскрылось или бумагу потянули — нижняя точка другая, а фигурка стоит на столе
-    paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = (mat.position.z - foot) * stand;   // стоит на столе, а не на нуле листа
+    const floor = mat.position.z + (board.visible ? 0.006 : 0);   // доска с дыркой лежала у нуля, выше стола: на показе она ложится на стол, иначе низ фигурки уходил под неё
+    board.position.z = -0.003 + (floor + 0.003) * stand;
+    paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = (floor - foot) * stand;   // стоит на столе, а не на нуле листа
     if (standTo) {   // показ: фигурка встаёт там, где лежит, поворачивается к камере и медленно крутится
       if (spinning) spin += 0.005;
       piece.matrix.makeRotationZ(PT.a * (1 - stand) + (face + spin) * stand).setPosition(PT.x, PT.y, 0); piece.matrixWorldNeedsUpdate = true;
@@ -774,5 +776,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit || !!standTo; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hold, drag, drop, packed: () => (P?.soft ? pack(P.soft) : null), get soft() { return P?.soft ?? null; }, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hold, drag, drop, packed: () => (P?.soft ? pack(P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }
