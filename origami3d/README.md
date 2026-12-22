@@ -206,7 +206,8 @@ rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' page/ user@e
 - `ref/` — схема журавлика (Wikimedia, CC BY 3.0, Andrew Hudson), PDF Brother (не публиковать), развёртки Origami
   Simulator (MIT). `ref/andrey-fold-to-fit/` — версия Андрея для сравнения механик; не публиковать, это его код.
 - `qa/` — `ui.mjs` (игра вживую в Chrome), отчёты тестеров 19–20.12.
-- `vendor/` — three.js 0.187 (MIT). Для itch указать в кредитах.
+- `vendor/` — three.js 0.187 (MIT), сжат из официальных `build/three.module.js` и `three.core.js`: `esbuild three.module.js
+  --bundle --minify --format=esm --legal-comments=inline`. Для itch указать в кредитах.
 
 ## Чего нет
 

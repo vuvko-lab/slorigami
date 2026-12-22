@@ -8,11 +8,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js",
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js",
   "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./shelf.js": "./shelf.js?v=dev" } }</script>
+<!-- всё разом, а не лесенкой: модуль за модулем игра открывалась 3 с -->
+<link rel="modulepreload" href="./vendor/three.min.js"><link rel="modulepreload" href="./vendor/OrbitControls.js">
+<link rel="modulepreload" href="./main.js?v=dev"><link rel="modulepreload" href="./table.js?v=dev"><link rel="modulepreload" href="./paper.js?v=dev"><link rel="modulepreload" href="./sim.js?v=dev"><link rel="modulepreload" href="./models.js?v=dev"><link rel="modulepreload" href="./papers.js?v=dev"><link rel="modulepreload" href="./audio.js?v=dev"><link rel="modulepreload" href="./i18n.js?v=dev"><link rel="modulepreload" href="./share.js?v=dev"><link rel="modulepreload" href="./shelf.js?v=dev">
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
+  .loading > * { visibility: hidden !important; } .loading::before { content: 'Little Folds'; position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(52px, 11vw, 112px)/1 Tiny5, Nunito, sans-serif; color: var(--cream); text-shadow: 0 7px 0 var(--wine); }   /* модули ещё едут: вместо голой разметки — название */
   html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }   /* игра: протянул мышью — складка, а не выделенный текст */
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
@@ -150,7 +154,7 @@
   }
 </style>
 </head>
-<body>
+<body class="loading">
 <div id="app">
   <div id="hud">
     <button class="btn" data-act="levels" aria-label="Меню" title="Меню (Esc)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>

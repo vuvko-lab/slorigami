@@ -10,7 +10,7 @@
 <h2>Форма проекта</h2>
 <table id="f"></table>
 <h2>Описание</h2>
-<p><button id="d">Скопировать описание (HTML)</button> Вставлять в режиме исходного кода редактора. Картинки внутри берутся со example.com; если itch их не покажет, загрузить через редактор файлы ниже.</p>
+<p><button id="d">Скопировать описание (HTML)</button> Вставлять в режиме исходного кода редактора. На месте картинок стоят метки вроде [crane.gif]: вместо них загрузить через редактор файлы из списка ниже. Заголовки в тексте обычные; рисованные (h-*.png) — по желанию.</p>
 <h2>Тема (Edit theme)</h2>
 <table id="t"></table>
 <h2>Файлы</h2>
@@ -27,7 +27,9 @@
   document.addEventListener('click', ev => { if (ev.target.dataset.c) put(ev.target, ev.target.dataset.c); });
   d.onclick = async () => {
     const box = new DOMParser().parseFromString(await (await fetch('./')).text(), 'text/html').querySelector('.in');
-    for (const e of box.querySelectorAll('*')) { e.removeAttribute('class'); e.removeAttribute('loading'); if (e.tagName === 'IMG') e.setAttribute('src', new URL(e.getAttribute('src'), location.href)); }
+    for (const h of box.querySelectorAll('h2')) h.textContent = h.querySelector('img').alt;
+    for (const e of box.querySelectorAll('.two, .cast, figure, img.shot')) if (e.isConnected || box.contains(e)) { const names = [...(e.tagName === 'IMG' ? [e] : e.querySelectorAll('img'))].map(i => `[${i.getAttribute('src').split('/').pop()}]`), cap = e.querySelector('figcaption'); const q = document.createElement('p'); q.textContent = names.join(' ') + (cap ? ' ' + cap.textContent : ''); e.replaceWith(q); }
+    for (const e of box.querySelectorAll('[class]')) e.removeAttribute('class');
     put(d, box.innerHTML.trim());
   };
 </script></main></body></html>

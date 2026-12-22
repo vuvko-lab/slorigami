@@ -1155,3 +1155,4 @@ else if (hash.has('levels')) go('levels');
 else if (hash.has('shelf')) go('shelf');
 else go('menu');
 requestAnimationFrame(frame);
+document.body.classList.remove('loading');
