@@ -17,12 +17,12 @@
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
   /* лоу-поли: углы срезаны, а не скруглены; тень — скос внутри (снаружи её срезал бы clip-path) */
-  .btn, #dock select, .overlay .row button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #table, #shelfNote, #shelfItems figcaption {
+  .btn, .sw, #choose button, .overlay .row button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #table, #shelfNote, #shelfItems figcaption {
     --c: 8px; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
   }
   #bubble, .lv, #table { --c: 12px; } #goal { --c: 14px; } .card2 { --c: 20px; } #toast, .lv canvas, #shelfNote { --c: 6px; } #shelfItems figcaption { --c: 3px; }
   h1, h2, #hud b, .lv span, .btn, .overlay .row button, #shelfNote, #shelfItems figcaption { font-family: Tiny5, Nunito, system-ui, sans-serif; font-weight: 400 !important; letter-spacing: .03em; }   /* у Tiny5 одно начертание: жирное браузер дорисовал бы криво */
-  .btn, #dock select, .overlay .row button { border: 0; background: var(--plum); color: var(--cream); padding: 0 14px; height: 44px; box-shadow: inset 0 -4px 0 rgba(7, 4, 26, .55), inset 0 2px 0 rgba(255, 255, 255, .1); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn, .overlay .row button { border: 0; background: var(--plum); color: var(--cream); padding: 0 14px; height: 44px; box-shadow: inset 0 -4px 0 rgba(7, 4, 26, .55), inset 0 2px 0 rgba(255, 255, 255, .1); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .btn:active, .overlay .row button:active { transform: translateY(2px); box-shadow: inset 0 -2px 0 rgba(7, 4, 26, .55); }
   .btn.primary, .overlay .row button.primary { background: var(--rose); color: var(--night); box-shadow: inset 0 -4px 0 var(--wine), inset 0 2px 0 rgba(255, 255, 255, .25); }
   .btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -62,14 +62,13 @@
   #dock .btn.on { background: var(--mint); color: var(--night); box-shadow: inset 0 -4px 0 var(--teal); }
   #dock .btn.no { opacity: .45; }
   .spreading #dock .btn:not([data-act=undo], [data-act=toShelf]) { display: none; }   /* фигурку расправляют: только «Назад» и «На полку» */
-  #dock select { max-width: 150px; font: 800 14px Nunito, system-ui, sans-serif; }
   #toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 10px); background: var(--night); color: var(--cream); padding: 9px 16px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92%; text-align: center; }
   #toast.show { opacity: .95; transform: translate(-50%, 0); }
   #toast.bad { background: var(--wine); }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
   /* карточка поверх сцены: «Готово» */
-  .pop { position: absolute; inset: 0; display: grid; place-items: center; place-items: safe center; overflow: auto; background: rgba(16, 11, 39, .45); padding: 12px; }   /* не влезла — листается, а не уходит под кнопки */
+  .pop { position: absolute; inset: 0; display: grid; place-items: center; place-items: safe center; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--grape) transparent; background: rgba(16, 11, 39, .45); padding: 12px; }   /* не влезла — листается, а не уходит под кнопки */
   .pop[hidden] { display: none; }
   #win { place-items: end center; background: none; }   /* фигурка крутится над карточкой — её не закрываем */
   .card2 { background: var(--plum); padding: 18px 20px 16px; width: min(380px, 100%); box-sizing: border-box; text-align: center; box-shadow: inset 0 -6px 0 rgba(7, 4, 26, .5), inset 0 0 0 3px var(--grape); animation: pop .35s cubic-bezier(.3, 1.6, .5, 1); }
@@ -95,6 +94,13 @@
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
   #io h3 { margin: 16px 0 0; font-size: 16px; color: var(--orchid); }   /* «Поделиться»: имя, PDF/файл/код, открыть уровень */
   #io input, #io textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
+  #papers .card2 { width: min(800px, 100%); } #paperGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 4px 20px; } #papers h3 { margin: 10px 0 6px; font-size: 15px; color: var(--orchid); font-weight: 800; text-align: left; }
+  .sws { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sw { border: 0; padding: 3px; background: var(--night); line-height: 0; } .sw canvas { width: 40px; height: 40px; } .sw:hover { background: var(--mauve); } .sw.on { background: var(--mint); }
+  #paperBtn { width: 24px; height: 24px; }
+  #choose .card2 { width: min(620px, 100%); } #choose .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  #choose button { border: 0; background: var(--night); padding: 12px 6px 10px; font: 400 18px Tiny5, Nunito, sans-serif; color: var(--cream); transition: transform .15s; } #choose button:hover, #choose button:focus-visible { background: var(--grape); transform: translateY(-4px); }
+  #choose canvas { width: 100%; max-width: 160px; display: block; margin: 0 auto 6px; filter: drop-shadow(0 6px 0 rgba(7, 4, 26, .5)); }
   .link { background: none; border: 0; color: var(--orchid); margin-top: 10px; text-decoration: underline; }
 
   /* экраны: начало и полка */
@@ -137,7 +143,7 @@
 
   @media (max-height: 760px) { .card2 { padding: 12px 16px; } }
   @media (max-width: 760px) {   /* телефон */
-    #dock { gap: 6px; } #dock .btn { padding: 0 10px; } #dock select { max-width: 112px; }   /* док в два ряда */
+    #dock { gap: 6px; } #dock .btn { padding: 0 10px; }   /* док в два ряда */
     #hud b { font-size: 19px; }
     #bubble b { font-size: 17px; }
     /* кадр плотный, на столе «Цели» места нет: она в плашке справа (main.js, layout) */
@@ -173,6 +179,12 @@
       <button class="link" data-act="ioClose">Закрыть</button>
       <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
     </div></div>
+    <div id="papers" class="pop" hidden><div class="card2">
+      <h2>Бумага</h2>
+      <div id="paperGrid"></div>
+      <button class="link" data-act="papersClose">Закрыть</button>
+    </div></div>
+    <div id="choose" class="pop" hidden><div class="card2"><h2>Выбери лист</h2><div class="three"></div></div></div>
     <div id="toast" role="status"></div>
     <div id="loupe" hidden><canvas width="240" height="240"></canvas><span>примагничено</span></div>
     <button id="foldBtn" class="btn primary" data-act="doFold" hidden>Сложить</button>
@@ -193,7 +205,7 @@
     <button class="btn" data-act="inside" aria-pressed="false" title="Обратный сгиб (I): клапан в два слоя уходит внутрь, между слоями"><svg viewBox="0 0 24 24"><path d="M4 20 12 4l8 16"/><path d="m9 14 3 6 3-6"/></svg>Внутрь</button>
     <button class="btn" data-act="open" aria-pressed="false" title="Раскрыть (O): клапан из двух слоёв расплющивается, угол верхнего слоя поднимается лепестком"><svg viewBox="0 0 24 24"><path d="M12 20 4 9l8-5 8 5z"/><path d="M12 20V11M4 9l8 2 8-2"/></svg>Раскрыть</button>
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
-    <select id="paperSel" class="btn" aria-label="Бумага" title="Бумага: рисунок снаружи, ровный цвет внутри"></select>
+    <button class="btn" data-act="papers" title="Бумага: рисунок снаружи, ровный цвет внутри"><canvas id="paperBtn" width="48" height="48"></canvas>Бумага</button>
     <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>
     <button class="btn free-only" data-act="share" aria-label="Поделиться" title="Поделиться: PDF-инструкция, файл или код уровня; открыть чужой уровень"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg></button>
   </div>

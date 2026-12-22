@@ -1,7 +1,7 @@
 // Поделиться сложенным, как у Андрея (freestyle export/import): рецепт из «Свободно» — файлом уровня, кодом или
 // PDF-инструкцией, а потом обратно уровнем, где дырка — силуэт готовой фигурки. Уровень — шаги paper.step с листа sheet().
 // Без DOM: проверяется в node (share.test.js).
-import { MODELS } from './models.js';
+import { MODELS, SHEETS } from './models.js';
 import { turn, SYM, sheet, step, openings } from './paper.js';
 const FORMAT = 'shape-up-fold', MARK = 'SHAPE-UP-FOLD ';
 
@@ -23,8 +23,9 @@ function unpack(s) {
   return turn(m, SYM[g], SYM[gs]);
 }
 // шаги уровня, которыми складывают (paper.step): ссылки — обратно в шаги рецептов
+export const piecesOf = ({ sheet: id = 'square' }) => { if (!Object.hasOwn(SHEETS, id)) throw new Error('not a level'); return SHEETS[id].pieces; };
 export function stepsOf(data) {
-  let st = sheet();
+  let st = sheet(piecesOf(data));
   return data.steps.map(x => {
     const u = unpack(x), s = u?.op ? openings(st, u.from).find(o => o.op === u.op) : u;
     if (!s || !(st = step(st, s))) throw new Error('not a level');
@@ -32,7 +33,8 @@ export function stepsOf(data) {
   });
 }
 
-export const levelData = (name, paper, steps) => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, steps });
+// sheet — форма листа (SHEETS); квадрат не пишется
+export const levelData = (name, paper, steps, sheet = 'square') => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, ...(sheet !== 'square' && { sheet }), steps });
 
 const b64 = s => { const b = new TextEncoder().encode(s); let r = ''; for (const c of b) r += String.fromCharCode(c); return btoa(r); };
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));

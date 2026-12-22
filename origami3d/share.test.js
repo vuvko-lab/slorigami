@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf } from './share.js';
 import { sheet, step, turn, SYM, shapeKey } from './paper.js';
-import { MODELS } from './models.js';
+import { MODELS, SHEETS } from './models.js';
 
 const data = levelData('Пёс «мой»', 'red', MODELS.dog.steps.slice(0, 3));
 
@@ -50,4 +50,14 @@ test('«Раскрыть» вне рецепта едет своим шагом:
   assert.ok(back.at(-1).parts && back.at(-1).to, 'у шага есть стрелка и куски — подсказка и PDF его рисуют');
   assert.equal(shapeKey(back.reduce(step, sheet())), shapeKey(steps.reduce(step, sheet())));
   assert.throws(() => stepsOf(levelData('x', 'red', [{ op: 'petal', from: [0, -1] }])), 'на чистом листе раскрывать нечего');
+});
+
+test('форма листа: у всех площадь 2, едет в уровне, чужая — не уровень', () => {
+  const area = q => Math.abs(q.reduce((a, [x, y], i) => { const [u, w] = q[(i + 1) % q.length]; return a + x * w - u * y; }, 0)) / 2;
+  for (const [id, s] of Object.entries(SHEETS)) {
+    const st = sheet(s.pieces), data = readLevel(levelCode(levelData('x', 'red', [{ flip: true }], id)));
+    assert.ok(Math.abs(st.facets.reduce((a, f) => a + area(f.poly), 0) - 2) < 1e-9, id);
+    assert.deepEqual(piecesOf(data), s.pieces, id); assert.equal(stepsOf(data).length, 1);
+  }
+  assert.throws(() => piecesOf({ sheet: 'constructor' }));
 });

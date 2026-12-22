@@ -310,6 +310,15 @@ export const PAPERS = [
     g.putImageData(img, 0, 0);
   }) },
 ];
+// Три листа на выбор перед уровнем: задуманный для него и два случайных с рисунком, из разных групп. Стол розовый: лист,
+// у которого лицо или изнанка близки к нему, пропадает — таких не предлагаем.
+const DESK = hex('#e9a395'), seenOn = c => Math.hypot(...hex(c).map((v, k) => v - DESK[k])) > 60;
+export const bright = PAPERS.filter(p => p.tile && seenOn(p.color) && seenOn(p.solid));
+export function threeOf(own) {
+  const out = [own];
+  while (out.length < 3) { const p = bright[Math.random() * bright.length | 0]; if (!out.some(q => q === p || (q.tile && q.group === p.group))) out.push(p); }
+  return out.sort(() => Math.random() - 0.5);
+}
 export const paperById = id => PAPERS.find(p => p.id === id) || PAPERS[0];
 
 // Узор для 2D-холста в координатах листа: плитка повёрнута на 45°, как на 3D-листе (uv = ((x+y), (y−x))·UVK, сдвиг на

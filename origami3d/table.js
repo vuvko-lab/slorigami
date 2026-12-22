@@ -79,7 +79,7 @@ function props() {
     const free = (sx ? px - r >= box[2] : px + r <= box[0]) || (sy ? py - r >= box[3] : py + r <= box[1]);
     parts[i].position.set(free ? px : sx ? box[2] + r : box[0] - r, free ? py : sy ? box[3] + r : box[1] - r, 0);
   });
-  g.arrange(null);
+  g.arrange(null); g.stack = parts[3];
   return g;
 }
 
@@ -439,6 +439,24 @@ export function makeTable(canvas) {
     }
   }
 
+  // Листы, разбросанные по столу вокруг рабочего («Свободно»): часть ретро-фона, как чашка. list — [{ st, colors, at: [x, y, угол] }]
+  const looseG = new THREE.Group(); stuff.add(looseG);
+  function scatter(list) {
+    for (const o of looseG.children) { o.geometry.dispose(); o.material.dispose(); }
+    looseG.clear();
+    list?.forEach(({ st, colors, at }, i) => {
+      const f = st.facets[0], geo = new THREE.ShapeGeometry(new THREE.Shape(f.poly.map(p => new THREE.Vector2(...p)))), uv = geo.getAttribute('uv');
+      f.poly.forEach(([x, y], k) => uv.setXY(k, ...(colors.axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK])));
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(colors.tile ? { map: texOf(colors.tile), roughness: 0.92 } : { color: colors.back, roughness: 0.92 }));
+      m.position.set(at[0], at[1], 0.004 + i * 0.002); m.rotation.z = at[2]; m.receiveShadow = m.castShadow = true; m.userData.loose = i; looseG.add(m);
+    });
+  }
+  function pickLoose(ev) {   // номер листа под курсором, 'stack' — стопка, null — пустой стол или другая вещь
+    aim(ev);
+    const h = ray.intersectObject(stuff, true)[0]?.object;
+    return h?.userData.loose ?? (h?.parent === stuff.stack ? 'stack' : null);
+  }
+
   // Доска с вырезом цели (как стена с дыркой у Андрея): лежит рядом с листом и к столу привязана намертво.
   // polys — выпуклые многоугольники выреза на столе или null. Холст: тень доски на столе, сама доска, в вырезе —
   // тёмное дно с тенью от верхнего края и светлой фаской у нижнего. Многоугольники красятся по одному: у
@@ -694,5 +712,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, face: setFace, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

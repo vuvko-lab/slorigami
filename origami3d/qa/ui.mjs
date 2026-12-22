@@ -16,6 +16,7 @@ async function drag(p, A, B, wait = 90, n = 16) {
 }
 const at = (p, q) => p.ev(`ori.toScreen(${JSON.stringify(q)})`);
 const click = async (p, sel) => { await p.ev(`document.querySelector('${sel}').click()`); await tick(p, 3); };
+const takeSheet = (p, k = 1) => click(p, `#choose .three button:nth-child(${k})`);   // перед уровнем: один из трёх листов
 const shown = (p, sel) => p.ev(`!document.querySelector('${sel}').hidden`);
 const shot = async (p, name, width, height) => { const s = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } }); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
 const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open, place: s.place })))))`);
@@ -103,16 +104,21 @@ for (let i = 0; i < LEVELS.length; i++) {
 ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
 // 22.12: после победы на модели фигурка стоит в показе; «Дальше» влетал камерой в позу показа — стол сбоку, у горизонта
 {
-  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog')}, true)`); await tick(p, 30);
+  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog')}, true)`); await takeSheet(p); await tick(p, 30);
   await p.ev('ori.table.showcase(ori.desk.st, 0, true)'); await tick(p, 90);
-  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog') + 1}, true)`); await tick(p, 120);
+  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog') + 1}, true)`); await takeSheet(p); await tick(p, 120);
   const down = await p.ev('(() => { const c = ori.table.camera, t = ori.table.controls.target; return (c.position.z - t.z) / c.position.distanceTo(t); })()');
   ok('после показа фигурки следующий уровень влетает к доске: камера смотрит сверху', down > 0.9, down.toFixed(2));
 }
 
 // уровень 1: повернуть и перенести, без сгибов
 await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 20);
-ok('из списка уровней — сразу в уровень, без выбора бумаги', (await p.ev('ori.desk.id')) === 'turn');
+{
+  const names = await p.ev("[...document.querySelectorAll('#choose .three button')].map(b => b.textContent)"), open = await shown(p, '#choose');
+  await new Promise(r => setTimeout(r, 400)); await shot(p, 'choose', 1280, 800);
+  await takeSheet(p, 2); await tick(p, 80);
+  ok('перед уровнем — три разных листа на выбор; взял второй — он и лежит', open && new Set(names).size === 3 && !(await shown(p, '#choose')) && (await p.ev('ori.desk.id')) === 'turn' && (await p.ev('ori.paper().name')) === names[1], names.join(', '));
+}
 ok('уровень: вид не крутится и не приближается', await p.ev('!ori.table.controls.enabled'));
 const hole0 = await p.ev('JSON.stringify(ori.desk.hole)');
 await shot(p, 'turn', 1280, 800);
@@ -150,7 +156,9 @@ await shot(p, 'half', 1280, 800);
 ok('«Пополам»: перенёс в дырку — победа, три звезды', (await toHole(p)) && (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3, await p.ev("document.querySelector('#winText').textContent"));
 await shot(p, 'half-win', 1280, 800);
 await click(p, '[data-act=next]'); await tick(p, 20);
-ok('после «Пополам» — «Угол к углу», без окна выбора бумаги', (await p.ev('ori.desk.id')) === 'corner');
+ok('после «Пополам» — «Угол к углу», снова три листа', (await p.ev('ori.desk.id')) === 'corner' && (await shown(p, '#choose')));
+await key(p, '3'); await tick(p, 80);
+ok('лист берётся и цифрой', !(await shown(p, '#choose')));
 
 // «Угол к углу» любой диагональю: треугольник повернуть и перенести
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 120);
@@ -272,6 +280,30 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
   const n = await p.ev('ori.desk.n'); await key(p, 'o'); await drag(p, await at(p, [0.5, -0.5]), await at(p, [0, -Math.SQRT1_2]), 110);
   ok('«Раскрыть»: клапан квадрата расплющен вбок (база лягушки), рецепта на это нет', (await p.ev('ori.desk.n')) === n + 1 && (await p.ev("ori.posOn('crane')")) === null, `сгибов ${n} → ${await p.ev('ori.desk.n')}`);
   await shot(p, 'open-frog', 1280, 800);
+}
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+// форма листа в «Свободно» (Кирилл, 22.12): окно «Бумага» и листы, разбросанные по столу; прошлый лист возвращает Z
+p = await open(U + '#free', 1280, 800); await tick(p, 40);
+{
+  const calm = () => new Promise(r => setTimeout(r, 400));   // окно проявляется по настоящим часам
+  const area = () => p.ev("(() => { const q = ori.desk.st.facets.map(f => f.poly); return q.reduce((s, v) => s + Math.abs(v.reduce((a, [x, y], i) => { const [u, w] = v[(i + 1) % v.length]; return a + x * w - u * y; }, 0)) / 2, 0); })()");
+  await shot(p, 'loose', 1280, 800);
+  await click(p, '[data-act=papers]'); await calm(); await shot(p, 'papers', 1280, 800);
+  const n = await p.ev("document.querySelectorAll('#paperGrid .sws')[0].children.length");
+  await click(p, '#paperGrid .sw[title="Шестиугольник"]'); await tick(p, 40);
+  const k = await p.ev('ori.desk.st.facets[0].poly.length');
+  ok('окно «Бумага»: шесть форм; взял шестиугольник — он на столе, площадь та же', n === 6 && k === 6 && Math.abs((await area()) - 2) < 1e-6 && !(await shown(p, '#papers')), `форм ${n}, углов ${k}`);
+  const f = await p.ev("ori.desk.st.facets[0].poly.map(q => ori.desk.st.facets[0].m[0] * q[0])") && await p.ev("(() => { const f = ori.desk.st.facets[0], w = q => [f.m[0] * q[0] + f.m[1] * q[1] + f.m[4], f.m[2] * q[0] + f.m[3] * q[1] + f.m[5]]; return [w(f.poly[0]), w(f.poly[3])]; })()");
+  await drag(p, await at(p, f[0]), await at(p, f[1]), 110);
+  const folded = await p.ev('ori.desk.n');
+  const kinds = await p.ev('ori.loose().map(l => l.sheet).join()'), i = 1;   // квадрат: не та форма, что в работе
+  const L = await p.ev(`(() => { const c = document.querySelector('#table'), r = c.getBoundingClientRect(); for (let y = r.top + 20; y < r.bottom - 20; y += 12) for (let x = r.left + 20; x < r.right - 20; x += 12) if ([[0, 0], [12, 12], [-12, 12]].every(([a, b]) => ori.table.pickLoose({ clientX: x + a, clientY: y + b }) === ${i})) return [x, y]; return null; })()`);
+  await mouse(p, 'mouseMoved', ...L); await mouse(p, 'mousePressed', ...L, 1); await mouse(p, 'mouseReleased', ...L); await tick(p, 60);
+  const took = await p.ev('ori.desk.sheet'), left = await p.ev(`ori.loose()[${i}].sheet`), clean = await p.ev('ori.desk.n');
+  await shot(p, 'loose-taken', 1280, 800);
+  ok('лист со стола: нажал — он в работе, а прошлый лёг на его место', folded === 1 && took === kinds.split(',')[i] && left === 'hex' && clean === 0, `${kinds} → ${took}, на столе ${left}, сгибов было ${folded}`);
+  await key(p, 'z'); await tick(p, 20);
+  ok('Z на чистом листе возвращает прошлый со сгибами', (await p.ev('ori.desk.sheet')) === 'hex' && (await p.ev('ori.desk.n')) === 1);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 // ступенька «Внутрь»: подсказка мигает чипом; обычным сгибом не пройти, обратным — победа

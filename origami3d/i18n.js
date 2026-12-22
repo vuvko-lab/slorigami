@@ -135,7 +135,8 @@ const EN = {
   'Свой уровень: сложи так же, как в «Свободно»': 'Your level: fold it the way it was folded in Free fold',
   'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
-  'Little Folds · оригами': 'Little Folds · origami', '{0} {1} · квадратный лист, ровной стороной вверх': '{0} {1} · a square sheet, plain side up',
+  'Little Folds · оригами': 'Little Folds · origami', '{0} {1} · лист: {2}, ровной стороной вверх': '{0} {1} · sheet: {2}, plain side up',
+  'Форма листа': 'Sheet shape', 'Выбери лист': 'Pick a sheet', 'Квадрат': 'Square', 'Лист A4': 'A4 sheet', 'Лента': 'Strip', 'Шестиугольник': 'Hexagon', 'Восьмиугольник': 'Octagon',
   'Сыграть уровнем: Little Folds → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF': 'Play it as a level: Little Folds → Free fold → Share → PDF or file, and pick this PDF',
   // модели 22.12: стрела, планер, кит, пингвин, кабуто, цикада, хлопушка, машущая птица
   'Стрела': 'Dart', 'Планер': 'Glider', 'Кит': 'Whale', 'Пингвин': 'Penguin', 'Кабуто': 'Kabuto', 'Цикада': 'Cicada', 'Хлопушка': 'Popper',

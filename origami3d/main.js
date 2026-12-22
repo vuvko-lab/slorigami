@@ -2,11 +2,11 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, clash, openings } from './paper.js';
-import { MODELS, LEVELS, par, sayTurned, sayFlipped } from './models.js';
-import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
+import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
+import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
 import { t, plural, lang, setLang, translate } from './i18n.js';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf } from './share.js';
 
 const $ = s => document.querySelector(s);
 // Каким шагом получен лист: из истории «Свободно» собирается рецепт, которым делятся (share.js)
@@ -27,7 +27,7 @@ const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origa
 const custom = [].concat(store.get('origami.custom', []));
 function register(data, k) {
   const id = `my${k + 1}`;
-  MODELS[id] = { name: String(data.name).replace(/[<>&"]/g, '') || 'Origami', rot: 0, eyes: [], nose: null, steps: stepsOf(data), tip: 'Свой уровень: сложи так же, как в «Свободно»' };
+  MODELS[id] = { name: String(data.name).replace(/[<>&"]/g, '') || 'Origami', rot: 0, eyes: [], nose: null, steps: stepsOf(data), paper: piecesOf(data), tip: 'Свой уровень: сложи так же, как в «Свободно»' };
   LEVELS.push(id);
   return id;
 }
@@ -35,10 +35,10 @@ custom.forEach((d, k) => { try { register(d, k); } catch { /* уровень с�
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
 // T — где лежит поделка: координаты листа → стол (сдвиг x, y и поворот a). hole — дырка на столе, к листу не привязана.
-const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, target: null, armed: false, done: false, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold' };
+const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, target: null, armed: false, done: false, sheet: 'square', prev: null, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold' };
 const busy = () => desk.anim || desk.drag || desk.move;
 const model = () => MODELS[desk.id];   // undefined — «Свободно»
-const colors = (pp = paper, axis = !!model()?.paper) => ({ front: pp.solid, back: pp.color, tile: pp.tile?.(), axis });
+const colors = (pp = paper, axis = desk.id ? !!model()?.paper : desk.sheet !== 'square') => ({ front: pp.solid, back: pp.color, tile: pp.tile?.(), axis });
 
 // ---------- рецепт: где лист сейчас ----------
 const paths = {};
@@ -249,6 +249,7 @@ function markHint() {
   const b = $('[data-act="hint"]'), on = desk.id ? desk.hint > 0 : !!desk.target, goal = desk.id ?? desk.target;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.lastChild.textContent = desk.id ? t(['Подсказка', 'Стрелка −★', 'Скрыть'][desk.hint]) : t('Подсказка: {0}', t(MODELS[desk.target]?.name ?? 'нет'));
+  b.hidden = !desk.id && desk.sheet !== 'square';   // рецепты «Свободно» — для квадрата
   $('#goal').hidden = !goal || !!MODELS[goal].hole;   // у фигур цель — дырка, у оригами ещё и картинка готовой модели
   for (const k of KINDS) $(`[data-act="${k}"]`).hidden = !!model()?.hole;   // у фигур Андрея — только простые сгибы
   if (goal) drawFigure($('#goalCv'), goal);   // у ступеньки — она сама, не модель целиком
@@ -321,13 +322,14 @@ function ghostOf(st, s) {
   return to.length ? { from, to, at: s.to } : null;
 }
 function start(id, intro = false) {   // id — модель уровня, null — «Свободно»; intro — камера влетает (вошёл в уровень сам)
-  const st = id ? pathOf(id)[0] : sheet();   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null });
+  const st = id ? pathOf(id)[0] : sheet(SHEETS[desk.sheet].pieces);   // глава начинается со сложенного листа
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null, prev: null });
   markKind(); $('#foldBtn').hidden = true;
   layout(intro); showDesk();
 }
 function showDesk() {
   if (!desk.id) { table.hole(null); table.frame(null); }
+  scatter();
   table.model(desk.st, colors(), desk.st);
   table.resetView(TOP);
   markHint(); redraw(); placeFill();
@@ -397,6 +399,7 @@ const doFlip = () => { if (!busy() && !desk.done && desk.st) flipPiece(); };
 function undo() {
   if (desk.spread) return busy() || endSpread();   // расправляли фигурку — назад к складыванию
   if (desk.anim) settle();   // сгиб или откат ещё катится: Z не теряется, сгиб засчитывается и сразу отменяется
+  if (!busy() && !desk.done && !desk.hist.length && desk.prev) return oldSheet();
   if (busy() || desk.done || !desk.hist.length) return;
   if (desk.hist.at(-1)[2] === 'flip') { const h = desk.hist.pop(); desk.n = h[1]; return flipPiece(h); }
   const was = desk.st; [desk.st, desk.n] = desk.hist.pop();
@@ -520,7 +523,8 @@ function overPaper(ev) {
   return keyPoints(desk.st).some(k => Math.hypot(k[0] - w[0], k[1] - w[1]) < 0.09) || grabSnap(w, true) !== w;   // у кромки — тоже бумага
 }
 // решаем при нажатии, до OrbitControls (он слушает сам холст): на тачскрине наведения не бывает
-$('#stage').addEventListener('pointerdown', ev => { if (ev.target === tc && ev.isPrimary) table.leftRotates(!overPaper(ev)); }, true);
+let downAt = null;   // нажали по пустому столу: отпустили там же — это лист на столе (newSheet), а не поворот вида
+$('#stage').addEventListener('pointerdown', ev => { if (ev.target !== tc || !ev.isPrimary) return; const on = overPaper(ev); downAt = on || desk.pick ? null : [ev.clientX, ev.clientY]; table.leftRotates(!on); }, true);
 // второй палец или прерванный жест: сгиб отменяется, лист лежит как лежал
 function dropDrag() { if (desk.drag) { desk.drag = desk.preview = null; table.marker(null); table.model(desk.st, colors()); redraw(); } }
 tc.addEventListener('pointercancel', dropDrag);
@@ -659,6 +663,9 @@ addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
   if ((mode === 'shelf' || mode === 'levels') && k === 'escape') return go('menu');
   if (mode !== 'play' && mode !== 'free') return;
+  if (!$('#choose').hidden && /^[123]$/.test(k)) return $('#choose .three').children[k - 1].click();
+  if (!$('#choose').hidden && k !== 'escape') return;
+  if (k === 'escape' && !$('#papers').hidden) return act.papersClose();
   if (k === 'escape') go(mode === 'play' ? 'levels' : 'menu');
   else if (k === 'z' || k === 'я') undo();
   else if (k === 'f' || k === 'а') doFlip();
@@ -722,9 +729,11 @@ let nextPaper = null;
 function startLevel(n, intro = false) {
   level = (n + LEVELS.length) % LEVELS.length;
   const id = LEVELS[level];
-  paper = nextPaper ?? (LOOK[id] ? paperById(LOOK[id]) : paper); nextPaper = null; paperSel.value = paper.id;
+  const own = LOOK[id] ? paperById(LOOK[id]) : paper, ask = intro && !nextPaper;
+  paper = nextPaper ?? own; nextPaper = null; markPaper();
   $('#win').hidden = true;
-  start(LEVELS[level], intro);
+  start(id, intro && !ask);
+  if (ask) askPaper(own);
 }
 // Звёзды: влезло; заполнено на 100 %; сгибов не больше нормы. Подсказка снимает одну.
 function finishLevel(f) {
@@ -865,7 +874,7 @@ function spreadMove(d, ev) {
 }
 // ---------- «Поделиться» (freestyle Андрея): PDF-инструкция, файл или код уровня; открыть — свой уровень ----------
 const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
-const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe());
+const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe(), desk.sheet);
 function openShare() {
   if (busy()) return;
   const can = mode === 'free' && desk.n > 0 && !!recipe();
@@ -895,7 +904,7 @@ function copyCode() {
 function importText(text) {
   let data, steps;
   try { data = readLevel(text); steps = stepsOf(data); } catch { return toast(`<span class="bad">${t('Это не уровень Little Folds')}</span>`); }
-  try { if (!steps.reduce((a, s) => a && step0(a, s), sheet()) || !par(data)) throw 0; } catch { return toast(`<span class="bad">${t('Этот уровень не складывается')}</span>`); }
+  try { if (!steps.reduce((a, s) => a && step0(a, s), sheet(piecesOf(data))) || !par(data)) throw 0; } catch { return toast(`<span class="bad">${t('Этот уровень не складывается')}</span>`); }
   custom.push(data); store.set('origami.custom', custom);
   const id = register(data, custom.length - 1);
   go('play', LEVELS.indexOf(id));
@@ -938,14 +947,14 @@ function textIn(g, s, x, y, w, lh) {   // по словам в ширину w
 }
 async function makePdf(data) {
   await Promise.all(['72px Tiny5', '600 26px Nunito', '800 34px Nunito'].map(f => document.fonts.load(f)));
-  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet()]), n = steps.length, pp = paperById(data.paper), folds = par(data), pages = [];
+  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet(piecesOf(data))]), axis = !!data.sheet, n = steps.length, pp = paperById(data.paper), folds = par(data), pages = [];
   const page = () => { const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.fillStyle = '#fffaf5'; g.fillRect(0, 0, PW, PH); pages.push(cv); return g; };
   let g = page();
   g.textAlign = 'center'; g.fillStyle = '#331541'; g.font = '72px Tiny5, sans-serif'; g.fillText(data.name, PW / 2, 170);
   g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Little Folds · оригами'), PW / 2, 228);
-  drawState(g, sts[n], [170, 300, 900, 900], { pp });
+  drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
-  g.fillText(t('{0} {1} · квадратный лист, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов')), PW / 2, 1320);
+  g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(SHEETS[data.sheet ?? 'square'].name).toLowerCase()), PW / 2, 1320);
   g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
@@ -957,7 +966,7 @@ async function makePdf(data) {
       g.fillStyle = '#331541'; g.font = '800 34px Nunito, sans-serif'; g.fillText(s ? `${j + 1}` : '✓', x, y + 36);
       g.font = '600 26px Nunito, sans-serif'; textIn(g, s ? caption(s) : t('Готово!'), x + 56, y + 34, 460, 32);
       const hand = s?.from ? (s.parts ?? [s]).flatMap(p => [p.from, p.to]) : [];   // стрелка лепестка уходит выше фигурки — тоже в клетку
-      const { P } = drawState(g, sts[j], [x + 40, y + 110, 460, 390], { pp, more: hand });
+      const { P } = drawState(g, sts[j], [x + 40, y + 110, 460, 390], { pp, axis, more: hand });
       if (hand.length) marks(g, sts[j], s, P);
     }
   }
@@ -971,14 +980,66 @@ const act = {
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
   share: openShare, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
-  paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; },
+  paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; },
 };
 const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };
 markSound();
-const paperSel = $('#paperSel');   // бумага в «Свободно»: список по группам
-paperSel.append(...GROUPS.map((g, i) => { const o = document.createElement('optgroup'); o.label = t(g); o.append(...PAPERS.filter(pp => pp.group === i).map(pp => new Option(t(pp.name), pp.id))); return o; }));
-paperSel.value = paper.id;
-paperSel.onchange = () => { paper = paperById(paperSel.value); store.set('origami.paper', paper.id); table.model(desk.st, colors()); markHint(); paperSel.blur(); };   // blur: клавиши снова идут игре
+// ---------- бумага: окно выбора, три листа перед уровнем, листы на столе в «Свободно» ----------
+function setPaper(pp) { paper = pp; markPaper(); table.model(desk.st, colors()); markHint(); }
+function markPaper() { $('#paperBtn').getContext('2d').drawImage(cover(paper, 48), 0, 0); }
+function openPapers() {
+  if (busy()) return;
+  const box = $('#paperGrid'), card = (cv, name, on, pick) => { const b = document.createElement('button'); b.className = 'sw' + (on ? ' on' : ''); b.title = name; b.setAttribute('aria-label', name); b.append(cv); b.onclick = () => { sfx.tap(); act.papersClose(); pick(); }; return b; };
+  const copy = pp => { const c = Object.assign(document.createElement('canvas'), { width: 96, height: 96 }); c.getContext('2d').drawImage(cover(pp, 96), 0, 0); return c; };
+  const row = (name, items) => { const s = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('div'); h.textContent = name; d.className = 'sws'; d.append(...items); s.append(h, d); return s; };
+  box.replaceChildren(
+    ...(mode === 'free' ? [row(t('Форма листа'), Object.entries(SHEETS).map(([k, s]) => { const c = Object.assign(document.createElement('canvas'), { width: 96, height: 96 }); drawState(c.getContext('2d'), step0(sheet(s.pieces), { flip: true }), [8, 8, 80, 80], { axis: k !== 'square' }); return card(c, t(s.name), k === desk.sheet, () => newSheet(k, paper)); }))] : []),
+    ...GROUPS.map((g, i) => row(t(g), PAPERS.filter(pp => pp.group === i).map(pp => card(copy(pp), t(pp.name), pp === paper, () => { if (mode === 'free') store.set('origami.paper', pp.id); setPaper(pp); })))));
+  $('#papers').hidden = false;
+}
+// Перед уровнем — три листа (Кирилл, 22.12): лист той формы, какой он на уровне, рисунком вверх; выбрал — камера влетает
+function askPaper(own) {
+  const st = step0(sheet(model().paper), { flip: true });
+  $('#choose .three').replaceChildren(...threeOf(own).map(pp => {
+    const b = document.createElement('button'), c = Object.assign(document.createElement('canvas'), { width: 260, height: 260 }), n = document.createElement('span');
+    drawState(c.getContext('2d'), st, [14, 14, 232, 232], { pp, axis: !!model().paper }); n.textContent = t(pp.name); b.append(c, n);
+    b.onclick = () => { $('#choose').hidden = true; sfx.flip(); paper = pp; markPaper(); start(desk.id, true); };
+    return b;
+  }));
+  $('#choose').hidden = false;
+}
+// Листы, разбросанные по столу в «Свободно»: нажал — лист едет на середину, а прошлый чистый ложится на его место.
+// Нигде не объясняется (Кирилл: «это не очевидно должно быть»). Стопка — случайный квадрат. Сложенное не пропадает: Z.
+const LOOSE = [[1.45, 1.95, 0.5], [-1.0, 2.15, -0.35], [3.5, 0.15, 0.2], [-3.55, 0.35, 0.9], [1.35, -2.05, -0.25]];
+let loose = null;
+function scatter() {
+  if (desk.id || mode !== 'free') return table.scatter(null);
+  loose ??= ['hex', 'square', 'a4', 'tri', 'oct'].map((sheet, i) => ({ sheet, pp: bright[(i * 5 + (Math.random() * 5 | 0)) % bright.length] }));
+  table.scatter(loose.map((l, i) => ({ st: sheet(SHEETS[l.sheet].pieces), colors: colors(l.pp, l.sheet !== 'square'), at: LOOSE[i] })));
+}
+function newSheet(shape, pp, from = null) {
+  if (busy() || desk.done) return;
+  const { st, n, hist, T, sheet: was, prev } = desk, keep = { st, n, hist, T, sheet: was, prev, paper };
+  if (from !== null) loose[from] = { sheet: was, pp: paper };
+  desk.sheet = shape; paper = pp; store.set('origami.paper', pp.id); markPaper();
+  start(null); if (keep.n || keep.hist.length) desk.prev = keep;
+  sfx.flip();
+  if (from === null) return;
+  const [x, y, a] = LOOSE[from], at = e => ({ x: x * (1 - e), y: y * (1 - e), a: a * (1 - e) });
+  hideMarks(); table.place(at(0));
+  desk.move = { t: 0, dur: 0.4, f: e => table.place(at(e)), done: () => { table.place(desk.T); redraw(); } };
+}
+function oldSheet() {   // Z на чистом листе: вернуть прошлый, как лежал
+  const { paper: pp, ...was } = desk.prev;
+  Object.assign(desk, was); paper = pp; store.set('origami.paper', pp.id); markPaper(); sfx.flip();
+  showDesk();
+}
+tc.addEventListener('pointerup', ev => {
+  if (mode !== 'free' || desk.done || busy() || !ev.isPrimary || ev.button || !downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) return;
+  const k = table.pickLoose(ev);
+  if (k === 'stack') newSheet('square', bright[Math.random() * bright.length | 0]);
+  else if (k !== null) newSheet(loose[k].sheet, loose[k].pp, k);
+});
 translate(document.body); $('[data-act="lang"]').textContent = lang === 'en' ? 'RU' : 'EN';   // кнопка — на другой язык
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
@@ -1026,7 +1087,7 @@ function go(m, n, intro = false) {
   if (mode === 'free' && m !== 'free') freeDesk = { ...desk, done: false, spread: null };   // вышел из «Свободно» — лист ждёт
   mode = m;
   $('#menu').hidden = m !== 'menu'; $('#levelsScr').hidden = m !== 'levels'; $('#shelf').hidden = m !== 'shelf';
-  $('#win').hidden = true; $('#io').hidden = true;
+  for (const id of ['win', 'io', 'papers', 'choose']) $('#' + id).hidden = true;
   document.body.classList.toggle('free', m === 'free');
   document.body.classList.toggle('title', m === 'menu');
   table.controls.autoRotate = m === 'menu';
@@ -1035,7 +1096,7 @@ function go(m, n, intro = false) {
   table.resize();
   if (m === 'menu') return demoStart(true);
   if (m === 'play') return startLevel(n ?? Math.max(0, LEVELS.findIndex(id => !stars[id])), intro);
-  paper = paperById(store.get('origami.paper', 'red')); paperSel.value = paper.id;   // в «Свободно» — бумага игрока
+  paper = paperById(store.get('origami.paper', 'red')); markPaper();   // в «Свободно» — бумага игрока
   if (freeDesk) { Object.assign(desk, freeDesk); showDesk(); } else start(null);
   if (was === 'menu') { table.resetView([2.4, -3.3, 3.1]); table.flyTo(TOP); }   // с титула — камера влетает сбоку: видно, что стол объёмный
 }
@@ -1060,6 +1121,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, faceOf, fit, spinPiece, doFlip, toScreen: table.toScreen,
+  paper: () => paper, loose: () => loose,
   share: { code: () => levelCode(shareData()), pdf: async () => { let r = ''; for (const c of await makePdf(shareData())) r += String.fromCharCode(c); return btoa(r); }, add: importText } };   // для проверок и записи демо
 if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');

@@ -267,6 +267,13 @@ MODELS.whale = {
 
 // Лист A4 (1 : √2) той же площади, что ромб: полуширина PW, полувысота PH. Стоя — для самолётиков, лёжа — для хлопушки.
 const PW = Math.pow(0.125, 0.25), PH = S2 * PW, A4 = [[-PW, -PH], [PW, -PH], [PW, PH], [-PW, PH]], A4L = [[-PH, -PW], [PH, -PW], [PH, PW], [-PH, PW]];
+// Лист в «Свободно»: форма на выбор, площадь у всех одна — 2, как у ромба. Нет кусков — ромб (paper.sheet)
+const ngon = (n, turn) => { const R = Math.sqrt(4 / n / Math.sin(2 * Math.PI / n)); return [Array.from({ length: n }, (_, i) => { const a = turn + 2 * Math.PI * i / n; return [R * Math.cos(a), R * Math.sin(a)]; })]; };
+const rib = Math.SQRT1_2 / 2;
+export const SHEETS = {
+  square: { name: 'Квадрат' }, a4: { name: 'Лист A4', pieces: [A4] }, strip: { name: 'Лента', pieces: [[[-4 * rib, -rib], [4 * rib, -rib], [4 * rib, rib], [-4 * rib, rib]]] },
+  tri: { name: 'Треугольник', pieces: ngon(3, Math.PI / 2) }, hex: { name: 'Шестиугольник', pieces: ngon(6, 0) }, oct: { name: 'Восьмиугольник', pieces: ngon(8, Math.PI / 8) },
+};
 // Стрела: верхние углы к середине дважды — острый нос; пополам назад, крылья по одному до низа корпуса.
 MODELS.dart = {
   name: 'Стрела', rot: Math.PI / 2, eyes: [], nose: null, fem: true, paper: [A4], tip: 'Лист A4. Углы к середине два раза — нос острый', steps: [

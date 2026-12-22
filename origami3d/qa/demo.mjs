@@ -65,7 +65,7 @@ for (let k = 0; k < 20; k++) {
 await wait(330);                                             // финал: крылья, фигурка крутится, звёзды
 await clickAt('[data-act=levels]'); await wait(20);
 await clickAt('[data-go=free]'); await wait(30);             // «Свободно»: пёс в другой бумаге
-await p.ev("(() => { const s = document.querySelector('#paperSel'); s.value = 'ginkgo'; s.dispatchEvent(new Event('change')); })()"); await wait(20);
+await clickAt('[data-act=papers]'); await wait(30); await clickAt('#paperGrid .sw[title="Гинкго"]'); await wait(20);
 for (const s of await steps('dog')) await fold(s.from, s.to, 36, 40);
 await clickAt('[data-act=toShelf]'); await wait(150);
 await clickAt('[data-act=levels]'); await wait(16);
