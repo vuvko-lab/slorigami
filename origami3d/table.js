@@ -48,11 +48,11 @@ function props() {
   add(new THREE.TorusGeometry(0.11, 0.035, 4, 6), '#f3b5a8', [2.67, 1.15, 0.22], [Math.PI / 2, 0, 0]);
   // карандаши: шестигранник, деревянный конус и грифель
   [[-2.5, -0.6, 0.3, '#e9b949'], [-2.18, -0.72, 0.15, '#569082']].forEach(([x, y, a, col]) => {   // рядом, не друг в друге
-    const p = new THREE.Group(); p.position.set(x, y, 0.05); p.rotation.z = a; g.add(p);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), col, [0, 0, 0], [0, 0, 0], p);
-    add(new THREE.ConeGeometry(0.05, 0.16, 6), '#e8c9a0', [0, 0.63, 0], [0, 0, 0], p);
-    add(new THREE.ConeGeometry(0.018, 0.06, 6), '#331541', [0, 0.72, 0], [0, 0, 0], p);
-    add(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 6), '#cd7a87', [0, -0.6, 0], [0, 0, 0], p);
+    const p = new THREE.Group(); p.position.set(x, y, 0.043); p.rotation.z = a; g.add(p);   // лежит на грани, а не на ребре
+    add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), col, [0, 0, 0], [0, Math.PI / 6, 0], p);
+    add(new THREE.ConeGeometry(0.05, 0.16, 6), '#e8c9a0', [0, 0.63, 0], [0, Math.PI / 6, 0], p);
+    add(new THREE.ConeGeometry(0.018, 0.06, 6), '#331541', [0, 0.72, 0], [0, Math.PI / 6, 0], p);
+    add(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 6), '#cd7a87', [0, -0.6, 0], [0, Math.PI / 6, 0], p);
   });
   // стопка бумаги для следующих фигурок
   ['#569082', '#ffddcb', '#cd7a87', '#e9b949', '#732d72'].forEach((col, i) => add(new THREE.BoxGeometry(0.95, 0.95, 0.018), col, [-2.3, 1.3, 0.01 + i * 0.02], [0, 0, 0.5 + i * 0.13]));
@@ -200,7 +200,7 @@ export function makeTable(canvas) {
   scene.add(sun);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
-  const stuff = props(); scene.add(stuff);
+  const stuff = props(); stuff.position.z = mat.position.z; scene.add(stuff);   // вещи стоят на столе, а он ниже нуля: на нуле — лист
 
   const retro = makeRetro(renderer), draw = () => retro.draw({ scene, camera, back: [mat, stuff], top: [hintG, dot, ghostM, dotsG, board, overM], paper, mats });   // доска с дыркой — в полном разрешении
 
