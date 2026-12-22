@@ -697,7 +697,7 @@ export function makeTable(canvas) {
     let h = [0.591, -0.806];   // по умолчанию — справа спереди
     const v = fit ? [(fit[0] + fit[2]) / 2 - PT.x, (fit[1] + fit[3]) / 2 - PT.y] : [0, 0], L = Math.hypot(v[0], v[1]);
     if (L > 0.3) h = [v[0] / L, v[1] / L];
-    face = Math.atan2(h[1], h[0]) - Math.atan2(-0.806, 0.591); spin = -0.6;   // стол с фигуркой — как при камере справа спереди; начинает вполоборота, как на полке: сбоку раскрытое тело читается плоским
+    face = Math.atan2(h[1], h[0]) - Math.atan2(-0.806, 0.591); spin = still ? 0 : -0.6;   // стол с фигуркой — как при камере справа спереди; крутится — начинает вполоборота: сбоку раскрытое тело читается плоским
     goal = fly ? new THREE.Vector3(PT.x + h[0] * 3.7, PT.y + h[1] * 3.7, 1.6) : null; controls.enabled = true;
     if (fly) loosen(st);
     if (!frame || !fly) return;

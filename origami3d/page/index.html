@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Little Folds</title>
-<meta name="description" content="An origami puzzle. Fold the sheet until it fits the hole. AI Browser Game Jam 6, theme: Shape Up.">
-<meta property="og:title" content="Little Folds"><meta property="og:description" content="An origami puzzle. Fold the sheet until it fits the hole."><meta property="og:image" content="https://example.com/texts/little-folds/img/cover@2x.png">
+<meta name="description" content="Chill origami simulator. Fold a sheet of paper into anything you like, plus 34 small puzzles. AI Browser Game Jam 6, theme: Shape Up.">
+<meta property="og:title" content="Little Folds"><meta property="og:description" content="Chill origami simulator. Fold a sheet of paper into anything you like, plus 34 small puzzles."><meta property="og:image" content="https://example.com/texts/little-folds/img/cover@2x.png">
 <meta name="robots" content="noindex">
 <link rel="icon" href="img/f-crane.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,7 +14,7 @@
   body { margin: 0; background: #e9a395 url(img/bg.png) 50% 0 / 1920px auto repeat-y; color: #331541; font: 600 17px/1.55 Nunito, system-ui, sans-serif; image-rendering: pixelated; }
   img { height: auto; } main { max-width: 960px; margin: 0 auto; background: #fff3e6; }
   .banner { display: block; width: 100%; } .in { padding: 26px 48px 48px; }
-  #run { position: relative; aspect-ratio: 960 / 700; background: #100b27 url(img/s-fold.png) center / cover; display: grid; place-items: center; }
+  #run { position: relative; aspect-ratio: 960 / 700; background: #100b27 url(img/s-free.png) center / cover; display: grid; place-items: center; }
   #run::before { content: ''; position: absolute; inset: 0; background: rgba(16, 11, 39, .6); } #run iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #100b27; }
   #run button { position: relative; border: 0; background: #cd7a87; color: #100b27; font: 400 34px/1 Tiny5, Nunito, sans-serif; padding: 18px 34px 20px; cursor: pointer; box-shadow: inset 0 -6px 0 #732d72; } #run button:hover, #run button:focus-visible { background: #ffd36b; }
   p { margin: 0 0 14px; max-width: 66ch; } .lead { font-size: 21px; line-height: 1.45; } h2 { margin: 38px 0 12px; line-height: 0; } h2 img { image-rendering: pixelated; max-width: 100%; }
@@ -27,29 +27,33 @@
 </head>
 <body>
 <main>
-  <img class="banner" src="img/banner.png" width="960" height="360" alt="Little Folds: one sheet of paper, no scissors">
+  <img class="banner" src="img/banner.png" width="960" height="360" alt="Little Folds: chill origami simulator">
   <div id="run"><button>Run game</button></div>
   <div class="in">
-    <p class="lead">There is a sheet of paper and a hole in the board next to it. Fold the sheet until it fits, then drop it in.</p>
-    <p>The first level takes no folds at all. One of the last ones is a crane.</p>
+    <p class="lead">A desk, a cup of coffee and a sheet of paper. Fold it into anything you like, or try 34 small puzzles.</p>
     <figure><img class="shot" src="img/crane.gif" width="480" height="300" loading="lazy" alt="A red square of paper folds itself into a crane"><figcaption>A square turning into a crane, step by step. Recorded from the title screen, twice as fast.</figcaption></figure>
 
-    <h2><img src="img/h-play.png" alt="How to play"></h2>
-    <p>Grab a corner or an edge and pull it to where it should lie. The crease appears on its own. Turn the piece, flip it over, drag it by the middle into the hole. A clean fit with no extra folds and no hints is three stars.</p>
-    <p>If you get stuck, press Hint once to see where to grab, twice to see the whole step.</p>
-    <div class="two"><img src="img/s-level.png" loading="lazy" alt="Level: a red sheet and a dog-shaped hole"><img src="img/s-fold.png" loading="lazy" alt="A petal fold halfway up on the crane level"></div>
-
-    <h2><img src="img/h-inside.png" alt="What is in the box"></h2>
+    <h2><img src="img/h-free.png" alt="Free fold"></h2>
+    <p>You are not limited to the models we made. Grab any corner or edge, pull it wherever you want, and the crease appears under your hand. Fold a known model, change it halfway or invent your own. The paper has layers and thickness, so if a fold would tear it or is too thick to bend, the game says why.</p>
+    <img class="shot" src="img/s-free.png" loading="lazy" alt="Free fold: a sheet folded halfway on the desk">
     <ul>
-      <li>34 levels: 20 origami models, plus simple shapes and single tricks to learn from.</li>
-      <li>Before each level you pick one of three sheets. There are 24 papers in total.</li>
-      <li>Free fold: six sheet shapes, inside folds, squash folds and petal folds. If the paper cannot fold that way, the game says so.</li>
+      <li>Six sheets to start from: square, A4, strip, triangle, hexagon, octagon. 27 papers, from plain red to gradients and fractals.</li>
+      <li>Real origami moves: valley folds, inside reverse folds, squash folds and petal folds. That is enough to fold a crane with no recipe.</li>
+      <li>Want a guide? Pick a crane, a swan or one of seven other models as a hint, and the game shows the next fold.</li>
+      <li>When you are done, stand the model up and shape it by hand: the paper bends, opens and stays the way you left it. It goes on the shelf like that, and you can take it down and reshape it later.</li>
       <li>Share what you made as a PDF with diagrams or as a code. Your friend opens it as a level.</li>
-      <li>A shelf for everything you fold. Take a model down and turn it around. It also counts your cranes, up to a thousand.</li>
     </ul>
     <div class="cast"><img src="img/f-crane.png" alt="Crane"><img src="img/f-elephant.png" alt="Elephant"><img src="img/f-penguin.png" alt="Penguin"><img src="img/f-kabuto.png" alt="Kabuto helmet"><img src="img/f-cicada.png" alt="Cicada"><img src="img/f-hat.png" alt="Paper hat"><img src="img/f-swan.png" alt="Swan"><img src="img/f-cat.png" alt="Cat"></div>
     <img class="shot" src="img/s-shelf.png" loading="lazy" alt="The shelf with all twenty models">
-    <div class="two"><img src="img/s-pick.png" loading="lazy" alt="Picking one of three sheets"><img src="img/s-free.png" loading="lazy" alt="Free fold: a sheet folded halfway among other papers"></div>
+
+    <h2><img src="img/h-inside.png" alt="Also in the box"></h2>
+    <ul>
+      <li>34 little puzzles: fold the sheet until it fits the hole in the board. They start with no folds at all and end with a crane, a flapping bird and an elephant.</li>
+      <li>You pick one of three sheets before each puzzle.</li>
+      <li>Stuck? Press Hint once to see where to grab, twice to see the whole step.</li>
+      <li>A counter for your cranes. Fold a thousand and see what happens.</li>
+    </ul>
+    <div class="two"><img src="img/s-level.png" loading="lazy" alt="Puzzle: a red sheet and a dog-shaped hole"><img src="img/s-pick.png" loading="lazy" alt="Picking one of three sheets"></div>
 
     <h2><img src="img/h-controls.png" alt="Controls"></h2>
     <table>
@@ -57,8 +61,8 @@
       <tr><td>Drag the middle of the sheet</td><td>move it</td></tr>
       <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>turn by 45°</td></tr>
       <tr><td><kbd>F</kbd></td><td>flip over</td></tr>
-      <tr><td><kbd>I</kbd></td><td>inside reverse fold</td></tr>
-      <tr><td><kbd>O</kbd></td><td>open: squash or petal fold</td></tr>
+      <tr><td><kbd>I</kbd></td><td>inside reverse fold, the right points light up</td></tr>
+      <tr><td><kbd>O</kbd></td><td>open: squash or petal fold, same here</td></tr>
       <tr><td><kbd>H</kbd></td><td>hint</td></tr>
       <tr><td><kbd>Z</kbd></td><td>undo</td></tr>
       <tr><td>Phone and tablet</td><td>drag as usual, or tap a corner, tap the target, press Fold</td></tr>
@@ -72,7 +76,7 @@
 
     <h2><img src="img/h-credits.png" alt="Credits"></h2>
     <ul>
-      <li>Made by a team of two for AI Browser Game Jam 6. Theme: Shape Up.</li>
+      <li>Made by vuvko and ratphoon for AI Browser Game Jam 6. Theme: Shape Up.</li>
       <li>The hole in the board and the first simple shapes come from our own earlier prototype, Fold to fit.</li>
       <li>Paper simulation: bar-and-hinge model after <a href="https://origamisimulator.org">Origami Simulator</a> by Amanda Ghassaei (MIT).</li>
       <li>3D: <a href="https://threejs.org">three.js</a> (MIT). Fonts: Tiny5 and Nunito (SIL OFL).</li>
@@ -81,7 +85,7 @@
   </div>
 </main>
 <script>
-  document.querySelector('#run button').onclick = ev => { const f = document.createElement('iframe'); f.src = 'https://example.com/texts/origami-battle/?lang=en'; f.title = 'Little Folds'; f.allow = 'fullscreen; autoplay; clipboard-write'; ev.target.replaceWith(f); f.focus(); };
+  document.querySelector('#run button').onclick = ev => { const f = document.createElement('iframe'); f.src = 'https://example.com/little-folds/?lang=en'; f.title = 'Little Folds'; f.allow = 'fullscreen; autoplay; clipboard-write'; ev.target.replaceWith(f); f.focus(); };
 </script>
 </body>
 </html>
