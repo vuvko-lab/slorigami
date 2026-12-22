@@ -66,7 +66,7 @@
   #dock { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   #dock .btn.on { background: var(--mint); color: var(--night); box-shadow: inset 0 -4px 0 var(--teal); }
   #dock .btn.no { opacity: .45; }
-  .spreading #dock .btn:not([data-act=undo], [data-act=toShelf]) { display: none; }   /* фигурку расправляют: только «Назад» и «На полку» */
+  .spreading #dock .btn:not([data-act=undo], [data-act=toShelf], [data-act=share]) { display: none; }   /* фигурку расправляют: только «Назад» и «На полку» */
   #toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 10px); background: var(--night); color: var(--cream); padding: 9px 16px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92%; text-align: center; }
   #toast.show { opacity: .95; transform: translate(-50%, 0); }
   #toast.bad { background: var(--wine); }
@@ -97,8 +97,8 @@
   #winStars i:nth-child(2) { transform: translateY(-10px); }
   #winStars i.on { background: #ffd36b; transform: scale(1.15); }
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
-  #io h3 { margin: 16px 0 0; font-size: 16px; color: var(--orchid); }   /* «Поделиться»: имя, PDF/файл/код, открыть уровень */
-  #io input, #io textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
+  #ioCv { width: 180px; height: 110px; } #ioCv[hidden] { display: none; } details { width: 100%; max-width: 380px; text-align: center; } summary { list-style: none; cursor: pointer; padding: 12px 0; color: var(--orchid); font-size: 15px; text-decoration: underline; } summary::-webkit-details-marker { display: none; }
+  #io input, #io textarea, #netScr textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
   #papers .card2 { width: min(800px, 100%); } #paperGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 4px 20px; } #papers h3 { margin: 10px 0 6px; font-size: 15px; color: var(--orchid); font-weight: 800; text-align: left; }
   .sws { display: flex; flex-wrap: wrap; gap: 6px; }
   .sw { border: 0; padding: 3px; background: var(--night); line-height: 0; } .sw canvas { width: 40px; height: 40px; } .sw:hover { background: var(--mauve); } .sw.on { background: var(--mint); }
@@ -135,9 +135,10 @@
   .lv i { font-style: normal; color: #ffd36b; letter-spacing: 1px; font-size: 14px; }
   .lv i u { text-decoration: none; color: var(--grape); }
   #net { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; width: 100%; }
-  .lv.net { display: block; padding: 8px; } .lv.net .open { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; cursor: pointer; } .lv.net canvas { width: 100%; height: auto; }
-  .lv.net span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lv.net > div { display: flex; justify-content: space-between; margin: 4px -4px 0; }
-  .lv.net > div button { display: flex; align-items: center; gap: 6px; min-width: 44px; height: 40px; padding: 0 8px; border: 0; background: none; color: var(--orchid); cursor: pointer; justify-content: center; }
+  .tabs { display: flex; gap: 4px; } .tabs button { height: 40px; padding: 0 14px; border: 0; background: none; color: var(--orchid); font: 700 16px Nunito, sans-serif; cursor: pointer; border-bottom: 3px solid transparent; } .tabs .on { color: var(--cream); border-color: var(--rose); }
+  .lv.net { display: block; padding: 8px; position: relative; } .lv.net .open { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; cursor: pointer; } .lv.net canvas { width: 100%; height: auto; }
+  .lv.net span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lv.net > div { display: flex; gap: 4px; margin-top: 8px; } .lv.net .btn { flex: 1; height: 40px; padding: 0 6px; background: var(--grape); font-size: 15px; }
+  .lv.net .like, .lv.net .ln { display: flex; align-items: center; gap: 5px; min-width: 44px; height: 40px; padding: 0 6px; border: 0; background: none; color: var(--orchid); cursor: pointer; justify-content: center; } .lv.net .ln { position: absolute; right: 8px; top: 8px; color: var(--cream); }
   .lv.net svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .like b { font: 700 15px Nunito, sans-serif; } .like.on { color: #ff8b9a !important; } .like.on svg { fill: currentColor; }
   #shelf { overflow: hidden; background: var(--night); } #shelfCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
   #shelf .bar { position: absolute; inset: 0 0 auto; padding: 14px 18px; display: flex; align-items: center; gap: 16px; pointer-events: none; transition: opacity .25s; background: linear-gradient(rgba(16, 11, 39, .85) 60%, transparent); } #shelf .bar button { pointer-events: auto; }
@@ -195,16 +196,13 @@
     <div id="goal"><canvas id="goalCv" width="200" height="200"></canvas><span>Цель</span></div>
     <div id="fill" hidden><span></span><b><i></i></b></div>
     <div id="io" class="pop" hidden><div class="card2">
-      <h2>Поделиться</h2>
-      <p>PDF — схема по шагам, в нём же уровень. Файл и код тоже открываются уровнем.</p>
-      <input id="ioName" maxlength="40" aria-label="Название" autocomplete="off">
-      <div class="row"><button class="btn primary out" data-act="publish" title="Схема встанет в «Схемы»: её сложат и поставят «нравится»">Выложить всем</button></div>
-      <div class="row"><button class="btn out" data-act="pdf" title="PDF-инструкция: схема по шагам, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div>
-      <h3>Открыть уровень</h3>
-      <textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea>
-      <div class="row"><button class="btn" data-act="openFile">PDF или файл</button><button class="btn" data-act="paste">По коду</button></div>
+      <h2>Выложить в галерею</h2>
+      <canvas id="ioCv" width="360" height="220"></canvas>
+      <p id="ioNote"></p>
+      <input id="ioName" class="out" maxlength="40" aria-label="Название" autocomplete="off">
+      <div class="row"><button class="btn primary out" data-act="publish">Выложить</button></div>
+      <details><summary>Забрать себе</summary><div class="row"><button class="btn out" data-act="pdf" title="Схема по шагам для настоящей бумаги, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div><textarea id="ioOut" rows="2" readonly hidden aria-label="Код уровня"></textarea></details>
       <button class="link" data-act="ioClose">Закрыть</button>
-      <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
     </div></div>
     <div id="papers" class="pop" hidden><div class="card2">
       <h2>Бумага</h2>
@@ -234,12 +232,12 @@
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <button class="btn" data-act="papers" title="Бумага: рисунок снаружи, ровный цвет внутри"><canvas id="paperBtn" width="48" height="48"></canvas>Бумага</button>
     <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>
-    <button class="btn free-only" data-act="share" aria-label="Поделиться" title="Поделиться: PDF-инструкция, файл или код уровня; открыть чужой уровень"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg></button>
+    <button class="btn free-only" data-act="share" title="Выложить фигурку в галерею, забрать PDF или файл"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg>Выложить</button>
   </div>
 </div>
 <div id="menu" class="overlay"><div class="title">
   <h1>Little Folds</h1>
-  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="net">Схемы</button><button class="btn big" data-go="shelf">Полка</button></nav>
+  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="net">Галерея</button><button class="btn big" data-go="shelf">Полка</button></nav>
   <button class="btn full" data-act="full" aria-label="Во весь экран" title="Во весь экран"><svg viewBox="0 0 24 24"><path class="w" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="x" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <button class="btn lang" data-act="lang" aria-label="Language / Язык">EN</button>
 </div></div>
@@ -249,11 +247,15 @@
   <div class="row"><button data-go="menu" data-en="Back">Назад</button></div>
 </div></div>
 <div id="netScr" class="overlay" hidden><div class="wrap">
-  <h1>Схемы</h1>
-  <div class="row"><button data-sort="top">Любимые</button><button data-sort="new">Новые</button></div>
+  <h1>Галерея</h1>
+  <p>Фигурки других игроков. Выбери и сложи такую же</p>
+  <div class="row"><button class="primary" data-act="mine">+ Выложить свою</button></div>
+  <div class="tabs"><button data-sort="top">Любимые</button><button data-sort="new">Новые</button></div>
   <div id="net"></div>
   <p id="netNote"></p>
   <div class="row"><button id="netMore" hidden>Ещё</button><button data-go="menu" data-en="Back">Назад</button></div>
+  <details><summary>Открыть из файла или по коду</summary><textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea><div class="row"><button data-act="openFile">PDF или файл</button><button data-act="paste">По коду</button></div></details>
+  <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
 </div></div>
 <div id="shelf" class="overlay" hidden>
   <canvas id="shelfCv" tabindex="0" aria-label="Полка"></canvas>

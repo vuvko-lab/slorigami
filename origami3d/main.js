@@ -29,7 +29,7 @@ const store = {   // хранилище бывает закрыто или ис�
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origami.shelf', [])).filter(x => typeof x?.id === 'string');
-// Свои уровни — открытые через «Поделиться»: лежат в localStorage, в меню идут после основных
+// Свои уровни — открытые из файла или по коду (галерея): лежат в localStorage, в меню идут после основных
 const custom = [].concat(store.get('origami.custom', []));
 function register(data, id) {
   MODELS[id] = { name: String(data.name).replace(/[<>&"]/g, '') || 'Origami', rot: 0, eyes: [], nose: null, steps: stepsOf(data), paper: piecesOf(data), tip: 'Свой уровень: сложи так же, как в «Свободно»' };
@@ -240,7 +240,7 @@ function say() {
   const m = model(), h = hintAt(), M = h && MODELS[h.id], tr = h?.s && track(h.id), k0 = tr && unturn(tr.g);   // как повёрнут лист против рецепта
   const t0 = tr?.flip ? [-k0[0], -k0[1], k0[2], k0[3]] : k0;   // перевёрнут — ещё и отражён
   const c = Math.round(Math.cos(desk.T.a)), sn = Math.round(Math.sin(desk.T.a)), tk = t0 && Math.abs(c) + Math.abs(sn) === 1 ? [c * t0[0] - sn * t0[2], c * t0[1] - sn * t0[3], sn * t0[0] + c * t0[2], sn * t0[1] + c * t0[3]] : t0;   // и поделка на столе (на 45° — слова как есть)
-  $('#lvNum').textContent = m ? (m.net ? t('Общая схема') : t('Уровень {0} из {1}', level + 1, LEVELS.filter(id => !MODELS[id].net).length)) : t('Свободно');
+  $('#lvNum').textContent = m ? (m.net ? t('Из галереи') : t('Уровень {0} из {1}', level + 1, LEVELS.filter(id => !MODELS[id].net).length)) : t('Свободно');
   $('#lvName').textContent = t(m ? m.name : desk.spread?.name ?? 'Своя модель');
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? 'Переверни лист: F или мигающая кнопка' : desk.co?.btn ? 'Поверни лист: Q, E или мигающая кнопка' : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
@@ -800,7 +800,7 @@ function showWin(n) {
   $('#winTitle').textContent = m.hole || m.stage ? t('Влезло!') : t(M.fem ? '{0} готова!' : M.neut ? '{0} готово!' : '{0} готов!', t(M.name));
   $('#winText').textContent = t('{0} {1} при норме {2} · {3}', desk.n, plural(desk.n, 'сгиб', 'сгиба', 'сгибов'), k, t(desk.help ? 'с подсказкой' : 'без подсказки'));
   $('#winFact').innerHTML = m.hole || m.stage || !M.fact ? '' : (M === MODELS.crane && wish()) || t(M.fact); $('#winFact').hidden = !$('#winFact').textContent;   // одна фраза о модели, не у всех
-  $('[data-act="next"]').textContent = t(m.net ? 'К схемам' : nextLevel() < 0 ? 'На полку' : 'Дальше');
+  $('[data-act="next"]').textContent = t(m.net ? 'В галерею' : nextLevel() < 0 ? 'На полку' : 'Дальше');
   $('#winLike').hidden = !m.net; if (m.net) { $('#winLike').dataset.like = m.net; markLike(m.net, m.likes); }
   [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; if (i < n) sfx.star(i); }, 450 + i * 260); });
   $('#win').hidden = false;
@@ -894,14 +894,16 @@ function endSpread() {
   desk.spread = null; desk.done = false;
   table.resetView(TOP); table.model(desk.st, colors()); redraw();
 }
-// ---------- «Поделиться» (freestyle Андрея): PDF-инструкция, файл или код уровня; открыть — свой уровень ----------
+// ---------- «Выложить»: в галерею; себе — PDF-инструкция, файл или код уровня (freestyle Андрея) ----------
 const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
 const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe(), desk.sheet);
 function openShare() {
   if (busy()) return;
   const can = mode === 'free' && desk.n > 0 && !!recipe();
   for (const b of document.querySelectorAll('#io .out')) b.disabled = !can;
-  $('#ioName').placeholder = t('Моя фигурка'); $('#ioCode').placeholder = t('Код уровня');
+  $('#ioName').placeholder = t('Название'); $('#ioOut').hidden = true; $('#io details').open = false;
+  $('#ioNote').textContent = t(can ? 'Её увидят все: смогут сложить и поставить сердечко' : desk.n ? 'Эту фигурку выложить не получится' : 'Сначала сложи что-нибудь');
+  $('#ioCv').hidden = !can; const g = $('#ioCv').getContext('2d'); g.clearRect(0, 0, 360, 220); if (can) drawState(g, desk.st, [20, 10, 320, 200], { pp: paper, axis: desk.sheet !== 'square' });
   $('#io').hidden = false;
 }
 function save(name, blob) {
@@ -918,7 +920,7 @@ async function exportAs(kind) {
   try { save(fileName(d, 'pdf'), new Blob([await makePdf(d)], { type: 'application/pdf' })); } finally { b.disabled = false; b.textContent = was; }
 }
 function copyCode() {
-  const code = levelCode(shareData()), box = $('#ioCode'), fail = () => { box.value = code; box.select(); toast(t('Скопируй код из поля')); };
+  const code = levelCode(shareData()), box = $('#ioOut'), fail = () => { box.hidden = false; box.value = code; box.select(); toast(t('Скопируй код из поля')); };
   if (!navigator.clipboard) return fail();
   navigator.clipboard.writeText(code).then(() => toast(t('Код уровня скопирован')), fail);
 }
@@ -962,7 +964,7 @@ function copyLink(id) {
 }
 async function buildNet(from = 0) {
   const n = ++netAsk, box = $('#net'), note = $('#netNote'), say = s => { note.textContent = s && t(s); note.hidden = !s; };
-  for (const b of document.querySelectorAll('[data-sort]')) b.classList.toggle('primary', b.dataset.sort === netSort);
+  for (const b of document.querySelectorAll('[data-sort]')) b.classList.toggle('on', b.dataset.sort === netSort);
   if (!from) box.replaceChildren();
   say('Загружаю…'); $('#netMore').hidden = true;
   let r; try { r = await net.list(netSort, from); } catch { return n === netAsk && say('Нет связи'); }
@@ -970,12 +972,13 @@ async function buildNet(from = 0) {
   for (const x of r.list) try {
     const st = stepsOf(x.data).reduce(step0, sheet(piecesOf(x.data))), k = par(x.data), el = document.createElement('div');
     el.className = 'lv net';
-    el.innerHTML = `<button class="open"><canvas width="240" height="200"></canvas><span></span><small>${k} ${plural(k, 'сгиб', 'сгиба', 'сгибов')}</small></button><div><button class="like" data-like="${x.id}" aria-label="${t('Нравится')}">${$('#winLike svg').outerHTML}<b></b></button><button data-link="${x.id}" aria-label="${t('Ссылка')}" title="${t('Ссылка')}"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg></button></div>`;
+    const link = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>';
+    el.innerHTML = `<button class="open"><canvas width="240" height="200"></canvas><span></span><small>${k} ${plural(k, 'сгиб', 'сгиба', 'сгибов')}</small></button><div><button class="btn open2">${t('Сложить')}</button><button class="like" data-like="${x.id}" aria-label="${t('Нравится')}">${$('#winLike svg').outerHTML}<b></b></button></div><button class="ln" data-link="${x.id}" aria-label="${t('Скопировать ссылку')}" title="${t('Скопировать ссылку')}">${link}</button>`;
     drawState(el.querySelector('canvas').getContext('2d'), st, [20, 16, 200, 168], { pp: paperById(x.data.paper), axis: !!x.data.sheet });
-    el.querySelector('span').textContent = x.data.name; el.querySelector('.open').onclick = () => { sfx.tap(); openNet(x); };
+    el.querySelector('span').textContent = x.data.name; for (const b of el.querySelectorAll('.open, .open2')) b.onclick = () => { sfx.tap(); openNet(x); };
     box.append(el); markLike(x.id, x.likes);
   } catch { /* не складывается этой версией игры — не показываем */ }
-  say(box.children.length ? '' : 'Пока пусто. Сложи своё в «Свободно» и выложи первым');
+  say(box.children.length ? '' : 'Пока пусто. Будь первым');
   $('#netMore').hidden = !r.more; $('#netMore').onclick = () => buildNet(from + r.list.length);
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-like], [data-link], [data-sort]'), d = b?.dataset; if (!d) return; sfx.tap(); if (d.like) like(d.like); else if (d.link) copyLink(d.link); else { netSort = d.sort; buildNet(); } });
@@ -1024,7 +1027,7 @@ async function makePdf(data) {
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(SHEETS[data.sheet ?? 'square'].name).toLowerCase()), PW / 2, 1320);
-  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Галерея» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
     g.textAlign = 'left'; g.font = '40px Tiny5, sans-serif'; g.fillText(data.name, 60, 80);
@@ -1048,7 +1051,7 @@ const act = {
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
-  share: openShare, publish, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
+  share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Выложить»')); }, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, putBack: () => shelf3d.put(),
 };
 // выключатель звука — на каждом экране: музыка играет уже с титула

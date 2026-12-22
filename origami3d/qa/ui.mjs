@@ -76,7 +76,7 @@ let p;
 // меню: уровни Андрея и оригами, боя нет; звёзды с прошлых прогонов стёрты — «Играть» ведёт на первый уровень
 p = await open(U, 1280, 800); await p.ev("localStorage.removeItem('origami.stars')"); await p.close();
 p = await open(U, 1280, 800); await tick(p, 10);
-ok('титул: название и четыре кнопки — «Играть», «Свободно», «Схемы», «Полка»; журавлик складывается сам', (await p.ev("[...document.querySelectorAll('#menu nav .btn')].map(b => b.textContent).join()")) === 'Играть,Свободно,Схемы,Полка' && await p.ev("!!document.querySelector('#menu h1')?.textContent.trim()"));
+ok('титул: название и четыре кнопки — «Играть», «Свободно», «Галерея», «Полка»; журавлик складывается сам', (await p.ev("[...document.querySelectorAll('#menu nav .btn')].map(b => b.textContent).join()")) === 'Играть,Свободно,Галерея,Полка' && await p.ev("!!document.querySelector('#menu h1')?.textContent.trim()"));
 await shot(p, 'title', 1280, 800);
 await click(p, '[data-go=levels]'); await tick(p, 5);
 ok(`«Играть» — список: ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
@@ -365,7 +365,7 @@ const WING = `(() => { const S = ori.table.soft, V = [...new Set(S.m.tris.filter
 const gone = (a, b) => Math.max(...a.x.map((p, i) => Math.hypot(...p.map((v, k) => v - b.x[i][k]))));
 // «На полку» (Кирилл, 21.12): фигурка встаёт, её расправляют руками — крыло тянется, тело не берётся
 await click(p, '[data-act=toShelf]'); await tick(p, 120);
-ok('«На полку»: журавлик встал, его можно расправить, лишних кнопок нет', (await p.ev('!!ori.desk.spread')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Расправь фигурку руками' && (await p.ev("[...document.querySelectorAll('#dock .btn')].filter(b => b.offsetParent).map(b => b.dataset.act).join()")) === 'undo,toShelf');
+ok('«На полку»: журавлик встал, его можно расправить, из кнопок — «Назад», «На полку», «Выложить»', (await p.ev('!!ori.desk.spread')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Расправь фигурку руками' && (await p.ev("[...document.querySelectorAll('#dock .btn')].filter(b => b.offsetParent).map(b => b.dataset.act).join()")) === 'undo,toShelf,share');
 {
   const w0 = await p.ev(WING);
   if (w0.at) await drag(p, w0.at, [w0.at[0], w0.at[1] - 60], 60);
