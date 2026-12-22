@@ -240,7 +240,7 @@ function say() {
   const m = model(), h = hintAt(), M = h && MODELS[h.id], tr = h?.s && track(h.id), k0 = tr && unturn(tr.g);   // как повёрнут лист против рецепта
   const t0 = tr?.flip ? [-k0[0], -k0[1], k0[2], k0[3]] : k0;   // перевёрнут — ещё и отражён
   const c = Math.round(Math.cos(desk.T.a)), sn = Math.round(Math.sin(desk.T.a)), tk = t0 && Math.abs(c) + Math.abs(sn) === 1 ? [c * t0[0] - sn * t0[2], c * t0[1] - sn * t0[3], sn * t0[0] + c * t0[2], sn * t0[1] + c * t0[3]] : t0;   // и поделка на столе (на 45° — слова как есть)
-  $('#lvNum').textContent = m ? (m.net ? t('Из галереи') : t('Уровень {0} из {1}', level + 1, LEVELS.filter(id => !MODELS[id].net).length)) : t('Свободно');
+  $('#lvNum').textContent = m ? (m.net ? t('Из интернета') : t('Уровень {0} из {1}', level + 1, LEVELS.filter(id => !MODELS[id].net).length)) : t('Свободно');
   $('#lvName').textContent = t(m ? m.name : desk.spread?.name ?? 'Своя модель');
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? 'Переверни лист: F или мигающая кнопка' : desk.co?.btn ? 'Поверни лист: Q, E или мигающая кнопка' : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
@@ -800,7 +800,7 @@ function showWin(n) {
   $('#winTitle').textContent = m.hole || m.stage ? t('Влезло!') : t(M.fem ? '{0} готова!' : M.neut ? '{0} готово!' : '{0} готов!', t(M.name));
   $('#winText').textContent = t('{0} {1} при норме {2} · {3}', desk.n, plural(desk.n, 'сгиб', 'сгиба', 'сгибов'), k, t(desk.help ? 'с подсказкой' : 'без подсказки'));
   $('#winFact').innerHTML = m.hole || m.stage || !M.fact ? '' : (M === MODELS.crane && wish()) || t(M.fact); $('#winFact').hidden = !$('#winFact').textContent;   // одна фраза о модели, не у всех
-  $('[data-act="next"]').textContent = t(m.net ? 'В галерею' : nextLevel() < 0 ? 'На полку' : 'Дальше');
+  $('[data-act="next"]').textContent = t(m.net ? 'Выбрать ещё' : nextLevel() < 0 ? 'На полку' : 'Дальше');
   $('#winLike').hidden = !m.net; if (m.net) { $('#winLike').dataset.like = m.net; markLike(m.net, m.likes); }
   [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; if (i < n) sfx.star(i); }, 450 + i * 260); });
   $('#win').hidden = false;
@@ -937,7 +937,7 @@ function importText(text) {
 // ---------- общие схемы (net.js): выложить своё, складывать чужое, «нравится» ----------
 const liked = new Set(store.get('origami.liked', [])), plain = s => String(s).replace(/[<>&"]/g, '');
 let netSort = 'top', netAsk = 0;
-const why = e => `<span class="bad">${t({ 400: 'Схема слишком длинная', 413: 'Схема слишком длинная', 429: 'Слишком часто, подожди минуту', 507: 'Галерея заполнена' }[e.status] ?? 'Нет связи')}</span>`;
+const why = e => `<span class="bad">${t({ 400: 'Схема слишком длинная', 413: 'Схема слишком длинная', 429: 'Слишком часто, подожди минуту', 507: 'Место закончилось' }[e.status] ?? 'Нет связи')}</span>`;
 async function publish() {
   const d = shareData(), b = $('#io [data-act=publish]');
   b.disabled = true;
@@ -1028,7 +1028,7 @@ async function makePdf(data) {
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(SHEETS[data.sheet ?? 'square'].name).toLowerCase()), PW / 2, 1320);
-  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Галерея» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Интернет» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
     g.textAlign = 'left'; g.font = '40px Tiny5, sans-serif'; g.fillText(data.name, 60, 80);

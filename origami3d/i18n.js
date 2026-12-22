@@ -129,10 +129,10 @@ const EN = {
   'Переверни: следующая складка — назад': 'Flip it over: the next fold goes behind', 'Переверни лист: F или мигающая кнопка': 'Flip the sheet: F or the blinking button',
   'Поверни лист: Q, E или мигающая кнопка': 'Turn the sheet: Q, E or the blinking button', 'Сложи пополам': 'Fold in half', 'Нос: нижний кончик вверх': 'Nose: the bottom tip up',
   'Треугольник': 'Triangle',
-  'Галерея': 'Gallery', 'Фигурки других игроков. Выбери и сложи такую же': 'Folded by other players. Pick one and fold it too', '+ Выложить свою': '+ Publish mine', 'Выложить': 'Publish', 'Выложить в галерею': 'Publish to the Gallery', 'Выложить фигурку в галерею, забрать PDF или файл': 'Publish to the Gallery, or get a PDF or a file',
-  'Её увидят все: смогут сложить и поставить сердечко': 'Everyone will see it, fold it and can like it', 'Эту фигурку выложить не получится': 'This one can’t be published', 'Сложи фигурку и нажми «Готово»': 'Fold something, then press Done', 'Готово': 'Done', 'Чужие оригами': 'Others’ origami', 'Выложить свою': 'Publish mine', 'Слишком часто, подожди минуту': 'Too often, wait a minute', 'Галерея заполнена': 'The Gallery is full',
+  'Интернет': 'Online', 'Фигурки других игроков. Выбери и сложи такую же': 'Folded by other players. Pick one and fold it too', '+ Выложить свою': '+ Publish mine', 'Выложить': 'Publish', 'Выложить в интернет': 'Publish online', 'Выложить фигурку в интернет, забрать PDF или файл': 'Publish online, or get a PDF or a file',
+  'Её увидят все: смогут сложить и поставить сердечко': 'Everyone will see it, fold it and can like it', 'Эту фигурку выложить не получится': 'This one can’t be published', 'Сложи фигурку и нажми «Готово»': 'Fold something, then press Done', 'Готово': 'Done', 'Выложить свою': 'Publish mine', 'Слишком часто, подожди минуту': 'Too often, wait a minute', 'Место закончилось': 'No space left',
   'Готово: фигурка встаёт, её можно расправить, поставить на полку и выложить': 'Done: the figure stands up; shape it, put it on the shelf or publish it', 'Забрать себе': 'Keep a copy',
-  'Схема по шагам для настоящей бумаги, в ней же уровень': 'Step-by-step instructions for real paper, with the level inside', 'Открыть из файла или по коду': 'Open from a file or code', 'Скопировать ссылку': 'Copy link', 'Любимые': 'Loved', 'Новые': 'New', 'Ещё': 'More', 'Из галереи': 'From the Gallery', 'В галерею': 'Gallery', 'Нравится': 'Like', 'Ссылка скопирована': 'Link copied',
+  'Схема по шагам для настоящей бумаги, в ней же уровень': 'Step-by-step instructions for real paper, with the level inside', 'Открыть из файла или по коду': 'Open from a file or code', 'Скопировать ссылку': 'Copy link', 'Любимые': 'Loved', 'Новые': 'New', 'Ещё': 'More', 'Из интернета': 'Online', 'Выбрать ещё': 'Pick another', 'Нравится': 'Like', 'Ссылка скопирована': 'Link copied',
   '«{0}» теперь видят все': '“{0}” is up for everyone', 'Загружаю…': 'Loading…', 'Нет связи': 'No connection', 'Схема слишком длинная': 'This fold is too long',
   'Пока пусто. Будь первым': 'Nothing here yet. Be the first',
   
@@ -147,7 +147,7 @@ const EN = {
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
   'Little Folds · оригами': 'Little Folds · origami', '{0} {1} · лист: {2}, ровной стороной вверх': '{0} {1} · sheet: {2}, plain side up',
   'Форма листа': 'Sheet shape', 'Выбери лист': 'Pick a sheet', 'Квадрат': 'Square', 'Лист A4': 'A4 sheet', 'Лента': 'Strip', 'Шестиугольник': 'Hexagon', 'Восьмиугольник': 'Octagon',
-  'Сыграть уровнем: Little Folds → «Галерея» → «Открыть из файла», и выбери этот PDF': 'Play it as a level: Little Folds → Gallery → Open from a file, and pick this PDF',
+  'Сыграть уровнем: Little Folds → «Интернет» → «Открыть из файла», и выбери этот PDF': 'Play it as a level: Little Folds → Online → Open from a file, and pick this PDF',
   // модели 22.12: стрела, планер, кит, пингвин, кабуто, цикада, хлопушка, машущая птица
   'Стрела': 'Dart', 'Планер': 'Glider', 'Кит': 'Whale', 'Пингвин': 'Penguin', 'Кабуто': 'Kabuto', 'Цикада': 'Cicada', 'Хлопушка': 'Popper',
   'Машущая птица': 'Flapping bird',

@@ -153,6 +153,8 @@
   #nogl { position: fixed; z-index: 50; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(420px, 86vw); padding: 16px 20px; background: var(--cream); color: var(--night); font-weight: 800; text-align: center; } #nogl[hidden] { display: none; }
   @media (max-height: 760px) { .card2 { padding: 12px 16px; } }
   @media (min-width: 900px) { #win { place-items: end; } #win .card2 { width: 330px; } }   /* сбоку: фигурку в это время расправляют руками, посередине карточка её закрывала */
+  @media (min-width: 761px) and (min-height: 481px) { #dock { flex-wrap: nowrap; gap: 6px; } #dock .btn { padding: 0 8px; min-width: 40px; white-space: nowrap; } }   /* док в один ряд */
+  @media (min-width: 761px) and (max-width: 1179px) and (min-height: 481px) { #dock .btn { flex-direction: column; gap: 2px; height: 52px; min-width: 48px; font-size: 13px; letter-spacing: 0; } }   /* узко: подпись под значком */
   @media (max-width: 760px) {   /* телефон */
     #shelf .bar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; } #shelf h1 { font-size: 36px; } #shelfNote { order: 1; margin: 0 !important; max-width: none !important; font-size: 14px !important; } #shelf .bar [data-act="sound"] { margin-left: auto; }
     #menu nav { display: grid; grid-template-columns: 1fr 1fr; } #menu nav .btn { min-width: 128px; padding: 0 8px; white-space: nowrap; font-size: clamp(16px, 5vw, 21px); }   /* два на два: столбик закрывал лист */
@@ -197,7 +199,7 @@
     <div id="goal"><canvas id="goalCv" width="200" height="200"></canvas><span>Цель</span></div>
     <div id="fill" hidden><span></span><b><i></i></b></div>
     <div id="io" class="pop" hidden><div class="card2">
-      <h2>Выложить в галерею</h2>
+      <h2>Выложить в интернет</h2>
       <canvas id="ioCv" width="360" height="220"></canvas>
       <p id="ioNote"></p>
       <input id="ioName" class="out" maxlength="40" aria-label="Название" autocomplete="off">
@@ -233,12 +235,12 @@
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <button class="btn" data-act="papers" title="Бумага: рисунок снаружи, ровный цвет внутри"><canvas id="paperBtn" width="48" height="48"></canvas>Бумага</button>
     <button class="btn free-only" data-act="toShelf" title="Готово: фигурка встаёт, её можно расправить, поставить на полку и выложить"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg><span class="fin">Готово</span><span class="put">На полку</span></button>
-    <button class="btn primary free-only" data-act="share" title="Выложить фигурку в галерею, забрать PDF или файл"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg>Выложить свою</button>
+    <button class="btn primary free-only" data-act="share" title="Выложить фигурку в интернет, забрать PDF или файл"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg>Выложить свою</button>
   </div>
 </div>
 <div id="menu" class="overlay"><div class="title">
   <h1>Little Folds</h1>
-  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="net">Чужие оригами</button><button class="btn big" data-go="shelf">Полка</button></nav>
+  <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Свободно</button><button class="btn big" data-go="net">Интернет</button><button class="btn big" data-go="shelf">Полка</button></nav>
   <button class="btn full" data-act="full" aria-label="Во весь экран" title="Во весь экран"><svg viewBox="0 0 24 24"><path class="w" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="x" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <button class="btn lang" data-act="lang" aria-label="Language / Язык">EN</button>
 </div></div>
@@ -248,7 +250,7 @@
   <div class="row"><button data-go="menu" data-en="Back">Назад</button></div>
 </div></div>
 <div id="netScr" class="overlay" hidden><div class="wrap">
-  <h1>Галерея</h1>
+  <h1>Интернет</h1>
   <p>Фигурки других игроков. Выбери и сложи такую же</p>
   <div class="row"><button class="primary" data-act="mine">+ Выложить свою</button></div>
   <div class="tabs"><button data-sort="top">Любимые</button><button data-sort="new">Новые</button></div>
