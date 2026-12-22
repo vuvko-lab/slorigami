@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>Little Folds: art for the jam page</title>
+<link href="https://fonts.googleapis.com/css2?family=Tiny5&display=block" rel="stylesheet">
+<!-- Рисуется мелко, page/art.mjs снимает и увеличивает без сглаживания: пиксели крупные, как у стола в игре -->
+<style>
+  body { margin: 0; background: #888; font-family: Tiny5; -webkit-font-smoothing: none; }
+  img { image-rendering: pixelated; position: absolute; } .art { position: relative; overflow: hidden; margin-bottom: 10px; }
+  .desk { background: conic-gradient(#d4877f 0 0) 0 0/1px 100%, #e9a395; background: linear-gradient(#d4877f 1px, transparent 1px) 0 0/64px 64px, linear-gradient(90deg, #d4877f 1px, transparent 1px) 0 0/64px 64px, #e9a395; }
+  .sh { filter: drop-shadow(2px 3px 0 rgba(60, 20, 50, .35)); }
+  #bg { width: 640px; height: 640px; }
+  #banner { width: 480px; height: 180px; background: #331541; }
+  #banner b { position: absolute; font-weight: 400; color: #ffeedd; font-size: 72px; line-height: 54px; text-shadow: 3px 3px 0 #cd7a87, 5px 5px 0 #100b27; }
+  .tag { position: absolute; background: #ffd36b; color: #100b27; padding: 3px 9px 4px; font-size: 16px; line-height: 14px; }
+  .h { width: 300px; height: 34px; } .h span { position: absolute; left: 4px; top: 5px; height: 24px; padding: 0 14px 0 12px; font-size: 22px; line-height: 23px; color: #ffeedd; background: var(--c); clip-path: polygon(0 2px, 5px 0, 40% 1px, 60% 0, 100% 2px, calc(100% - 3px) 30%, 100% 52%, calc(100% - 4px) 76%, 100% 100%, 55% calc(100% - 1px), 30% 100%, 3px calc(100% - 2px), 0 60%, 2px 34%); }
+</style>
+<div id="bg" class="art desk"></div>
+<div id="banner" class="art"></div>
+<div id="heads"></div>
+<script>
+  const el = (to, src, x, y, w, r = 0, cls = 'sh') => { const i = new Image(); i.src = 'img/' + src + '.png'; i.className = cls; i.style.cssText = `left:${x}px;top:${y}px;transform:rotate(${r}deg);${w ? `width:${w}px` : ''}`; to.append(i); };
+  // фон страницы: по краям (по 160 точек с каждой стороны), середину закрывает колонка; что не влезло снизу, продолжается сверху
+  const bg = document.querySelector('#bg'), put = (...a) => { el(bg, ...a); if (a[2] > 640 - 130) el(bg, a[0], a[1], a[2] - 640, ...a.slice(3)); if (a[2] < 0) el(bg, a[0], a[1], a[2] + 640, ...a.slice(3)); };
+  put('p-waves', -26, 18, 96, -14); put('p-momiji', 52, 92, 88, 9); put('p-plum', -18, 176, 84, 22); put('p-stripes', 66, 262, 84, -11); put('p-stars', -30, 330, 96, 7); put('p-check', 48, 408, 90, -20); put('p-julia', -16, 500, 92, 12); put('p-teal', 78, 560, 70, -6);
+  put('p-sakura', 500, 6, 92, 12); put('p-ginkgo', 572, 84, 90, -9); put('p-red', 498, 170, 76, -18); put('p-shippo', 566, 236, 92, 14); put('p-dots', 494, 322, 84, 8); put('p-asanoha', 570, 398, 90, -16); put('p-eucalyptus', 502, 478, 88, 10); put('p-kikko', 578, 560, 88, -8);
+  put('f-dog', 8, 38); put('f-swan', 42, 136); put('f-penguin', 14, 214); put('f-gull', 58, 316); put('f-hat', 4, 396); put('f-tulip', 88, 470); put('f-elephant', 10, 560);
+  put('f-cat', 540, 30); put('f-cicada', 508, 118); put('f-kabuto', 552, 212); put('f-whale', 506, 292); put('f-cup', 562, 352); put('f-heart', 508, 442); put('f-flapper', 544, 536);
+  // баннер
+  const bn = document.querySelector('#banner');
+  el(bn, 'p-waves', 246, -34, 120, -12); el(bn, 'p-momiji', 392, -22, 118, 15); el(bn, 'p-stars', 302, 66, 116, 8); el(bn, 'p-check', 404, 88, 112, -14); el(bn, 'p-sakura', 222, 104, 104, -20);
+  { const i = new Image(); i.src = 'img/f-crane.png'; i.className = 'sh'; i.style.cssText = 'left:300px;top:6px;height:168px'; bn.append(i); }
+  bn.insertAdjacentHTML('beforeend', '<b style="left:16px;top:22px">LITTLE<br>FOLDS</b><span class="tag" style="left:18px;top:146px;transform:rotate(-1.5deg)">one sheet of paper, no scissors</span>');
+  // заголовки-обрывки
+  const H = { play: ['How to play', '#b3324f'], inside: ['What is in the box', '#2e6b5e'], controls: ['Controls', '#2d4f7a'], ai: ['How AI was used', '#5b2c6f'], credits: ['Credits', '#331541'] };
+  for (const [k, [s, c]] of Object.entries(H)) document.querySelector('#heads').insertAdjacentHTML('beforeend', `<div class="art h" id="h-${k}" style="--c:${c}"><span>${s}</span></div>`);
+  document.querySelector('#heads').style.background = '#fff3e6';
+</script>

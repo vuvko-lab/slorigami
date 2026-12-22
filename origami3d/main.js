@@ -1147,7 +1147,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, faceOf, fit, spinPiece, doFlip, toScreen: table.toScreen,
-  paper: () => paper, loose: () => loose, shelf3d: () => shelf3d,
+  paper: () => paper, loose: () => loose, shelf3d: () => shelf3d, demo: () => ({ i: demo.i, n: MODELS[demo.id].steps.length }),
   share: { code: () => levelCode(shareData()), pdf: async () => { let r = ''; for (const c of await makePdf(shareData())) r += String.fromCharCode(c); return btoa(r); }, add: importText } };   // для проверок и записи демо
 if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');

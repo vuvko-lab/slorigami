@@ -168,8 +168,16 @@ node qa/orders.mjs                   # независимые шаги в дру
 с закэшированными старыми:
 
 ```sh
-V=$(git rev-parse --short HEAD); rsync -rltz --exclude='*.test.js' --exclude='*.mp4' --exclude='qa/' --exclude='ref/' --exclude='play.sh' --exclude='README.md' --exclude='.gitignore' --exclude='index.html' ./ user@example.com:/var/www/texts/origami-battle/
+V=$(git rev-parse --short HEAD); rsync -rltz --exclude='*.test.js' --exclude='*.mp4' --exclude='qa/' --exclude='ref/' --exclude='page/' --exclude='play.sh' --exclude='README.md' --exclude='.gitignore' --exclude='index.html' ./ user@example.com:/var/www/texts/origami-battle/
 sed "s/?v=dev/?v=$V/g" index.html | ssh user@example.com 'cat > /var/www/texts/origami-battle/index.html'
+```
+
+Страница для джема — `page/`: `index.html` (макет страницы itch, только то, что умеет её редактор темы), `kit.html` (что
+вставить в форму), картинки. Всё нарисовано игрой: `node page/shots.mjs && node page/art.mjs`, архив для itch —
+`page/zip.sh`. В сети: https://example.com/texts/little-folds/ и `kit.html` рядом.
+
+```sh
+rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' page/ user@example.com:/var/www/texts/little-folds/
 ```
 
 ## Файлы
