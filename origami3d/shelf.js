@@ -52,7 +52,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
       geo.addGroup(idx.length, list.length, groups.length); groups.push([side, l]); idx.push(...list);
     }
     geo.setIndex(idx);
-    const out = { geo, groups, r, foot: (hi[2] - lo[2]) / 2 * k, eyes: eyes.flatMap(([x, y, er]) => { const e = pinOf(st, m, g, [x, y]); return e ? [{ ...e, r: er * k }] : []; }), P, m, put, back };
+    const out = { geo, groups, r, foot: (hi[2] - lo[2]) / 2 * k, eyes: eyes.flatMap(([x, y, er, under]) => { const e = pinOf(st, m, g, [x, y], under); return e ? [{ ...e, r: er * k }] : []; }), P, m, put, back };
     if (!S) geos.set(key, out);
     return out;
   }

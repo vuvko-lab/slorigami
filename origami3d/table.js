@@ -182,8 +182,8 @@ export function skin(geo, m, x) {
 }
 
 // Гвоздик: точка раскладки → место на сетке. Верхний слой под точкой (выше всех на сетке сейчас), его треугольник и
-// веса вершин; up — куда смотрит лицо этой грани. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
-export function pinOf(fin, m, X, [x, y]) {
+// веса вершин; up — куда смотрит лицо этой грани. under — снизу: нижний слой, лицом вниз. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
+export function pinOf(fin, m, X, [x, y], under) {
   const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
   let hit = null;
   for (const t of m.tris) {
@@ -192,8 +192,8 @@ export function pinOf(fin, m, X, [x, y]) {
     const w = [0, cr(q[0], [x, y], q[2]) / d, cr(q[0], q[1], [x, y]) / d];
     if (w[1] < -1e-4 || w[2] < -1e-4 || w[1] + w[2] > 1 + 1e-4) continue;
     w[0] = 1 - w[1] - w[2];
-    const z = w.reduce((a, k, j) => a + k * X[t[j] * 3 + 2], 0);
-    if (!hit || z > hit.z + 1e-5) hit = { z, v: t.slice(0, 3), w, up: Math.sign(d) };
+    const k = under ? -1 : 1, z = k * w.reduce((a, q, j) => a + q * X[t[j] * 3 + 2], 0), l = k * f.layer;
+    if (!hit || z > hit.z + 1e-5 || (z > hit.z - 1e-5 && l > hit.l)) hit = { z, l, v: t.slice(0, 3), w, up: k * Math.sign(d) };
   }
   return hit;
 }
@@ -291,7 +291,7 @@ export function makeTable(canvas) {
     if (faceSpec) { if (was === fin.facets) placeFace(); else setFace(null); }   // поза (уши отогнуты) — та же раскладка, мордочка остаётся
   }
   // Мордочка пса и кота — на самой бумаге. Кружок держится за треугольник сетки верхней грани (веса вершин), поэтому
-  // едет с бумагой: фигурка встаёт, уши отгибаются, клапан расправляют руками. pts — [[x, y, r]] в раскладке листа или null.
+  // едет с бумагой: фигурка встаёт, уши отгибаются, клапан расправляют руками. pts — [[x, y, r, снизу?]] в раскладке листа или null.
   const faceG = new THREE.Group();
   paper.add(faceG);
   function setFace(pts) {
@@ -301,7 +301,7 @@ export function makeTable(canvas) {
   function placeFace() {
     faceG.clear(); faceAt = null;
     if (!faceSpec || !P) return;
-    faceAt = faceSpec.flatMap(([x, y, r]) => { const e = pinOf(P.fin, P.m, P.S.x, [x, y]); return e ? [{ ...e, r, k: 0 }] : []; });
+    faceAt = faceSpec.flatMap(([x, y, r, under]) => { const e = pinOf(P.fin, P.m, P.S.x, [x, y], under); return e ? [{ ...e, r, k: 0 }] : []; });
     for (const _ of faceAt) faceG.add(new THREE.Mesh(faceGeo, faceMat));
   }
   function movePins() {   // каждый кадр: мордочка и точки едут за бумагой; мордочка появляется с отскоком
@@ -656,6 +656,7 @@ export function makeTable(canvas) {
     simulate(); movePins();
     if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
     stand += (standTo - stand) * 0.08;
+    if (standTo && P) { foot = Infinity; for (let i = 0, x = P.S.x; i < x.length; i += 3) foot = Math.min(foot, x[i] * Math.sin(turn) + x[i + 1] * Math.cos(turn)); }   // тело раскрылось или бумагу потянули — нижняя точка другая, а фигурка стоит на столе
     paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = (mat.position.z - foot) * stand;   // стоит на столе, а не на нуле листа
     if (standTo) {   // показ: фигурка встаёт там, где лежит, поворачивается к камере и медленно крутится
       if (spinning) spin += 0.005;

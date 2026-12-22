@@ -4,7 +4,7 @@ const MUSIC = 0.4;   // громкость музыки: под «пиками»
 let ctx = null, white = null;
 let on = (() => { try { return localStorage.getItem('origami.sound') !== '0'; } catch { return true; } })();
 
-function ac() {   // контекст создаётся по первому жесту игрока: раньше браузер не даст звучать
+function ac() {   // до первого жеста браузер обычно держит контекст молчащим
   if (!on) return null;
   if (!ctx) {
     const C = window.AudioContext || window.webkitAudioContext;
@@ -15,7 +15,7 @@ function ac() {   // контекст создаётся по первому ж�
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     music(ctx);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();   // suspended, а на iPhone после звонка — interrupted
   return ctx;
 }
 // петля через буфер, а не <audio loop>: тот делает паузу на стыке. Не загрузилась — играем без музыки
@@ -29,8 +29,9 @@ async function music(c) {
     src.connect(g).connect(c.destination); src.start();
   } catch { /* нет сети или формата */ }
 }
-// музыка начинается с первого нажатия, даже если у кнопки нет своего звука
-for (const e of ['pointerup', 'keydown']) globalThis.document?.addEventListener(e, () => ac(), true);
+// музыка — сразу, если браузер разрешает этому сайту звук; иначе с первого касания: раньше нельзя ни в одном браузере
+if (globalThis.document) ac();
+for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) globalThis.document?.addEventListener(e, () => ac(), true);
 // вкладку свернули — музыка молчит
 globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend(); else if (on) ctx?.resume(); });
 // огибающая: быстрый подъём и спад до тишины к концу d

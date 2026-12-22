@@ -178,10 +178,12 @@ sed "s/?v=dev/?v=$V/g" index.html | ssh user@example.com 'cat > /var/www/little-
 
 Страница для джема — `page/`: `index.html` (макет страницы itch, только то, что умеет её редактор темы), `kit.html` (что
 вставить в форму), картинки. Всё нарисовано игрой: `node page/shots.mjs && node page/art.mjs`, архив для itch —
-`page/zip.sh`. В сети: https://example.com/texts/little-folds/ и `kit.html` рядом.
+`page/zip.sh`. В сети страница открыта всем: https://example.com/little-folds/page/; `kit.html` и архив — под паролем,
+https://example.com/texts/little-folds/kit.html (сама страница оттуда ведёт на открытый адрес).
 
 ```sh
-rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' page/ user@example.com:/var/www/texts/little-folds/
+rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='kit.html' --exclude='*.zip' page/ user@example.com:/var/www/little-folds/page/
+rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='index.html' page/ user@example.com:/var/www/texts/little-folds/
 ```
 
 ## Файлы

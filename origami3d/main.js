@@ -15,7 +15,10 @@ const $ = s => document.querySelector(s);
 const made = new WeakMap();
 const step = (st, s) => { const r = step0(st, s); if (r) made.set(r, s); return r; };
 const fold = (st, from, to, o) => { const r = fold0(st, from, to, o); if (r) made.set(r, { from, to, ...o }); return r; };
-const table = makeTable($('#table'));
+// Браузер не дал 3D или отнял его (кончилась видеопамять): сказать, а не показывать пустой стол
+const noGL = (on = true) => { document.body.classList.remove('loading'); $('#nogl').hidden = !on; $('#nogl').textContent = t('Браузер не запустил 3D. Закрой его совсем и открой снова или открой игру в другом'); };
+let table; try { table = makeTable($('#table')); } catch (e) { noGL(); throw e; }
+$('#table').addEventListener('webglcontextlost', () => noGL()); $('#table').addEventListener('webglcontextrestored', () => noGL(false));
 const hash = new URLSearchParams(location.hash.slice(1));
 const LIFT = Math.PI * 0.88, TOP = [0, -2.5, 4.3], WIN = 0.92;   // TOP — вид «Свободно»: наклон ~30°, видно, что стол крутится
 // «Свободно» — квадрат ромбом: шаги этих моделей узнаются жестом, подсказка ведёт по выбранной
@@ -211,12 +214,15 @@ function flipPiece(back = null) {
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };
 // Мордочка пса и кота — на самой бумаге (table.face), как только модель сложена: и в показе, и на снимке для полки.
 // Глаза и нос заданы в раскладке рецепта; лист повёрнут на столе — точки поворачиваются с ним. Перевёрнут — лицо внизу.
+// Один глаз — фигурка в профиль (слон, рыбка, богомол): второй на другом боку.
+const eyesOf = (M, g, flip = false) => [...M.eyes.map(e => [e, 0.05]), ...(M.nose ? [[M.nose, 0.04]] : [])].flatMap(([e, r]) => {
+  const [x, y] = ap(g, e), q = under => [flip ? -x : x, y, r, under]; return M.eyes.length === 1 ? [q(false), q(true)] : [q(flip)];
+});
 function faceOf(st) {
   for (const id of desk.id ? [desk.id] : FREE) {
     const M = MODELS[id], t = (M.eyes.length || M.nose) && track(id, st);
-    if (!t || t.via || t.flip || restOf(id, t).some(s => !s.open)) continue;
-    const g = unturn(t.g);
-    return [...M.eyes.map(e => [...ap(g, e), 0.05]), ...(M.nose ? [[...ap(g, M.nose), 0.04]] : [])];
+    if (!t || t.via || restOf(id, t).some(s => !s.open)) continue;
+    return eyesOf(M, unturn(t.g), !!t.flip);
   }
   return null;
 }
@@ -828,7 +834,7 @@ function buildLevels() {
 let shelf3d = null, inHand = null;
 function figureOf(x) {
   const M = Object.hasOwn(MODELS, x.id) ? MODELS[x.id] : null, pp = paperById(x.paper);
-  const eyes = g => (M ? [...M.eyes.map(e => [...ap(g, e), 0.05]), ...(M.nose ? [[...ap(g, M.nose), 0.04]] : [])] : []);
+  const eyes = g => (M ? eyesOf(M, g) : []);
   try {
     if (x.fold) {
       const flat = stepsOf(x.fold).reduce(step0, sheet(piecesOf(x.fold))), tr = M && track(x.id, flat), st = M ? posed(flat, x.id) : flat;
@@ -1125,12 +1131,12 @@ function loupe() {   // 2.4×: 50 px вокруг поднятой точки н
 }
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame);   // первым: ошибка в одном кадре не останавливает игру
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   tickDesk(dt);
   if (mode === 'shelf') shelf3d.tick(dt);
   if (mode === 'menu') { demoTick(dt); table.render(now / 1000); }
   if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
-  requestAnimationFrame(frame);
 }
 window.ori = { livePoints, desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, faceOf, fit, spinPiece, doFlip, toScreen: table.toScreen,
   paper: () => paper, loose: () => loose, shelf3d: () => shelf3d, demo: () => ({ i: demo.i, n: MODELS[demo.id].steps.length }),
