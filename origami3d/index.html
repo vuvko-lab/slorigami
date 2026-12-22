@@ -85,6 +85,7 @@
   @keyframes pulse { 50% { background: var(--mint); color: var(--night); box-shadow: 0 0 0 4px rgba(134, 193, 163, .45); } }
   .card2 h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 700; }
   .card2 p { margin: 0 0 12px; color: var(--orchid); }
+  #winFact { margin-top: -6px; font-style: italic; color: var(--cream, #fff3ea); }
   .card2 .row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
   .card2 .row .btn { flex: 1; }
   #winStars { display: flex; justify-content: center; gap: 8px; margin: 4px 0 6px; }
@@ -178,7 +179,7 @@
     <canvas id="fx"></canvas>
     <div id="win" class="pop" hidden><div class="card2">
       <div id="winStars"><i></i><i></i><i></i></div>
-      <h2 id="winTitle"></h2><p id="winText"></p>
+      <h2 id="winTitle"></h2><p id="winText"></p><p id="winFact" hidden></p>
       <div class="row"><button class="btn" data-act="again">Ещё раз</button><button class="btn primary" data-act="next">Дальше</button></div>
       <div><button class="link" data-act="shelf">Полка поделок</button> · <button class="link" data-act="photo">Сохранить картинку</button></div>
     </div></div>

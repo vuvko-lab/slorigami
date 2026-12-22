@@ -1,8 +1,8 @@
 // Little Folds (джем AI Jam 6, тема SHAPE UP). Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3 } from './paper.js';
-import { MODELS, LEVELS, par, sayTurned } from './models.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs } from './paper.js';
+import { MODELS, LEVELS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
 import { sfx } from './audio.js';
 import { t, plural, lang, setLang, translate } from './i18n.js';
@@ -50,35 +50,52 @@ const levelOf = id => (LEVELS.includes(id) ? LEVELS.indexOf(id) : LEVELS.findInd
 // перевёрнут относительно рецепта — тоже на нём, гора тогда — долина с этой стороны («переверни, долина, переверни»).
 const vias = {};
 const viaPath = (id, i) => (vias[id + i] ||= MODELS[id].steps[i].via.reduce((a, s) => [...a, step(a.at(-1), s)], [pathOf(id)[i]]));
-function tracks(id, st = desk.st) {   // все стороны, в которые лист на рецепте: [{ i, g, gs, via?, flip? }], [] — ушёл
-  const M = MODELS[id], direct = onPath(pathOf(id), st, true);
-  if (direct.length) return direct;
+// Независимые шаги (уши и нос у пса) — в любом порядке (paper.recipeGraph): лист вне порядка рецепта тоже на нём, mask —
+// какие шаги сделаны. alt — листы этих узлов списком для onPath (первым — исходный лист, по нему onPath берёт симметрии).
+const graphs = {};
+function graphOf(id) {
+  if (graphs[id]) return graphs[id];
+  const path = pathOf(id), nodes = recipeGraph(MODELS[id].steps, path), masks = [...nodes.keys()].filter(m => !Number.isInteger(Math.log2(m + 1)));
+  return (graphs[id] = { nodes, masks, alt: [path[0], ...masks.map(m => nodes.get(m))] });
+}
+const done = (m, k) => Math.floor(m / 2 ** k) % 2 === 1;
+// шаги, которые можно сделать следующими из узла t: в порядке рецепта, первый — тот, что подскажет подсказка
+const nextKs = (id, t) => { const m = t.mask ?? 2 ** t.i - 1, G = graphOf(id).nodes; return MODELS[id].steps.flatMap((_, k) => (!done(m, k) && G.has(m + 2 ** k) ? [k] : [])); };
+const restOf = (id, t) => MODELS[id].steps.filter((_, k) => (t.mask === undefined ? k >= t.i : !done(t.mask, k)));
+function tracks(id, st = desk.st) {   // все стороны, в которые лист на рецепте: [{ i, g, gs, mask?, via?, flip? }], [] — ушёл
+  const M = MODELS[id], { masks, alt } = graphOf(id);
+  // лист с одним правым углом — и «левый угол» рецепта в зеркале, и «правый угол» не по порядку: годятся оба,
+  // подсказка — по первому (по рецепту), а сложить можно шаг любого
+  const on = st => [...onPath(pathOf(id), st, true), ...(masks.length ? onPath(alt, st, 'any') : []).filter(t => t.i > 0)
+    .map(t => { const mask = masks[t.i - 1]; return { ...t, mask, i: M.steps.filter((_, k) => done(mask, k)).length }; })];
+  const here = on(st);
+  if (here.length) return here;
   for (let i = 0; i < M.steps.length; i++) {
     const v = M.steps[i].via ? onPath(viaPath(id, i), st, true).filter(t => t.i > 0) : [];
     if (v.length) return v.map(t => ({ ...t, i, via: t.i }));
   }
-  return onPath(pathOf(id), step(st, { flip: true }), true).map(t => ({ ...t, flip: true }));   // и готовый: перевернуть, чтобы влез, — можно
+  return on(step(st, { flip: true })).map(t => ({ ...t, flip: true }));   // и готовый: перевернуть, чтобы влез, — можно
 }
 const track = (id, st = desk.st) => tracks(id, st)[0] ?? null;   // { i, g, gs, via?, flip? } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
 // Следующий шаг из места t на рецепте: в середине via — следующий его сгиб, дальше — сам шаг, который сперва
 // распрямит via (unvia); перевёрнутый лист — гора долиной с этой стороны или «переверни обратно».
 function nextStep(id, t) {
-  const s = MODELS[id].steps[t.i];
+  const M = MODELS[id], ks = t.mask === undefined ? [t.i] : nextKs(id, t);   // вне порядка — первый шаг, что можно сейчас
+  const s = M.steps[(t.flip ? ks.find(k => M.steps[k]?.mountain) : undefined) ?? ks[0]];   // перевёрнутый — гора, если она есть
   if (!s) return null;
   if (t.via) return t.via < s.via.length && !s.via[t.via].opt ? turn(s.via[t.via], t.g, t.gs) : { ...turn(s, t.g, t.gs), unvia: t.via };
   if (t.flip) {
     if (!s.mountain || s.parts || s.place) return { flip: true, say: 'Переверни обратно' };   // слова — ключи словаря i18n, переводит say()
     const v = turn(s, t.g, t.gs), m = p => [-p[0], p[1]];   // переворот листа — отражение x → −x
-    const say = v.say?.replace(/[Зз]адн/g, w => (w[0] === 'З' ? 'Передн' : 'передн')).replace(/ клапан назад$/, ' клапан вниз').replace(/ пополам назад$/, ' пополам');
-    return { ...v, from: m(v.from), to: m(v.to), mountain: false, say };
+    return { ...v, from: m(v.from), to: m(v.to), mountain: false, say: sayFlipped(s) };
   }
   return turn(s, t.g, t.gs) ?? null;
 }
 const nextOf = id => { const t = track(id); return t && nextStep(id, t); };
 // Следующие шаги рецептов: на уровне — его модели, в «Свободно» — всех моделей ромба. Простой сгиб и так выходит рукой,
 // а составной (расплющить, лепесток), выворот, гору и расправленные крылья жест по стрелке шага делает за руку.
-const nexts = () => (desk.id ? [desk.id] : FREE).map(nextOf).filter(s => s?.from);
+const nexts = () => variants();
 const special = s => s.parts || s.place || s.mountain || s.open;
 // Подсказка на уровне — в две ступени (разбор критика, п. 7): hint 1 — мигает, что взять, и нужная кнопка, звезду не
 // снимает; hint 2 — кольцо, стрелка и где ляжет, минус звезда. В «Свободно» — сразу полная, по выбранной модели.
@@ -193,7 +210,7 @@ const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null);
 function faceOf(st) {
   for (const id of desk.id ? [desk.id] : FREE) {
     const M = MODELS[id], t = (M.eyes.length || M.nose) && track(id, st);
-    if (!t || t.via || t.flip || M.steps.slice(t.i).some(s => !s.open)) continue;
+    if (!t || t.via || t.flip || restOf(id, t).some(s => !s.open)) continue;
     const g = unturn(t.g);
     return [...M.eyes.map(e => [...ap(g, e), 0.05]), ...(M.nose ? [[...ap(g, M.nose), 0.04]] : [])];
   }
@@ -201,8 +218,10 @@ function faceOf(st) {
 }
 // готовая фигурка в позе: лист на рецепте и остались только позы (расправить крылья) — они делаются сами
 function posed(st, id) {
-  const t = track(id, st), rest = !t || t.via || t.flip ? [] : MODELS[id].steps.slice(t.i);
-  return rest.length && rest.every(s => s.open) ? rest.reduce(step, st) : st;
+  const t = track(id, st), rest = !t || t.via || t.flip ? [] : restOf(id, t);
+  if (!rest.length || rest.some(s => !s.open)) return st;
+  const R = pathOf(id)[t.i];   // сложил не по порядку — сгибы позы ищутся по граням (paper.openAs)
+  return rest.reduce((a, s) => a && openAs(a, R, s, t.g), st) ?? rest.reduce(step, st);
 }
 
 // ---------- стол ----------
@@ -414,7 +433,8 @@ function atEdge(p) {
 // и шаг годится в любой из них.
 const variants = () => (desk.id ? [desk.id] : FREE).flatMap(id => tracks(id).flatMap(t => {
   const s = nextStep(id, t);   // в середине via годится и сам шаг: лепесток можно сложить и со змея
-  return t.via && !s?.unvia ? [s, { ...turn(MODELS[id].steps[t.i], t.g, t.gs), unvia: t.via }] : [s];
+  if (t.via) return !s?.unvia ? [s, { ...turn(MODELS[id].steps[t.i], t.g, t.gs), unvia: t.via }] : [s];
+  return t.flip ? [s] : nextKs(id, t).map(k => turn(MODELS[id].steps[k], t.g, t.gs));   // любой шаг, что можно сделать сейчас: нос раньше ушей
 })).filter(s => s?.from && !s.open);
 // Куда можно положить взятую точку: магниты листа (paper.foldTargets), точки дырки и простые шаги рецепта, начатые у
 // этой точки (шаг ложится точно, со своими слоями). Места на экране считаются один раз: пока тянешь, всё стоит.
@@ -569,7 +589,10 @@ tc.addEventListener('pointermove', ev => {
   d.touch = e !== ev; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
   const v = [hand[0] - d.from[0], hand[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
   d.to = hand;
-  const rec = far && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
+  // рука у конца простого шага рецепта — он, а не особый шаг другой модели по той же стрелке (нос пса — не «задний
+  // клапан» стакана)
+  const atSimple = !d.ring && d.cands.some(c => c.s && Math.hypot(c.at[0] - d.at[0], c.at[1] - d.at[1]) < foldR(d.touch));
+  const rec = far && !atSimple && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
   if (rec) {   // тянет по стрелке шага рецепта: бумага идёт за рукой по этому шагу
     if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : step(desk.st, rec); if (d.next) table.model(d.next, colors()); }
     d.t = progress(d, rec) * 0.92; d.goal = d.next && { next: d.next, t: d.t };
@@ -683,7 +706,8 @@ function toast(html) {
 // лицо листа не розовое (горошек, стрелы): на розовом столе лист пропадает
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
   blintz: 'dragon', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
-  cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red' };
+  cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', dart: 'asanoha', glider: 'sasa', whale: 'newton',
+  penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum' };
 let nextPaper = null;
 function startLevel(n, intro = false) {
   level = (n + LEVELS.length) % LEVELS.length;
@@ -716,6 +740,7 @@ function showWin(n) {
   const m = model(), k = par(m), M = MODELS[m.of] ?? m;
   $('#winTitle').textContent = m.hole || m.stage ? t('Влезло!') : t(M.fem ? '{0} готова!' : '{0} готов!', t(M.name));
   $('#winText').textContent = t('{0} {1} при норме {2} · {3}', desk.n, plural(desk.n, 'сгиб', 'сгиба', 'сгибов'), k, t(desk.help ? 'с подсказкой' : 'без подсказки'));
+  $('#winFact').textContent = m.hole || m.stage || !M.fact ? '' : t(M.fact); $('#winFact').hidden = !$('#winFact').textContent;   // одна фраза о модели, не у всех
   $('[data-act="next"]').textContent = t(level + 1 < LEVELS.length ? 'Дальше' : 'На полку');
   [...$('#winStars').children].forEach((el, i) => { el.className = ''; setTimeout(() => { el.className = i < n ? 'on' : ''; if (i < n) sfx.star(i); }, 450 + i * 260); });
   $('#win').hidden = false;

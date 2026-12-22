@@ -91,6 +91,7 @@ function rerank(facets) {
 //   layers: k — сколько слоёв взять под точкой from (по умолчанию все);
 //   place: 'inside' | 'outside' — обратный сгиб: передняя половина флапа и задняя гнутся навстречу;
 //   sel(info) — только для частей составного шага (расплющивание, лепесток): какой кусок бумаги участвует.
+//   at — где лежит палец, если в from сходятся клапаны одного уровня (кончики рогов кабуто): берётся клапан под at.
 //          Промежуточные части такого шага не обязаны быть физичными, проверяется итог шага.
 export function fold(st, from, to, o = {}) {
   const ln = line(from, to);
@@ -110,7 +111,7 @@ export function fold(st, from, to, o = {}) {
   if (o.sel) move = new Set(moving);
   else {
     const up = o.mountain && !o.place ? -1 : 1;
-    const under = moving.filter(f => covers(f, from)).sort((a, b) => up * (b.layer - a.layer)), groups = [];
+    const under = moving.filter(f => covers(f, o.at ?? from)).sort((a, b) => up * (b.layer - a.layer)), groups = [];
     for (const f of under) {
       const g = groups[groups.length - 1];
       if (g && !g.some(h => overlap(f, h))) g.push(f); else groups.push([f]);
@@ -294,6 +295,22 @@ export function step(st, s) {
   return next && !check(next).length ? next : null;   // физически невозможный сгиб не делается
 }
 
+// Поза рецепта на листе, сложенном не по порядку: «сгибы −2, −1» у такого листа — другие (нос раньше ушей — и
+// последние два сгиба уже нос и ухо). Сгиб позы узнаётся по граням, которые он поворачивает: лист рецепта R перед
+// позой и st лежат одинаково (st совпал с R при повороте g, paper.onPath). null — сгиб не нашёлся.
+export function openAs(st, R, s, g = SYM[0]) {
+  const at = (f, h, G) => f.poly.map(p => ap(G, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
+  const hR = heights(R), hs = heights(st), mine = new Map(R.facets.map(f => [at(f, hR, SYM[0]), f]));
+  const twin = new Map(st.facets.map(f => [f, mine.get(at(f, hs, g))]));
+  const moved = (S, k) => S.facets.filter(f => f.hinges.includes(k));
+  const ks = s.open.map(rel => {
+    const want = new Set(moved(R, R.folds.length + rel));
+    return st.folds.findIndex((fd, k) => { const m = moved(st, k); return !fd.flip && m.length === want.size && m.every(f => want.has(twin.get(f))); });
+  });
+  if (ks.includes(-1)) return null;
+  return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };
+}
+
 // Поворот точки вокруг линии сгиба (лежит в плоскости стола) на угол сгиба. Выворот идёт иначе: ребро кончика
 // поворачивается в плоскости фигурки, а половинки раскрываются вокруг ребра, как лодочка, и смыкаются с другой стороны.
 function hinge(x, fd, angle) {
@@ -345,6 +362,46 @@ export function point3(st, f, p, angles) {
   return [x[0] + (u[0] - x[0]) * off, x[1] + (u[1] - x[1]) * off, x[2] + (u[2] - x[2]) * off];
 }
 
+// Пробой в жёсткой позе: край одной грани проходит сквозь другую, то есть бумага прошла сама сквозь себя. Слои в позе
+// разнесены на толщину бумаги, и у толстой петли грани расходятся на высоту стопки — пробой мельче её не считается.
+// Соседи по листу (общая вершина) сходятся на петле, их не сравниваем. moving — номера граней, которые сдвинула рука;
+// без него — все пары. Возвращает самый глубокий пробой { i, j, depth } или null.
+export function clash(st, angles, moving) {
+  const F = st.facets, P = F.map(f => f.poly.map(p => point3(st, f, p, angles))), tol = (stackHeight(st) + 1) * THICK;
+  const box = P.map(q => [0, 1, 2].map(k => [Math.min(...q.map(p => p[k])) - tol, Math.max(...q.map(p => p[k])) + tol]));
+  const near = (i, j) => box[i].every(([a, b], k) => a <= box[j][k][1] && box[j][k][0] <= b);
+  const touch = (a, b) => a.poly.some(p => b.poly.some(q => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6));
+  let worst = null;
+  const cut = (i, j) => P[i].forEach((p, k) => P[j].slice(2).forEach((c, n) => {
+    const x = pierce(p, P[i][(k + 1) % P[i].length], P[j][0], P[j][n + 1], c);
+    if (!x) return;
+    const depth = Math.min(x.a, x.b, ...P[j].map((a, m) => toSeg(x.p, a, P[j][(m + 1) % P[j].length])));
+    if (depth > tol && depth > (worst?.depth ?? 0)) worst = { i, j, depth };
+  }));
+  for (const i of moving ?? F.keys()) for (let j = 0; j < F.length; j++) {
+    if (i === j || (moving ? moving.has(j) && j < i : j < i) || !near(i, j) || touch(F[i], F[j])) continue;
+    cut(i, j); cut(j, i);
+  }
+  return worst;
+}
+// Отрезок pq протыкает треугольник abc внутри: точка p и расстояния от неё до концов отрезка a, b; мимо — null
+function pierce(p, q, a, b, c) {
+  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const x = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], o = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const h = x(d, e2), det = o(e1, h);
+  if (Math.abs(det) < 1e-12) return null;
+  const s = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], u = o(s, h) / det, w = x(s, e1), v = o(d, w) / det, t = o(e2, w) / det;
+  if (!(u > 1e-6 && v > 1e-6 && u + v < 1 - 1e-6 && t > 1e-6 && t < 1 - 1e-6)) return null;
+  const L = Math.hypot(...d);
+  return { p: [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t], a: t * L, b: (1 - t) * L };
+}
+// расстояние от точки x до отрезка ab в 3D
+function toSeg(x, a, b) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+  const t = L2 ? Math.max(0, Math.min(1, ((x[0] - a[0]) * ab[0] + (x[1] - a[1]) * ab[1] + (x[2] - a[2]) * ab[2]) / L2)) : 0;
+  return Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t);
+}
+
 // Сплошная сетка листа: грани режутся на треугольники с общими вершинами, поэтому бумага не может разойтись
 // по шву. verts — точки в координатах листа, owners — грани, которым принадлежит вершина, tris — [a, b, c, грань]
 // с обходом против часовой в координатах листа (лицевая сторона смотрит вверх), rings — контур каждой грани.
@@ -388,17 +445,26 @@ function pos3(st, f, p, angles) {
 // задана в раскладке своего времени. Если прошлый флап приподнят, а его потом ещё гнули, ось позднего сгиба осталась бы
 // на столе. Тогда шаги идут с конца, каждый в рамке самой грани: F⁻¹ ∘ шаг ∘ F, где F — плоская раскладка грани до шага
 // (сгиб на π — пол-оборота вокруг линии в плоскости, сам себе обратный). Шаг — сгибы одного жеста (g), внутри — по порядку.
+// Поза точки грани по её сгибам. Переворот поворачивает всю фигурку разом (x → −x, z → −z), поэтому его выносим за
+// скобки: сгиб после нечётного числа переворотов считаем в неперевёрнутой раскладке (F∘сгиб∘F), а перевороты — в конце. Иначе
+// клапан, сложенный до переворота, раскрывался бы в другую сторону — сквозь фигурку (поля шапки).
+const F3 = x => [-x[0], x[1], -x[2]];
 function chain(st, f, x, angles) {
-  const H = f.hinges, a = k => (angles ? angles[k] : st.folds[k].angle), g = k => st.folds[k].g ?? k, last = H.length && g(H.at(-1));
-  if (H.every(k => g(k) === last || a(k) === Math.PI)) { for (const k of H) x = hinge(x, st.folds[k], a(k)); return x; }
-  for (let i = H.length; i > 0;) {
+  const a = k => (angles ? angles[k] : st.folds[k].angle), g = k => st.folds[k].g ?? k;
+  const H = [], odd = [], flips = [];
+  for (const k of f.hinges) { if (st.folds[k].flip) flips.push(k); else { H.push(k); odd.push(flips.length % 2); } }
+  const turn = (x, i, ang) => (odd[i] ? F3(hinge(F3(x), st.folds[H[i]], ang)) : hinge(x, st.folds[H[i]], ang));
+  const last = H.length && g(H.at(-1));
+  if (H.every(k => g(k) === last || a(k) === Math.PI)) H.forEach((k, i) => { x = turn(x, i, a(k)); });
+  else for (let i = H.length; i > 0;) {
     let j = i - 1;
     while (j > 0 && g(H[j - 1]) === g(H[i - 1])) j--;
-    for (let q = 0; q < j; q++) x = hinge(x, st.folds[H[q]], Math.PI);
-    for (let q = j; q < i; q++) x = hinge(x, st.folds[H[q]], a(H[q]));
-    for (let q = j - 1; q >= 0; q--) x = hinge(x, st.folds[H[q]], Math.PI);
+    for (let r = 0; r < j; r++) x = turn(x, r, Math.PI);
+    for (let r = j; r < i; r++) x = turn(x, r, a(H[r]));
+    for (let r = j - 1; r >= 0; r--) x = turn(x, r, Math.PI);
     i = j;
   }
+  for (const k of flips) x = hinge(x, st.folds[k], a(k));   // за сгибами переворотов нет — тот, что идёт сейчас, ещё не на π
   return x;
 }
 // страница книги раскрыта, только пока идёт её выворот; в готовом состоянии (angles нет) закрыта
@@ -573,13 +639,13 @@ const cat = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2
 // gs берётся по паре граней, которые совпали: грань рецепта f, грань листа f2, f2.m = g⁻¹ ∘ f.m ∘ gs.
 // При равенстве — без поворота, иначе первая подходящая симметрия.
 const pcache = new WeakMap(), r3 = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
-export function onPath(path, st, all = false) {
+export function onPath(path, st, all = false) {   // all: true — все стороны с самым дальним шагом, 'any' — все совпадения
   if (!pcache.has(path)) pcache.set(path, { keys: path.map(x => shapeKey(x)), syms: SYM.filter(g => shapeKey(path[0], g) === shapeKey(path[0])) });
   const { keys, syms } = pcache.get(path), hits = syms.map(g => ({ i: keys.lastIndexOf(shapeKey(st, g)), g })).filter(x => x.i >= 0);
   if (!hits.length) return all ? [] : null;
-  const top = Math.max(...hits.map(x => x.i)), R = path[top], hr = heights(R), hs = heights(st), key = (f, h, g) => f.poly.map(p => ap(g, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
-  const twin = new Map(R.facets.map(f => [key(f, hr, SYM[0]), f]));
+  const top = Math.max(...hits.map(x => x.i)), hs = heights(st), key = (f, h, g) => f.poly.map(p => ap(g, ap(f.m, p)).map(r3).join()).sort().join(' ') + '|' + h.get(f);
   const withGs = best => {
+    const R = path[best.i], hr = heights(R), twin = new Map(R.facets.map(f => [key(f, hr, SYM[0]), f]));
     for (const f2 of st.facets) {
       const f = twin.get(key(f2, hs, best.g)), m = f && cat(unturn(f.m), cat(best.g, f2.m));   // gs = f.m⁻¹ ∘ g ∘ f2.m
       const gs = m && syms.find(e => e.every((v, k) => Math.abs(v - m[k]) < 1e-6));
@@ -587,9 +653,51 @@ export function onPath(path, st, all = false) {
     }
     return { ...best, gs: best.g };
   };
-  const best = hits.filter(x => x.i === top);   // all — каждая сторона, в которую лист совпал с рецептом (у ромба их 8)
+  const best = hits.filter(x => all === 'any' || x.i === top);   // all — каждая сторона, в которую лист совпал с рецептом (у ромба их 8)
   return all ? best.map(withGs) : withGs(best[0]);
 }
+// Порядки рецепта: шаги, которые друг другу не мешают (уши и нос у пса), складываются в любом порядке. Узел — набор
+// сделанных шагов (маска) и лист после них; годится, если остальные шаги в порядке рецепта приводят к тому же финалу.
+// Переворот, поза и шаг с via — стены: всё, что до них, делается до них, всё, что после, — после.
+export function recipeGraph(steps, path) {
+  const n = steps.length, full = 2 ** n - 1, nodes = new Map(), wall = s => s.flip || s.open || s.via;
+  // поза в хвосте рецепта (расправить крылья): лист перед ней сверяется ещё и в 3D — поза на нём та же, что у рецепта
+  // (paper.openAs: стакан, где задний клапан ушёл раньше переднего, — тот же плоский лист, но клапаны не отогнуть)
+  const o = steps.findIndex(s => s.open), pose = o >= 0 && steps.slice(o).every(s => s.open) ? o : n, fin = shapeKey(path[pose]);
+  const at3 = st => new Map(st.facets.map(f => [f.poly.map(p => p.map(r3).join()).sort().join(' '), f.poly.map(p => point3(st, f, p))]));
+  const want = pose < n && at3(path[n]);
+  const posedOk = flat => {
+    const st = steps.slice(pose).reduce((a, s) => a && openAs(a, path[pose], s), flat), got = st && at3(st);
+    return !!got && [...want].every(([k, a]) => got.get(k)?.every((p, i) => Math.hypot(...p.map((v, j) => v - a[i][j])) < 1e-3));
+  };
+  for (let i = 0; i <= n; i++) nodes.set(2 ** i - 1, path[i]);
+  const bit = k => 2 ** k, has = (m, k) => Math.floor(m / bit(k)) % 2 === 1;
+  const ok = (m, k) => {   // шаг k можно сделать после набора m: стены держат порядок
+    for (let j = 0; j < n; j++) if (j !== k && (wall(steps[j]) || wall(steps[k])) && (j < k) !== has(m, j)) return false;
+    return true;
+  };
+  const queue = [...nodes.keys()].filter(m => m !== full);
+  while (queue.length) {
+    const m = queue.shift(), st = nodes.get(m);
+    for (let k = 0; k < n; k++) {
+      if (has(m, k) || !ok(m, k) || nodes.has(m + bit(k)) && nodes.get(m + bit(k)) !== null) continue;
+      let next = step(st, steps[k]), s = next;
+      // шаг k обгоняет пропущенные j < k, только если с каждым из них он перестановочен: j, k и k, j дают один лист
+      // (уши и нос — да; «задний клапан назад» на чистом листе — нет, хоть финал потом и сходится)
+      if (!next || [...Array(k).keys()].some(j => {
+        const a = !has(m, j) && step(st, steps[j]);
+        if (!a) return false;   // j сейчас не сложить — порядок проверит хвост
+        const ab = step(a, steps[k]), ba = step(next, steps[j]);
+        return !ab || !ba || shapeKey(ab) !== shapeKey(ba);
+      })) continue;
+      for (let j = 0; j < pose && s; j++) if (j !== k && !has(m, j)) s = step(s, steps[j]);
+      if (!s || shapeKey(s) !== fin || (pose < n && k < pose && !posedOk(s))) continue;
+      nodes.set(m + bit(k), next); queue.push(m + bit(k));
+    }
+  }
+  return nodes;
+}
+
 // Шаг рецепта для листа, который совпал с рецептом при поворотах g и gs: рука идёт через g⁻¹, а куски листа (sel)
 // узнаются в координатах рецепта. Переворот и позы координат не имеют. Один и тот же объект на шаг и поворот — по нему
 // сравнивается, та ли подсказка ещё на экране.
@@ -599,7 +707,7 @@ export function turn(s, g, gs = g) {
   if (!tcache.has(s)) tcache.set(s, new Map());
   const c = tcache.get(s), k = SYM.indexOf(g) * 8 + SYM.indexOf(gs);
   if (!c.has(k)) {
-    const to = unturn(g), part = o => ({ ...o, from: o.from && ap(to, o.from), to: o.to && ap(to, o.to), sel: o.sel && (i => o.sel({ ...i, s: ap(gs, i.s), t: ap(g, i.t) })) });
+    const to = unturn(g), part = o => ({ ...o, from: o.from && ap(to, o.from), to: o.to && ap(to, o.to), at: o.at && ap(to, o.at), sel: o.sel && (i => o.sel({ ...i, s: ap(gs, i.s), t: ap(g, i.t) })) });
     c.set(k, { ...part(s), parts: s.parts?.map(part) });
   }
   return c.get(k);

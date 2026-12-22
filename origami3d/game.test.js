@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs } from './paper.js';
 import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -227,4 +227,35 @@ test('«Внутрь»: обратный сгиб — тот же силуэт, 
   assert.ok(shapeMatch(valley, inside) > 0.999 && shapeKey(valley) !== shapeKey(inside));
   assert.equal(shapeKey(inside), shapeKey(path.at(-1)), 'рецепт — обратный сгиб');
   assert.deepEqual(check(inside), []);
+});
+
+// Кирилл, 22.12: пёс — нос раньше ушей рецепт не узнавал, а нос рукой складывался одним слоем
+test('независимые шаги — в любом порядке: каждый порядок по графу складывается в тот же лист, поза та же', () => {
+  const at3 = st => new Map(st.facets.map(f => [f.poly.map(p => p.map(v => (Math.round(v * 1e4) / 1e4 + 0).toFixed(4)).join()).sort().join(' '), f.poly.map(p => point3(st, f, p))]));
+  const dog = MODELS.dog, G = recipeGraph(dog.steps, pathOf(dog));
+  assert.ok(G.has(0b1001) && G.has(0b1011), 'пёс: нос сразу после треугольника, потом одно ухо');
+  assert.ok(!recipeGraph(MODELS.cup.steps, pathOf(MODELS.cup)).has(0b10000), 'стакан: задний клапан на чистом листе — не обгон');
+  for (const id of LEVELS) {
+    const m = MODELS[id], path = pathOf(m), G = recipeGraph(m.steps, path), n = m.steps.length, o = m.steps.findIndex(s => s.open);
+    const want = o >= 0 && at3(path[n]);
+    let orders = 0;
+    const go = (mask, st) => {
+      if (orders > 300) return;
+      if (mask === 2 ** n - 1 || (o >= 0 && mask === 2 ** o - 1)) {
+        orders++;
+        assert.equal(shapeKey(st), shapeKey(path[o >= 0 ? o : n]), `${id}: порядок пришёл не туда`);
+        if (o < 0) return;
+        const got = at3(m.steps.slice(o).reduce((a, s) => a && openAs(a, path[o], s), st));
+        for (const [k, a] of want) a.forEach((p, i) => assert.ok(got.has(k) && Math.hypot(...p.map((v, j) => v - got.get(k)[i][j])) < 1e-3, `${id}: поза после порядка не та`));
+        return;
+      }
+      for (let k = 0; k < (o >= 0 ? o : n); k++) {
+        if (Math.floor(mask / 2 ** k) % 2 || !G.has(mask + 2 ** k)) continue;
+        const next = step(st, m.steps[k]);
+        if (next && shapeKey(next) === shapeKey(G.get(mask + 2 ** k))) go(mask + 2 ** k, next);   // иной лист игра не узнает — дальше не идёт
+      }
+    };
+    go(0, path[0]);
+    assert.ok(orders >= 1, `${id}: рецепт сам не прошёл по графу`);
+  }
 });
