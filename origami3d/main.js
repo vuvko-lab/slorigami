@@ -1,7 +1,7 @@
 // Little Folds (джем AI Jam 6, тема SHAPE UP). Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, clash } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, clash, openings } from './paper.js';
 import { MODELS, LEVELS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
 import { sfx } from './audio.js';
@@ -43,6 +43,8 @@ const colors = (pp = paper, axis = !!model()?.paper) => ({ front: pp.solid, back
 // ---------- рецепт: где лист сейчас ----------
 const paths = {};
 const pathOf = id => (paths[id] ||= MODELS[id].steps.reduce((a, s) => [...a, step(a.at(-1), s)], [(MODELS[id].pre ?? []).reduce(step, sheet(MODELS[id].paper))]));
+// сложена, но ещё не расправлена: рисунок цели и дырка — без складок, которые даёт только поза (стакан раскрыт)
+const flatOf = id => pathOf(id)[MODELS[id].steps.findIndex(s => s.open) >>> 0] ?? pathOf(id).at(-1);
 // уровень модели: она сама или её первая глава (полка и ссылка #play=crane)
 const levelOf = id => (LEVELS.includes(id) ? LEVELS.indexOf(id) : LEVELS.findIndex(l => MODELS[l].of === id && !MODELS[l].pre.length));
 // Рецепт узнаётся в любую сторону (paper.onPath): лист повёрнут или отражён — шаг поворачивается вместе с ним.
@@ -125,7 +127,7 @@ function layout(intro = false) {
   const m = model();
   desk.T = { x: 0, y: 0, a: 0 };
   if (!m) { desk.hole = desk.holeSnaps = null; table.hole(null); table.frame(null); return; }
-  const G = m.goal ?? SYM[0], hp = pathOf(desk.id).at(-1).facets.map(f => f.poly.map(p => ap(G, ap(f.m, p))));
+  const G = m.goal ?? SYM[0], hp = flatOf(desk.id).facets.map(f => f.poly.map(p => ap(G, ap(f.m, p))));
   const sb = boxOf(polysOf(desk.st)), hb = boxOf(hp), w = b => b[2] - b[0], h = b => b[3] - b[1], r = $('#stage').getBoundingClientRect();
   // телефон (разбор критика, п. 5): кадр по листу и дырке, поле доски может уйти за край экрана, зазор меньше
   const narrow = r.width < 500, M = narrow ? 0.1 : BOARD;
@@ -140,7 +142,7 @@ function layout(intro = false) {
   };
   const a = put(true), b = put(false), L = a.k >= b.k ? a : b;
   desk.hole = L.hole; desk.holeSnaps = snapsOf(desk.hole); desk.T = L.T;
-  table.hole(desk.hole, narrow ? 0.15 : undefined, holeArt(pathOf(desk.id).at(-1), L.hole, L.dots, G)); table.frame(L.box, intro);
+  table.hole(desk.hole, narrow ? 0.15 : undefined, holeArt(flatOf(desk.id), L.hole, L.dots, G)); table.frame(L.box, intro);
 }
 // Рисунок цели на дне дырки, как у Андрея: грани готовой фигурки цветом бумаги уровня (лицо — ровной стороной), складки
 // светлой линией, глаза и нос. Грани кроют друг друга, как слои бумаги (верхняя последней), а полупрозрачен рисунок
@@ -248,7 +250,7 @@ function markHint() {
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.lastChild.textContent = desk.id ? t(['Подсказка', 'Стрелка −★', 'Скрыть'][desk.hint]) : t('Подсказка: {0}', t(MODELS[desk.target]?.name ?? 'нет'));
   $('#goal').hidden = !goal || !!MODELS[goal].hole;   // у фигур цель — дырка, у оригами ещё и картинка готовой модели
-  $('[data-act="inside"]').hidden = !!model()?.hole;   // у фигур Андрея обратного сгиба нет
+  for (const k of KINDS) $(`[data-act="${k}"]`).hidden = !!model()?.hole;   // у фигур Андрея — только простые сгибы
   if (goal) drawFigure($('#goalCv'), goal);   // у ступеньки — она сама, не модель целиком
 }
 function redraw() {
@@ -366,8 +368,11 @@ function tickDesk(dt) {
 // «Двигать» (как у Андрея, M): пока включено, любой хват бумаги переносит поделку, а не складывает
 let moving = false;
 function toggleMove() { moving = !moving; const b = $('[data-act="move"]'); b.classList.toggle('on', moving); b.setAttribute('aria-pressed', String(moving)); sfx.tap(); }
-function markKind() { const b = $('[data-act="inside"]'), on = desk.kind === 'inside'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-function toggleKind() { if (busy() || desk.done) return; desk.kind = desk.kind === 'inside' ? 'fold' : 'inside'; markKind(); redraw(); }
+// «Раскрыть» — так же: клапан из двух слоёв расплющивается, угол верхнего слоя поднимается лепестком (paper.openings);
+// что из двух — видно по тому, куда тянут.
+const KINDS = ['inside', 'open'];
+function markKind() { for (const k of KINDS) { const b = $(`[data-act="${k}"]`), on = desk.kind === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
+function toggleKind(k) { if (busy() || desk.done) return; desk.kind = desk.kind === k ? 'fold' : k; markKind(); redraw(); }
 function commit(next, t0, dur, folded = true) {
   if (desk.kind !== 'fold') { desk.kind = 'fold'; markKind(); }
   desk.hist.push([desk.st, desk.n]); if (folded && !(desk.id && track(desk.id, next)?.via)) desk.n++;   // змей перед лепестком — часть лепестка
@@ -478,9 +483,9 @@ function dragMove(d, ev) {
   if (!!s !== d.snapped) { d.snapped = !!s; if (s) sfx.tap(); }
   desk.T = T; table.place(T); showFit();
 }
-// насколько жест продвинулся вдоль стрелки шага: 0 — у начала, 1 — дотянул
+// насколько жест продвинулся вдоль стрелки шага: 0 — у начала, 1 — дотянул. «Раскрыть» берёт клапан за любое место
 function progress(d, s) {
-  const v = [s.to[0] - s.from[0], s.to[1] - s.from[1]], w = [d.to[0] - s.from[0], d.to[1] - s.from[1]];
+  const o = s.op ? d.from : s.from, v = [s.to[0] - s.from[0], s.to[1] - s.from[1]], w = [d.to[0] - o[0], d.to[1] - o[1]];
   return Math.max(0, Math.min(1, (v[0] * w[0] + v[1] * w[1]) / (v[0] * v[0] + v[1] * v[1])));
 }
 
@@ -534,7 +539,8 @@ tc.addEventListener('pointerdown', ev => {
   // у кольца подсказки — шаг рецепта целиком, любой, не только особый: бумага идёт за рукой ровно по нему
   const ring = atRing(ev), g = ring ? { p: ring.from, w: ring.from, z: table.z } : grabAt(ev);
   if (!g) return;
-  if (!ring && (moving || !atEdge(g.p))) {   // по телу листа (или с «Двигать») — перенос, мимо бумаги и краёв — ничего
+  const p = ring ? ring.from : grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? openings(desk.st, p) : null;
+  if (!ring && !ops?.length && (moving || !atEdge(g.p))) {   // по телу листа (или с «Двигать») — перенос, мимо бумаги и краёв — ничего
     if (!g.h) return;
     const w = table.onTable(ev);
     if (!w) return;
@@ -543,15 +549,15 @@ tc.addEventListener('pointerdown', ev => {
     return;
   }
   if (desk.id && desk.n >= limit()) { desk.msg = `<span class="bad">${t('Сгибы кончились: «Назад» или «Заново»')}</span>`; sfx.miss(); return say(); }
-  const p = ring ? ring.from : grabSnap(g.p, !g.h), at = table.toScreen(p);
+  if (ops && !ops.length) { desk.msg = `<span class="bad">${WHY.open()}</span>`; sfx.miss(); return say(); }
   desk.drag = {
-    from: p, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: candidates(p), kind: desk.kind,
+    from: p, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: ops ? [] : candidates(p), kind: desk.kind,
     // особый шаг рецепта жестом по его стрелке; выворот — только с включённым «Внутрь», и тогда только он
-    recs: ring ? [ring] : variants().filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
+    recs: ring ? [ring] : ops ?? variants().filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
   };
   desk.msg = ''; say();
   tc.setPointerCapture(ev.pointerId); sfx.grab();
-  table.hint(null); table.ghost(null); table.marker(p); table.dots(null); table.face(null);
+  table.hint(ops ? desk.st : null, ops?.at(-1)); table.ghost(null); table.marker(p); table.dots(null); table.face(null);   // «Раскрыть»: сразу видно, куда тянуть
 });
 // второй тап: цель — ближайший магнит (палец толстый — радиус как у касания), в «Свободно» без него — точка тапа;
 // тот же угол ещё раз — передумал
@@ -578,6 +584,7 @@ const WHY = {
   thick: n => t('Слишком толсто: на сгибе {0} {1}, бумага не согнётся', n, plural(n, 'слой', 'слоя', 'слоёв')), tear: () => t('Так бумага порвётся'),
   pierce: () => t('Складка проткнёт слой бумаги'), cross: () => t('Складки пройдут сквозь слои'),
   none: () => t('Линия сгиба мимо бумаги или сдвигает весь лист'), flap: () => t('Внутрь уходит только клапан в два слоя со сгибом по краю'),
+  open: () => t('Тут нечего раскрыть: нужен клапан из двух слоёв или угол верхнего слоя'),
 };
 tc.addEventListener('pointermove', ev => {
   const d = desk.drag;
@@ -594,12 +601,13 @@ tc.addEventListener('pointermove', ev => {
   const atSimple = !d.ring && d.cands.some(c => c.s && Math.hypot(c.at[0] - d.at[0], c.at[1] - d.at[1]) < foldR(d.touch));
   const rec = far && !atSimple && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
   if (rec) {   // тянет по стрелке шага рецепта: бумага идёт за рукой по этому шагу
-    if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : step(desk.st, rec); if (d.next) table.model(d.next, colors()); }
+    if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : rec.next ?? step(desk.st, rec); if (d.next) table.model(d.next, colors()); }
     d.t = progress(d, rec) * 0.92; d.goal = d.next && { next: d.next, t: d.t };
-    table.marker(null); table.hint(desk.st, null);
+    table.marker(null); table.hint(desk.st, rec.op ? rec : null);
     if (desk.msg) { desk.msg = ''; say(); }
     return;
   }
+  if (d.kind === 'open') return;   // тянет не по стрелке — лист ждёт
   d.rec = null;
   // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита на уровне лист только показывает, как
   // лёг бы, а в «Свободно» так и складывается
@@ -629,6 +637,7 @@ tc.addEventListener('pointerup', ev => {
   if (ring?.from && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6 && Math.hypot(d.from[0] - ring.from[0], d.from[1] - ring.from[1]) < 0.3) {
     desk.armed = true; desk.msg = t('Теперь нажми туда, куда положить угол'); sfx.grab(); return redraw();
   }
+  if (d.kind === 'open' && !d.rec && !d.ring) { desk.msg = t('Тяни по стрелке'); return redraw(); }
   if (d.rec) {
     if (progress(d, d.rec) > 0.5 || foldError(d, d.rec) < 1) return doStep(d.rec, d.shown);   // дальше половины стрелки — шаг сделан
     sfx.miss(); desk.msg = `<span class="bad">${t('Тяни дальше, до конца стрелки')}</span>`;
@@ -656,7 +665,8 @@ addEventListener('keydown', ev => {
   else if (k === 'q' || k === 'й') spinPiece(1);
   else if (k === 'e' || k === 'у') spinPiece(-1);
   else if (k === 'h' || k === 'р') toggleHint();
-  else if (k === 'i' || k === 'ш') toggleKind();
+  else if (k === 'i' || k === 'ш') toggleKind('inside');
+  else if (k === 'o' || k === 'щ') toggleKind('open');
   else if (k === 'm' || k === 'ь') toggleMove();
 });
 
@@ -688,7 +698,7 @@ function drawFigure(cv, id, pp = paper, pad = 0.08, flat = MODELS[id].hole) {   
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, md = MODELS[id], a = Math.min(W, H) * (1 - 2 * pad);
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
   if (flat) { g.fillStyle = '#f3b5a8'; g.fillRect(0, 0, W, H); }
-  const { k, P } = drawState(g, pathOf(id).at(-1), [(W - a) / 2, (H - a) / 2, a, a], { pp, angle: md.rot, flat, axis: !!md.paper, span: md.hole ? size(pathOf(id)[0]) / 2 : 0 });
+  const { k, P } = drawState(g, flatOf(id), [(W - a) / 2, (H - a) / 2, a, a], { pp, angle: md.rot, flat, axis: !!md.paper, span: md.hole ? size(pathOf(id)[0]) / 2 : 0 });
   if (flat) return;
   g.fillStyle = '#1d1d1d';   // глаза и нос пса и кота
   for (const e of md.eyes) { g.beginPath(); g.arc(...P(e), k * 0.05, 0, 7); g.fill(); }
@@ -798,7 +808,7 @@ function toShelf() {
     return endSpread();
   }
   if (!desk.n) { desk.msg = t('Сначала сложи что-нибудь'); return say(); }
-  const was = desk.st, known = FREE.find(id => shapeMatch(was, pathOf(id).at(-1)) >= WIN), st = known ? posed(was, known) : was;
+  const was = desk.st, known = FREE.find(id => shapeMatch(was, flatOf(id)) >= WIN), st = known ? posed(was, known) : was;
   table.model(st, colors());
   desk.spread = { cur: st, known, name: known ? MODELS[known].name : 'Своя модель', tol: tearOf(st, guide(st, table.sim.fin)) + 1e-4 };
   desk.done = true; redraw();
@@ -957,10 +967,10 @@ async function makePdf(data) {
 const act = {
   levels: () => go(mode === 'play' ? 'levels' : 'menu'), restart: () => (mode === 'free' ? start(null) : startLevel(level)), again: () => startLevel(level), shelf: () => go('shelf'),
   next: () => (level + 1 < LEVELS.length ? startLevel(level + 1, true) : go('shelf')),
-  undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: toggleKind, move: toggleMove, toShelf,
+  undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
-  share: openShare, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, open: () => $('#ioFile').click(),
+  share: openShare, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; },
 };
 const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };

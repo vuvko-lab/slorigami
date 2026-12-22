@@ -2,13 +2,14 @@
 // PDF-инструкцией, а потом обратно уровнем, где дырка — силуэт готовой фигурки. Уровень — шаги paper.step с листа sheet().
 // Без DOM: проверяется в node (share.test.js).
 import { MODELS } from './models.js';
-import { turn, SYM } from './paper.js';
+import { turn, SYM, sheet, step, openings } from './paper.js';
 const FORMAT = 'shape-up-fold', MARK = 'SHAPE-UP-FOLD ';
 
 // Составной шаг (расплющить, лепесток) выбирает куски бумаги функцией sel, в JSON она не едет. Такой шаг пишется
 // ссылкой на шаг рецепта и поворот { ref: [модель, шаг, g, gs] }: turn отдаёт его из кэша тем же объектом, поэтому
-// узнаётся по ссылке на parts. null — шаг не из рецепта (так не бывает: составной сгиб жест делает только по рецепту).
+// узнаётся по ссылке на parts. «Раскрыть» вне рецепта (paper.openings) — { op, from }: куски считаются по бумаге заново.
 export function pack(s) {
+  if (s.op) return { op: s.op, from: s.from };
   if (!s.parts?.some(p => p.sel)) return s;
   const N = SYM.length;
   for (const id in MODELS) for (const [i, m] of MODELS[id].steps.entries())
@@ -22,7 +23,14 @@ function unpack(s) {
   return turn(m, SYM[g], SYM[gs]);
 }
 // шаги уровня, которыми складывают (paper.step): ссылки — обратно в шаги рецептов
-export const stepsOf = data => data.steps.map(unpack);
+export function stepsOf(data) {
+  let st = sheet();
+  return data.steps.map(x => {
+    const u = unpack(x), s = u?.op ? openings(st, u.from).find(o => o.op === u.op) : u;
+    if (!s || !(st = step(st, s))) throw new Error('not a level');
+    return s;
+  });
+}
 
 export const levelData = (name, paper, steps) => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, steps });
 

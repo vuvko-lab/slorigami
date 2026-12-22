@@ -625,9 +625,10 @@ export function makeTable(canvas) {
     goal = fly ? new THREE.Vector3(PT.x + h[0] * 3.7, PT.y + h[1] * 3.7, 1.6) : null; controls.enabled = true;
     if (!frame || !fly) return;
     for (let i = 0; i < x.length; i += 3) r = Math.max(r, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
+    const uy = st.folds.at(-1)?.puff?.uy, el = uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.283;   // раскрыта вверх (стакан) — камера выше, видно внутрь
     aimZ = (hi - foot) / 2 - 0.55 * r;
     const D = Math.max(0.35, r) / Math.tan(17.5 * Math.PI / 180) * 1.6;
-    goal = new THREE.Vector3(PT.x + h[0] * 0.959 * D, PT.y + h[1] * 0.959 * D, aimZ + 0.283 * D);
+    const flat = Math.sqrt(1 - el * el) * D; goal = new THREE.Vector3(PT.x + h[0] * flat, PT.y + h[1] * flat, aimZ + el * D);
   }
 
   // Снимок фигурки на полку: без коврика, фона и подсказок, квадрат по рамке модели на экране.

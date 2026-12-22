@@ -42,3 +42,12 @@ test('журавлик: расплющивания и лепестки едут 
   assert.throws(() => stepsOf({ steps: [{ ref: ['__proto__', 0, 0, 0] }] }));
   assert.throws(() => stepsOf({ steps: [{ ref: ['crane', 0, 'constructor', 0] }] }));
 });
+
+test('«Раскрыть» вне рецепта едет своим шагом: считается по бумаге и складывается обратно тем же листом', () => {
+  const steps = [...MODELS.crane.steps.slice(0, 5), { op: 'squash', from: [0.5, -0.5] }];   // флап квадрата вбок — «лягушка», такого шага нет ни в одной модели
+  const packed = steps.map(pack), back = stepsOf(readLevel(levelCode(levelData('Лягушка', 'red', packed))));
+  assert.deepEqual(packed.at(-1), { op: 'squash', from: [0.5, -0.5] });
+  assert.ok(back.at(-1).parts && back.at(-1).to, 'у шага есть стрелка и куски — подсказка и PDF его рисуют');
+  assert.equal(shapeKey(back.reduce(step, sheet())), shapeKey(steps.reduce(step, sheet())));
+  assert.throws(() => stepsOf(levelData('x', 'red', [{ op: 'petal', from: [0, -1] }])), 'на чистом листе раскрывать нечего');
+});

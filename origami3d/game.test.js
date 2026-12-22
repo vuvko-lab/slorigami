@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash, anglesAt, openings } from './paper.js';
 import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -63,7 +63,7 @@ test('все модели складываются из своего листа,
       st = nx;
     }
     assert.ok(Math.abs(total(st) - was) < 1e-9, `${id}: потерялась бумага`);
-    const flat = st.folds.map(() => Math.PI);
+    const flat = st.folds.map(f => (f.puff ? 0 : Math.PI));
     for (const f of st.facets) for (const p of f.poly) {
       const q = point3(st, f, p, flat), r = ap(f.m, p);
       assert.ok(Math.hypot(q[0] - r[0], q[1] - r[1]) < 1e-9, `${id}: 3D разошлось с плоской`);
@@ -270,9 +270,30 @@ test('расправки и финалы: жёсткая поза нигде н�
       if (!s.open) return;
       const a = path[k], b = path[k + 1];
       for (let f = 1; f <= 16; f++) {
-        const t = f / 16, c = clash(b, b.folds.map((fd, j) => a.folds[j].angle + (fd.angle - a.folds[j].angle) * t));
+        const t = f / 16, c = clash(b, anglesAt(b, a.folds.length, t, a));
         assert.equal(c, null, `${id} «${s.say}» t=${t}: грани ${c?.i},${c?.j} глубина ${c?.depth.toFixed(3)}`);
       }
     });
+  }
+});
+
+// Кирилл, 22.12: «скриптануто плохо, если человек собирает журавля без подсказок» — составные шаги считаются по самой бумаге
+test('«Раскрыть»: расплющивание и лепесток по бумаге дают ровно шаги журавлика; где раскрывать нечего — ничего', () => {
+  const C = MODELS.crane.steps, at = n => C.slice(0, n).reduce(step, sheet());
+  for (const [n, op, p] of [[2, 'squash', [-1, 0]], [4, 'squash', [1, 0]], [5, 'petal', [0, -1]], [7, 'petal', [0, -1]]])
+    assert.equal(shapeKey(openings(at(n), p).find(o => o.op === op).next), shapeKey(at(n + 1)), C[n].say);
+  assert.deepEqual(openings(sheet(), [0, 0]), []);
+  assert.deepEqual(openings(at(1), [0, -1]), [], 'у треугольника раскрывать нечего');
+});
+
+test('раскрытый карман (стакан, шапка): бумага не тянется, стенки разошлись', () => {
+  for (const id of ['cup', 'hat']) {
+    const st = pathOf(MODELS[id]).at(-1);
+    for (const t of [0.3, 1]) {
+      const g = guide(st, st, anglesAt(st, 0, 1).map((a, k) => (st.folds[k].puff ? a * t : a)));
+      assert.ok(Math.max(...g.spread) < 1e-9, `${id}: грани разошлись`);
+      const z = g.filter((_, i) => i % 3 === 2);
+      assert.ok(Math.max(...z) - Math.min(...z) > 0.35 * t, `${id}: не раскрылся`);
+    }
   }
 });

@@ -169,7 +169,7 @@
       <div class="row"><button class="btn primary out" data-act="pdf" title="PDF-инструкция: схема по шагам, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div>
       <h3>Открыть уровень</h3>
       <textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea>
-      <div class="row"><button class="btn" data-act="open">PDF или файл</button><button class="btn" data-act="paste">По коду</button></div>
+      <div class="row"><button class="btn" data-act="openFile">PDF или файл</button><button class="btn" data-act="paste">По коду</button></div>
       <button class="link" data-act="ioClose">Закрыть</button>
       <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
     </div></div>
@@ -191,6 +191,7 @@
     <button class="btn" data-act="flip" title="Перевернуть лист (F)"><svg viewBox="0 0 24 24"><path d="M4 9h13l-4-4"/><path d="M20 15H7l4 4"/></svg>Перевернуть</button>
     <button class="btn" data-act="move" aria-pressed="false" title="Двигать (M): лист едет за рукой и не складывается"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Двигать</button>
     <button class="btn" data-act="inside" aria-pressed="false" title="Обратный сгиб (I): клапан в два слоя уходит внутрь, между слоями"><svg viewBox="0 0 24 24"><path d="M4 20 12 4l8 16"/><path d="m9 14 3 6 3-6"/></svg>Внутрь</button>
+    <button class="btn" data-act="open" aria-pressed="false" title="Раскрыть (O): клапан из двух слоёв расплющивается, угол верхнего слоя поднимается лепестком"><svg viewBox="0 0 24 24"><path d="M12 20 4 9l8-5 8 5z"/><path d="M12 20V11M4 9l8 2 8-2"/></svg>Раскрыть</button>
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <select id="paperSel" class="btn" aria-label="Бумага" title="Бумага: рисунок снаружи, ровный цвет внутри"></select>
     <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>

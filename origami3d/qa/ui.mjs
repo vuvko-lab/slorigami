@@ -255,6 +255,25 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
   ok('«Внутрь» в «Свободно»: шея журавлика выворачивается без рецепта, чип потом гаснет', lit && (await p.ev("ori.posOn('crane')")) === 10 && !(await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')")), `шаг ${await p.ev("ori.posOn('crane')")}`);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+// «Раскрыть» (22.12): база птицы чипом O, как руками, без шагов рецепта; потом клапан, которого нет ни в одной модели
+p = await open(U + '#free', 1280, 800); await tick(p, 10);
+{
+  const C = await steps(p, 'crane'), log = [];
+  await key(p, 'o'); await drag(p, await at(p, [0, -1]), await at(p, [0, 0]), 60);
+  ok('«Раскрыть» на чистом листе: сгиба нет, сказано почему', (await p.ev('ori.desk.n')) === 0 && (await p.ev("document.querySelector('#toast').textContent")).includes('нечего раскрыть'));
+  await key(p, 'o');
+  for (const [i, s] of C.slice(0, 8).entries()) {
+    if (s.flip) { await key(p, 'f'); await tick(p, 60); continue; }
+    if (i > 1) await key(p, 'o');
+    await drag(p, await at(p, s.from), await at(p, s.to), 110); log.push(await p.ev("ori.posOn('crane')"));
+  }
+  ok('«Раскрыть»: база птицы — два расплющивания и два лепестка, лист узнан как журавлик', log.at(-1) === 8, log.join());
+  await key(p, 'z'); await key(p, 'z'); await tick(p, 80); await key(p, 'z'); await tick(p, 80);
+  const n = await p.ev('ori.desk.n'); await key(p, 'o'); await drag(p, await at(p, [0.5, -0.5]), await at(p, [0, -Math.SQRT1_2]), 110);
+  ok('«Раскрыть»: клапан квадрата расплющен вбок (база лягушки), рецепта на это нет', (await p.ev('ori.desk.n')) === n + 1 && (await p.ev("ori.posOn('crane')")) === null, `сгибов ${n} → ${await p.ev('ori.desk.n')}`);
+  await shot(p, 'open-frog', 1280, 800);
+}
+ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 // ступенька «Внутрь»: подсказка мигает чипом; обычным сгибом не пройти, обратным — победа
 p = await open(U + '#play=inside', 1280, 800); await tick(p, 10);
 {

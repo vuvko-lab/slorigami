@@ -286,9 +286,11 @@ export function flip(st) {
 // Шаг рецепта: переворот, простой сгиб или составной (расплющивание, лепесток) — несколько сгибов разом.
 export function step(st, s) {
   if (s.flip) return flip(st);
+  if (s.op) return (s.op === 'petal' ? petalAt : squashAt)(st, s.from)?.next ?? null;   // «Раскрыть»: шаг считается по бумаге
   if (s.open) {   // поза: крылья расправляют, новых складок нет
     const ks = s.open.map(k => st.folds.length + k);
-    return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };   // угол на все или свой каждому
+    const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };   // угол на все или свой каждому
+    return s.puff ? puff(r, s.puff) : r;
   }
   const next = s.parts ? s.parts.reduce((a, p) => a && fold(a, p.from, p.to, p), st) : fold(st, s.from, s.to, s);
   if (next && s.parts) next.folds = next.folds.map((fd, k) => (k >= st.folds.length ? { ...fd, g: st.folds.length } : fd));   // один жест
@@ -308,13 +310,57 @@ export function openAs(st, R, s, g = SYM[0]) {
     return st.folds.findIndex((fd, k) => { const m = moved(st, k); return !fd.flip && m.length === want.size && m.every(f => want.has(twin.get(f))); });
   });
   if (ks.includes(-1)) return null;
-  return { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };
+  const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };
+  return s.puff ? puff(r, turn(s, g).puff) : r;
+}
+
+// Раскрыть карман (стакан, шапка): передние слои расходятся с задними. Бумага не тянется: у каждой стенки две складки
+// от концов дна base к точкам mid на устье (и перегиб по ребру там, где бумага торчит за него); середина стенки наклоняется вокруг дна на angle, а бока, пришитые к другой
+// стенке по рёбрам base–edge, поворачиваются так, что рёбра остаются в плоскости симметрии и сходятся. Точное решение —
+// вершина из четырёх жёстких граней. Дно в точку (шапка): base и mid — по две одинаковые точки, складка одна.
+// back — сколько нижних слоёв стопки — задняя стенка. Все точки — в раскладке на столе.
+function puff(st, { base, mid, edge, back, angle }) {
+  const k = st.folds.length, len = v => Math.hypot(...v), unit = v => v.map(x => x / len(v)), up = unit(sub(mid[0].map((x, i) => (x + mid[1][i]) / 2), base[0].map((x, i) => (x + base[1][i]) / 2)));
+  const across = sub(edge[1], edge[0]), ux = unit(sub(across, up.map(x => x * dot(across, up)))), uy = up;   // оси: вдоль дна и к устью
+  const flat = p => [dot(sub(p, base[0]), ux), dot(sub(p, base[0]), uy)];
+  const wing = i => {   // бок i: складка c от дна и ребро s, углы — от оси дна
+    const o = flat(base[i]), c = unit(sub(flat(mid[i]), o)), s = unit(sub(flat(edge[i]), o));
+    return { o, c, s, cosB: dot(c, s) };
+  };
+  const W = [wing(0), wing(1)], line2 = i => p => { const q = sub(flat(p), W[i].o); return (i ? -1 : 1) * cross2(W[i].c, q); };   // > 0 — за складкой, в боку
+  const past = i => p => { const q = sub(flat(p), W[i].o); return (i ? -1 : 1) * cross2(W[i].s, q); };   // > 0 — за ребром: уголок полей шапки, торчит наружу
+  const p = { o: base[0], ux, uy, W }, folds = [...st.folds], facets = [];
+  for (const wall of [1, -1]) for (const zone of [-2, -1, 0, 1, 2]) folds.push({ n: [1, 0], c: 0, g: k, mountain: false, angle, puff: p, wall, zone });
+  for (const f of st.facets) {
+    const h = f.layer < back ? 5 : 0, put = (poly, zone) => poly && facets.push({ ...f, poly, hinges: [...f.hinges, k + h + zone + 2] });
+    const side = (poly, i) => { const [out, inn] = poly ? clip(poly, poly.map(q => past(i)(ap(f.m, q)))) : []; put(out, i ? 2 : -2); put(inn, i ? 1 : -1); };
+    const [l, rest] = clip(f.poly, f.poly.map(q => line2(0)(ap(f.m, q)))), [r, m] = rest ? clip(rest, rest.map(q => line2(1)(ap(f.m, q)))) : [];
+    side(l, 0); side(r, 1); put(m, 0);
+  }
+  return { facets, folds };
+}
+const puffMax = w => Math.acos(Math.min(1, Math.sqrt(Math.max(0, w.cosB ** 2 - w.c[0] ** 2)) / Math.abs(w.c[1])));   // дальше рёбра уже сошлись
+function puffed(x, { puff: { o, ux, uy, W }, wall, zone }, angle) {
+  const a = wall * Math.min(angle, 0.98 * Math.min(...W.map(puffMax))), v = sub(x, o), q = [dot(v, ux), dot(v, uy), x[2]];
+  const C = Math.cos(a), S = Math.sin(a), out = r => [o[0] + ux[0] * r[0] + uy[0] * r[1], o[1] + ux[1] * r[0] + uy[1] * r[1], r[2]];
+  // оси ux, uy — правая тройка с z или левая: у левой нормаль смотрит в другую сторону, знаки z те же
+  if (!zone) return out([q[0], q[1] * C - q[2] * S, q[1] * S + q[2] * C]);
+  const w = W[zone < 0 ? 0 : 1], c1 = [w.c[0], w.c[1] * C, w.c[1] * S], dl = Math.atan2(c1[1], c1[0]), th = dl - Math.sign(zone) * Math.acos(Math.min(1, w.cosB / Math.hypot(c1[0], c1[1])));
+  const s1 = [Math.cos(th), Math.sin(th), 0], v2 = [q[0] - w.o[0], q[1] - w.o[1]];
+  if (Math.abs(zone) === 2) {   // за ребром бумага перегнута по нему и лежит в плоскости симметрии, прижата к такой же с другой стороны
+    const u = dot(v2, w.s), t = cross2(w.s, v2);
+    return out([w.o[0] + s1[0] * u - s1[1] * t, w.o[1] + s1[1] * u + s1[0] * t, q[2]]);
+  }
+  const n = unit3(zone < 0 ? cross3(c1, s1) : cross3(s1, c1)), e1 = cross3(n, c1);
+  const u = dot(v2, w.c), t = cross2(w.c, v2);   // вдоль складки и поперёк неё
+  return out([0, 1, 2].map(i => (w.o[i] ?? 0) + c1[i] * u + e1[i] * t + n[i] * q[2]));
 }
 
 // Поворот точки вокруг линии сгиба (лежит в плоскости стола) на угол сгиба. Выворот идёт иначе: ребро кончика
 // поворачивается в плоскости фигурки, а половинки раскрываются вокруг ребра, как лодочка, и смыкаются с другой стороны.
 function hinge(x, fd, angle) {
   const s = fd.mountain ? -1 : 1, d = [s * fd.n[1], -s * fd.n[0]];
+  if (fd.puff) return puffed(x, fd, angle);
   if (fd.rib) { const { f, e } = swing(fd.rib, angle / Math.PI); return aboutRib(x, fd.rib, s * e, f); }
   const v = [x[0] - fd.n[0] * fd.c, x[1] - fd.n[1] * fd.c, x[2]];
   const cos = Math.cos(angle), sin = Math.sin(angle), dv = (d[0] * v[0] + d[1] * v[1]) * (1 - cos);
@@ -703,12 +749,13 @@ export function recipeGraph(steps, path) {
 // сравнивается, та ли подсказка ещё на экране.
 const tcache = new WeakMap();
 export function turn(s, g, gs = g) {
-  if (!s || (g === SYM[0] && gs === SYM[0]) || s.flip || s.open) return s;
+  if (!s || (g === SYM[0] && gs === SYM[0]) || s.flip || (s.open && !s.puff)) return s;
   if (!tcache.has(s)) tcache.set(s, new Map());
   const c = tcache.get(s), k = SYM.indexOf(g) * 8 + SYM.indexOf(gs);
   if (!c.has(k)) {
     const to = unturn(g), part = o => ({ ...o, from: o.from && ap(to, o.from), to: o.to && ap(to, o.to), at: o.at && ap(to, o.at), sel: o.sel && (i => o.sel({ ...i, s: ap(gs, i.s), t: ap(g, i.t) })) });
-    c.set(k, { ...part(s), parts: s.parts?.map(part) });
+    const puff = s.puff && { ...s.puff, ...Object.fromEntries(['base', 'mid', 'edge'].map(n => [n, s.puff[n].map(p => ap(to, p))])) };
+    c.set(k, s.puff ? { ...s, puff } : { ...part(s), parts: s.parts?.map(part) });
   }
   return c.get(k);
 }
@@ -770,6 +817,149 @@ export function bbox(st) {
   }
   return b;
 }
+
+// ---------- «Раскрыть»: расплющивание и лепесток своим жестом ----------
+// В рецептах составной шаг задан руками: какие куски бумаги куда (sel). Здесь то же считается по самой бумаге, поэтому
+// эти сгибы делаются жестом где угодно: взял флап или угол — тянешь по стрелке. Итог проверяется, как любой шаг.
+const det = m => m[0] * m[3] - m[1] * m[2];
+const unit = v => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
+const mirrorAt = (p, { n, c }) => { const k = 2 * (dot(p, n) - c); return [p[0] - k * n[0], p[1] - k * n[1]]; };
+const lineOf = (a, b) => { const d = unit(sub(b, a)), n = [-d[1], d[0]]; return { n, c: dot(a, n) }; };
+const inAny = (fs, s) => fs.some(f => inPoly(f.poly, s));
+const onTable = (st, i, a, b) => [ap(st.facets[i].m, a), ap(st.facets[i].m, b)];
+const under = (st, p) => st.facets.filter(f => covers(f, p)).sort((a, b) => b.layer - a.layer);   // грани под точкой, верхняя первой
+
+// Флап: грань f0 и всё, что пришито к ней не по линии h. Годится, если лежит по одну сторону h и сверху всего, что
+// накрывает, — тогда его можно поднять вокруг h. Линия — любого шва; из подходящих берётся самый маленький флап.
+function flapAt(st, f0) {
+  const F = st.facets, S = seams(st), lines = [];
+  for (const [i, , a, b] of S) {
+    const l = lineOf(...onTable(st, i, a, b));
+    if (!lines.some(m => Math.abs(cross2(l.n, m.n)) < 1e-6 && Math.abs(l.c - dot(l.n, m.n) * m.c) < 1e-6)) lines.push(l);
+  }
+  let best = null;
+  for (const h of lines) {
+    const on = (i, a, b) => onTable(st, i, a, b).every(q => Math.abs(dot(q, h.n) - h.c) < 1e-6), M = new Set([F.indexOf(f0)]);
+    for (let grow = true; grow;) {
+      grow = false;
+      for (const [i, j, a, b] of S) if (M.has(i) !== M.has(j) && !on(i, a, b)) { M.add(i); M.add(j); grow = true; }
+    }
+    if (M.size === F.length || (best && M.size >= best.M.size)) continue;
+    const d = [...M].flatMap(i => F[i].poly.map(q => dot(ap(F[i].m, q), h.n) - h.c)), s = Math.max(...d) > -Math.min(...d) ? 1 : -1;
+    if (d.some(x => s * x < -1e-6)) continue;                                                     // флап по обе стороны линии
+    if (F.some((g, j) => !M.has(j) && [...M].some(i => g.layer > F[i].layer && overlap(g, F[i])))) continue;   // на нём чужой слой
+    best = { M, h: { n: [s * h.n[0], s * h.n[1]], c: s * h.c } };                                // n смотрит на флап
+  }
+  return best;
+}
+
+// Расплющивание: флап из двух стенок раскрывают, его корешок (шов стенок) ложится на линию флапа h, стенки — по бокам от
+// неё, как кармашек. Обе стенки складываются по биссектрисе угла θ между корешком и h, верхняя перекидывается через h.
+// У вершины четыре складки с углами θ/2 между соседними: тангенсы половин углов сгиба связаны множителем cos(θ/2).
+function squashAt(st, p) {
+  for (const f0 of under(st, p)) {
+    const fl = flapAt(st, f0);
+    if (!fl) continue;
+    const { M, h } = fl, F = st.facets, ix = [...M], S = seams(st);
+    const ls = [...new Set(ix.map(i => F[i].layer))].sort((a, b) => a - b), lower = new Set(ls.slice(0, ls.length >> 1));
+    const A = ix.filter(i => !lower.has(F[i].layer)), B = ix.filter(i => lower.has(F[i].layer));
+    const onH = q => Math.abs(dot(q, h.n) - h.c) < 1e-6;
+    const spine = S.filter(([i, j]) => (A.includes(i) && B.includes(j)) || (A.includes(j) && B.includes(i)))
+      .map(([i, , a, b]) => onTable(st, i, a, b)).filter(e => !e.every(onH)).flat();
+    const hinge = S.filter(([i, j]) => M.has(i) !== M.has(j)).flatMap(([i, , a, b]) => onTable(st, i, a, b));
+    const O = spine.find(onH);
+    if (!B.length || !O) continue;
+    const E = spine.reduce((e, q) => (Math.hypot(...sub(q, O)) > Math.hypot(...sub(e, O)) ? q : e)), R = Math.hypot(...sub(E, O));
+    const along = [-h.n[1], h.n[0]], side = hinge.reduce((s, q) => s + dot(sub(q, O), along), 0);
+    if (R < 1e-3 || Math.abs(side) < 1e-6 || spine.some(q => Math.abs(cross2(sub(E, O), sub(q, O))) > 1e-6 * R)) continue;   // корешок — прямой отрезок от h
+    const dh = side > 0 ? along : [-along[0], -along[1]], to = [O[0] + dh[0] * R, O[1] + dh[1] * R];
+    const r = Math.cos(Math.acos(Math.max(-1, Math.min(1, dot(sub(E, O), dh) / R))) / 2), hp = [O[0] + h.n[0] * 0.3, O[1] + h.n[1] * 0.3];
+    const inA = i => inAny(A.map(k => F[k]), i.s), inB = i => inAny(B.map(k => F[k]), i.s);
+    const s = { from: E, to, parts: [
+      { from: E, to, sel: inA, mountain: true, rate: r },
+      { from: E, to, sel: inB, rate: r },
+      { from: hp, to: mirrorAt(hp, h), sel: inA },
+    ] };
+    const next = step(st, s);
+    if (next) return { op: 'squash', ...s, next };
+  }
+  return null;
+}
+
+// Край лица на столе: рёбра его граней без общих кусков внутри лица.
+function faceRim(st, face) {
+  const F = st.facets, inner = seams(st).filter(([i, j]) => face.has(i) && face.has(j)).map(([i, , a, b]) => onTable(st, i, a, b)), out = [];
+  for (const i of face) {
+    const v = F[i].poly.map(q => ap(F[i].m, q));
+    v.forEach((a, k) => {
+      const b = v[(k + 1) % v.length], d = sub(b, a), L2 = dot(d, d), at = t => [a[0] + d[0] * t, a[1] + d[1] * t];
+      const cut = inner.filter(e => e.every(q => Math.abs(cross2(d, sub(q, a))) < 1e-6 * Math.sqrt(L2)))
+        .map(e => e.map(q => dot(sub(q, a), d) / L2).sort((x, y) => x - y)).map(([x, y]) => [Math.max(0, x), Math.min(1, y)])
+        .filter(([x, y]) => y > x + 1e-9).sort((x, y) => x[0] - y[0]);
+      let t = 0;
+      for (const [t0, t1] of cut) { if (t0 > t + 1e-6) out.push([at(t), at(t0)]); t = Math.max(t, t1); }
+      if (t < 1 - 1e-6) out.push([at(t), b]);
+    });
+  }
+  return out;
+}
+
+// Лепесток: угол верхнего слоя (лица) поднимают по линии H, бока лица вместе со слоем под ними ложатся к середине.
+// Линии боков — биссектрисы между краями угла и его осью, H проходит там, где они выходят на край лица. Части — как в
+// рецепте журавлика: бока к середине, середина вверх, бока поверх неё. Бок гнётся в sin β от подъёма (β — угол к оси).
+function petalAt(st, p0) {
+  for (const f0 of under(st, p0)) {
+    const F = st.facets, S = seams(st), face = new Set([F.indexOf(f0)]);
+    for (let grow = true; grow;) {   // лицо — грани, пришитые к f0 плоско, без складки
+      grow = false;
+      for (const [i, j] of S) if (face.has(i) !== face.has(j) && det(F[i].m) * det(F[j].m) > 0) { face.add(i); face.add(j); grow = true; }
+    }
+    const Fs = [...face].map(i => F[i]), edges = faceRim(st, face);
+    const p = edges.flat().reduce((m, q) => (Math.hypot(...sub(q, p0)) < Math.hypot(...sub(m, p0)) ? q : m)), near = q => Math.hypot(...sub(q, p)) < 1e-6;
+    const us = edges.filter(e => near(e[0]) !== near(e[1])).map(e => unit(sub(near(e[0]) ? e[1] : e[0], p)));
+    if (Math.hypot(...sub(p, p0)) > 0.2 || us.length !== 2 || Math.abs(cross2(us[0], us[1])) < 1e-6) continue;   // у руки нет угла лица
+    const w = unit([us[0][0] + us[1][0], us[0][1] + us[1][1]]);
+    us.sort((a, b) => cross2(w, b) - cross2(w, a));                                                  // левый бок первым, как в рецепте
+    if (!Fs.some(f => covers(f, [p[0] + w[0] * 1e-3, p[1] + w[1] * 1e-3]))) continue;                          // угол вогнутый
+    const exit = k => {   // где линия бока выходит на край лица
+      let best = Infinity;
+      for (const [a, b] of edges) {
+        const d = sub(b, a), den = cross2(k, d);
+        if (Math.abs(den) < 1e-12 || near(a) || near(b)) continue;
+        const s = cross2(sub(a, p), d) / den, t = cross2(sub(a, p), k) / den;
+        if (s > 1e-6 && t > -1e-9 && t < 1 + 1e-9) best = Math.min(best, s);
+      }
+      return best < Infinity ? [p[0] + k[0] * best, p[1] + k[1] * best] : null;
+    };
+    const ks = us.map(u => unit([u[0] + w[0], u[1] + w[1]])), ends = ks.map(exit);
+    if (!ends[0] || !ends[1] || Math.hypot(...sub(ends[0], ends[1])) < 1e-3) continue;
+    let H = lineOf(ends[0], ends[1]);
+    if (dot(p, H.n) < H.c) H = { n: [-H.n[0], -H.n[1]], c: -H.c };
+    const q = mirrorAt(p, H), K = st.folds.length;
+    // бок — всё, что едет со слоем лица за линию бока (как сгиб «1 слой сверху»): само лицо и слой под ним
+    const sides = ks.map((k, i) => {
+      const e = ends[i], u = us[i], l = 0.15 * Math.hypot(...sub(e, p)), X = [p[0] + (u[0] + k[0]) * l, p[1] + (u[1] + k[1]) * l];
+      const X2 = mirrorAt(X, lineOf(p, e)), r = fold(st, X, X2, { layers: 1 });
+      return r && { X, X2, fs: r.facets.filter(f => f.hinges.includes(K)), rate: Math.sin(Math.acos(Math.min(1, dot(k, w)))) };
+    });
+    if (!sides[0] || !sides[1]) continue;
+    const inF = i => inAny(Fs, i.s), inS = i => sides.some(sd => inAny(sd.fs, i.s));
+    const s = { from: p, to: q, parts: [
+      ...sides.flatMap(sd => [
+        { from: sd.X, to: sd.X2, sel: i => inAny(sd.fs, i.s) && inF(i), rate: -sd.rate },
+        { from: sd.X, to: sd.X2, sel: i => inAny(sd.fs, i.s) && !inF(i), rate: sd.rate },
+      ]),
+      { from: p, to: q, sel: i => inF(i) && !inS(i) },
+      { from: p, to: q, sel: i => inF(i) && inS(i) },
+    ] };
+    const next = step(st, s);
+    if (next) return { op: 'petal', ...s, next };
+  }
+  return null;
+}
+
+// что можно раскрыть, взяв бумагу в точке p: [{ op, from, to, parts, next }]
+export const openings = (st, p) => [squashAt(st, p), petalAt(st, p)].filter(Boolean);
 
 // ---------- проверка физики: бумага не рвётся и не проходит сквозь себя ----------
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];

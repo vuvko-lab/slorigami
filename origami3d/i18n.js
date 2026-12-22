@@ -32,7 +32,8 @@ const EN = {
   'Цель': 'Goal', 'Ещё раз': 'Again', 'Дальше': 'Next', 'Полка поделок': 'Shelf', 'Сохранить картинку': 'Save picture',
   'Отменить сгиб (Z)': 'Undo fold (Z)', 'Назад': 'Undo', 'Повернуть на 45° против часовой (Q)': 'Turn 45° counterclockwise (Q)',
   'Повернуть влево': 'Turn left', 'Повернуть на 45° по часовой (E)': 'Turn 45° clockwise (E)', 'Повернуть вправо': 'Turn right',
-  'Перевернуть лист (F)': 'Flip the sheet (F)', 'Перевернуть': 'Flip', 'Внутрь': 'Inside',
+  'Перевернуть лист (F)': 'Flip the sheet (F)', 'Перевернуть': 'Flip', 'Внутрь': 'Inside', 'Раскрыть': 'Open',
+  'Раскрыть (O): клапан из двух слоёв расплющивается, угол верхнего слоя поднимается лепестком': 'Open (O): a two-layer flap squashes flat, a corner of the top layer lifts into a petal',
   'Обратный сгиб (I): клапан в два слоя уходит внутрь, между слоями': 'Reverse fold (I): a two-layer flap goes inside, between the layers',
   'Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить': 'Next step (H): the ring is where to grab, the arrow is where it goes',
   'Подсказка': 'Hint', 'Бумага': 'Paper', 'Бумага: рисунок снаружи, ровный цвет внутри': 'Paper: pattern outside, plain colour inside',
@@ -55,6 +56,7 @@ const EN = {
   'Так бумага порвётся': 'The paper would tear', 'Складка проткнёт слой бумаги': 'The flap would pierce a layer',
   'Складки пройдут сквозь слои': 'The creases would pass through layers', 'Линия сгиба мимо бумаги или сдвигает весь лист': 'The crease misses the paper or moves the whole sheet',
   'Внутрь уходит только клапан в два слоя со сгибом по краю': 'Only a two-layer flap with a folded edge goes inside', 'Так не сложить': 'Can’t fold it like that',
+  'Тут нечего раскрыть: нужен клапан из двух слоёв или угол верхнего слоя': 'Nothing to open here: take a two-layer flap or a corner of the top layer', 'Тяни по стрелке': 'Pull along the arrow',
   'Теперь нажми туда, куда положить угол': 'Now tap where the corner goes', 'Тяни дальше, до конца стрелки': 'Pull further, to the end of the arrow',
   'Не прилипло: веди угол к точке или к краю': 'Didn’t snap: bring the corner to a dot or an edge',
   'Влезло!': 'It fits!', '{0} готов!': '{0} is done!', '{0} готова!': '{0} is done!', '{0} готово!': '{0} is done!', '{0} {1} при норме {2} · {3}': '{0} {1}, par {2} · {3}',
@@ -117,7 +119,7 @@ const EN = {
   'Правое крыло: кончик вбок': 'Right wing: tip out to the side', 'Левое крыло: кончик вбок': 'Left wing: tip out to the side',
   'Шея: острый угол внутрь, вверх': 'Neck: the sharp corner inside, upward', 'Голова: кончик шеи внутрь': 'Head: the neck tip inside',
   // финал: поделку расправляют
-  'Отогни уши': 'Lift the ears', 'Отогни клапаны': 'Lift the flaps', 'Раскрой лепестки': 'Open the petals', 'Отогни поля': 'Turn up the brim',
+  'Отогни уши': 'Lift the ears', 'Раскрой стакан': 'Open the cup', 'Раскрой лепестки': 'Open the petals', 'Раскрой шапку': 'Open the hat',
   'Расправь крыло': 'Spread a wing',
   // подсказка без сгибов: повернуть, перевернуть; гора — с той стороны; имя старых записей полки
   'Переверни: следующая складка — назад': 'Flip it over: the next fold goes behind', 'Переверни лист: F или мигающая кнопка': 'Flip the sheet: F or the blinking button',
