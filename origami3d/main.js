@@ -923,10 +923,10 @@ new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || m
 // ---------- экраны ----------
 // ---------- титул: журавлик складывается сам на кружащемся столе, потом встаёт, распускается в лист — и заново,
 // на другой бумаге. Своё состояние (demo), стол общий: уходишь с титула — showDesk ставит на стол твой лист.
-const DEMO = ['crane'], DEMO_PAPERS = ['red', 'asanoha', 'sakura', 'waves', 'kikko', 'momiji', 'stars', 'shippo'];
+const DEMO = ['crane', 'tulip', 'swan', 'cat', 'plane'];   // по кругу, каждая в бумаге своего уровня (LOOK)
 const demo = { k: -1, tw: null };
 function demoStart(first = false) {
-  demo.k++; demo.id = DEMO[demo.k % DEMO.length]; demo.pp = paperById(DEMO_PAPERS[demo.k % DEMO_PAPERS.length]);
+  demo.k++; demo.id = DEMO[demo.k % DEMO.length]; demo.pp = paperById(LOOK[demo.id]);
   Object.assign(demo, { i: 0, wait: first ? 0.6 : 0.3, tw: null, T: { x: 0, y: 0, a: 0 } });
   const st = pathOf(demo.id)[0];
   table.hole(null); table.frame(null); table.place(demo.T); hideMarks();
