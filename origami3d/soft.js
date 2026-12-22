@@ -3,9 +3,11 @@
 // Складывают лист по-прежнему жёсткие грани (paper.js, sim.js); сюда он приходит уже сложенным.
 import { mesh, guide, creaseAngles } from './paper.js';
 
-// h — длина ребра сетки; subs — шагов за кадр; bend, crease — жёсткость листа и складки; yield — насколько складка пружинит,
-// прежде чем запомнит новый угол; near — с какого расстояния слои следят друг за другом; gap — зазор между ними.
-export const SOFT = { h: 0.15, subs: 10, bend: 0.2, crease: 0.02, yield: 0.05, old: 6, near: 0.05, gap: 0.0015, damp: 0.9, pull: 0.004, finger: 0.3 };
+// h — длина ребра сетки; subs — шагов за кадр; bend, crease — жёсткость листа и складки; open — складка, которую сейчас раскрывают; yield — насколько складка пружинит,
+// прежде чем запомнит новый угол; near — с какого расстояния слои следят друг за другом; gap — зазор между ними;
+// rim — упор работает и чуть за краем грани, hold — докуда за краем помнится сторона; slip — на сколько слои можно продавить,
+// пока рука не ослабнет.
+export const SOFT = { h: 0.15, subs: 10, bend: 0.2, crease: 0.02, yield: 0.05, old: 6, open: 1, near: 0.05, gap: 0.0004, rim: 0.004, hold: 0.03, slip: 0.003, damp: 0.9, pull: 0.004, finger: 0.3 };
 
 // Сетка мельче: самое длинное ребро делится пополам, пока все не короче h; внутри грани рёбра переворачиваются по Делоне.
 const fine = new WeakMap();
@@ -48,11 +50,12 @@ export function soften(st, o = SOFT, x = null) {
   const m = refine(mesh(st), o.h), n = m.verts.length, F = st.facets, up = F.map(f => Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2]));
   const angle = creaseAngles(st, st, m), left = new Map(), fold = (a, b) => { const A = new Set(F[a].hinges), B = new Set(F[b].hinges); return Math.max(-1, ...[...A].filter(k => !B.has(k)), ...[...B].filter(k => !A.has(k))); };
   m.tris.forEach((t, i) => { for (let k = 0; k < 3; k++) left.set(t[k] * n + t[(k + 1) % 3], [i, t[(k + 2) % 3]]); });
-  const edges = [], hinges = [], L = (a, b) => Math.hypot(m.verts[a][0] - m.verts[b][0], m.verts[a][1] - m.verts[b][1]);
+  const edges = [], hinges = [], bars = [], L = (a, b) => Math.hypot(m.verts[a][0] - m.verts[b][0], m.verts[a][1] - m.verts[b][1]);
   for (const [e, [i, p]] of left) {
     const a = Math.floor(e / n), b = e % n, two = left.get(b * n + a);
     if (two && a > b) continue;
     edges.push(a, b, L(a, b));
+    bars.push([a, b, two && m.tris[two[0]][3] !== m.tris[i][3] ? [m.tris[i][3], m.tris[two[0]][3]] : [m.tris[i][3]], !two || m.tris[two[0]][3] !== m.tris[i][3], i]);   // рёбра; true — край листа или складка
     if (!two) continue;
     const [j, q] = two, fa = m.tris[i][3], fb = m.tris[j][3], ar = t => { const [A, B, C] = m.tris[t].map(v => m.verts[v]); return Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) / 2; };
     const seam = fa !== fb, rest = seam ? angle.get(a + ',' + b) ?? -angle.get(b + ',' + a) : 0;
@@ -65,12 +68,13 @@ export function soften(st, o = SOFT, x = null) {
     const ls = m.owners[v].map(g => F[g].layer - F[f].layer);
     lay[v * F.length + f] = Math.min(...ls.map(Math.abs)); side[v * F.length + f] = ls.every(d => d > 0) ? up[f] : ls.every(d => d < 0) ? -up[f] : 0;
   }
+  const high = Float64Array.from(m.tris.flatMap((t, i) => { const [A, B, C] = t.slice(0, 3).map(v => m.verts[v]), s = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])); return [s / L(t[1], t[2]), s / L(t[2], t[0]), s / L(t[0], t[1])]; }));   // высоты треугольников: вес точки × высота = сколько до ребра
   const last = Math.max(1, ...hinges.map(c => c.fold)); for (const c of hinges) if (c.seam) c.k *= 1 + o.old * (1 - c.fold / last);   // старые сгибы прижаты сильнее: тянешь стенку — раскрывается тело, а не уголок на ней
   const pos = Float64Array.from(x ?? guide(st, st, null, m));
   // складка держит тот угол, под которым лежит сейчас; план (st.soft) раскрывает названные сгибы до своих углов
   const to = new Map((!x && st.soft || []).flatMap(([k, a]) => st.folds.flatMap((fd, j) => ((fd.g ?? j) === (st.folds[k].g ?? k) ? [[j, a]] : []))));
   for (const c of hinges) if (c.seam) { const th = x ? hinge(pos, c.a, c.b, c.p, c.q) : c.flat; c.rest = Number.isNaN(th) ? c.flat : th; if (to.has(c.fold)) c.to = Math.sign(c.flat) * to.get(c.fold); }
-  return { st, m, n, o, opening: to.size ? 0 : 1, x: pos, v: new Float64Array(n * 3), prev: new Float64Array(n * 3), edges: Float64Array.from(edges), hinges, side, lay, up, nf: F.length, own: m.owners.map(l => new Set(l)), pairs: [], hand: null, first: true };
+  return { st, m, n, o, opening: to.size ? 0 : 1, x: pos, v: new Float64Array(n * 3), prev: new Float64Array(n * 3), edges: Float64Array.from(edges), hinges, high, bars, rods: new Float64Array(0), side, lay, up, nf: F.length, own: m.owners.map(l => new Set(l)), pairs: [], face: F.map((_, f) => m.tris.find(t => t[3] === f)), hand: null, first: true, calm: 0, bad: 0 };
 }
 
 // Угол шарнира (как в sim.hingeAt) и его градиенты по четырём вершинам: g[0..2] — a, b, p, q
@@ -93,41 +97,87 @@ function hinge(x, a, b, p, q) {
 }
 const wrap = d => (d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d);
 
-// Пары «вершина — треугольник» рядом друг с другом и сторона, с которой вершине быть. Пока вершина не над гранью, сторона —
-// та, где она на деле; над гранью сторона держится, поэтому слой не проскакивает насквозь.
+// Пары «вершина — треугольник» рядом друг с другом и сторона, с которой вершине быть. Сторону задаёт порядок слоёв. У края
+// грани она держится ещё на hold: в стопке края совпадают, и вершина то над гранью, то на волос мимо. Ушла дальше — сторона
+// та, где она на деле.
 function contacts(S) {
-  const { x, m, n, side, lay, up, nf, own, o } = S, T = m.tris, r = o.near, c = 0.15, grid = new Map(), cell = (a, b, d) => ((a + 64) * 128 + b + 64) * 128 + d + 64, W = new Float64Array(nf), D = new Float64Array(nf), hit = new Int32Array(nf).fill(-1), fs = [], keep = [];
+  const { x, m, n, side, lay, up, nf, own, o, high } = S, T = m.tris, r = o.near, c = 0.15, grid = new Map(), cell = (a, b, d) => ((a + 64) * 128 + b + 64) * 128 + d + 64, W = new Float64Array(nf), D = new Float64Array(nf), hit = new Int32Array(nf).fill(-1), fs = [], keep = [];
   T.forEach((t, i) => {
     const lo = [0, 0, 0], hi = [0, 0, 0];
     for (let k = 0; k < 3; k++) { const a = x[t[0] * 3 + k], b = x[t[1] * 3 + k], d = x[t[2] * 3 + k]; lo[k] = Math.floor((Math.min(a, b, d) - r) / c); hi[k] = Math.floor((Math.max(a, b, d) + r) / c); }
     for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let d = lo[2]; d <= hi[2]; d++) { const e = cell(a, b, d), l = grid.get(e); if (l) l.push(i); else grid.set(e, [i]); }
   });
-  const pairs = [];
+  const pairs = [], inside = i => Math.min(B[0] * high[i * 3], B[1] * high[i * 3 + 1], B[2] * high[i * 3 + 2]);
   for (let v = 0; v < n; v++) {
     const X = x[v * 3], Y = x[v * 3 + 1], Z = x[v * 3 + 2], l = grid.get(cell(Math.floor(X / c), Math.floor(Y / c), Math.floor(Z / c)));
     if (!l) continue;
     fs.length = 0; const mine = own[v];
     for (const i of l) {
-      const t = T[i], f = t[3]; if (mine.has(f) || !bary(x, X, Y, Z, t[0], t[1], t[2])) continue;
-      const w = Math.min(B[0], B[1], B[2]), dist = B[3];
-      if (Math.abs(dist) > r || w < -0.6 || (hit[f] === v && w <= W[f])) continue;
+      const f = T[i][3]; if (mine.has(f) || !bary(x, X, Y, Z, T[i][0], T[i][1], T[i][2])) continue;
+      const w = inside(i), dist = B[3];
+      if (Math.abs(dist) > r || w < -r || (hit[f] === v && w <= W[f])) continue;
       if (hit[f] !== v) { hit[f] = v; fs.push(f); }
       W[f] = w; D[f] = dist;
     }
-    for (const f of fs) { const e = v * nf + f; if ((!side[e] || W[f] < -1e-6 || S.first) && Math.abs(D[f]) > 1e-3) side[e] = Math.sign(D[f]); }
-    // держат ближние слои сверху и снизу (один, а если вершина у самого его края — два), дальние за ними удержатся сами
+    for (const f of fs) { const e = v * nf + f; if ((!side[e] && Math.abs(D[f]) > 1e-3) || ((S.first ? W[f] > 0 : W[f] < -o.hold) && Math.abs(D[f]) > 4e-3)) side[e] = Math.sign(D[f]); }
+    // держат ближние слои сверху и снизу, дальние за ними удержатся сами; первыми — те, за которые вершина уже зашла
     keep.length = 0;
-    for (const dir of [1, -1]) for (let q = 0; q < 2; q++) {
+    for (const dir of [1, -1]) for (let q = 0; q < 3; q++) {
       let best = -1, min = Infinity;
-      for (const f of fs) { const e = v * nf + f, d = Math.abs(D[f]) + 1e-6 * lay[e] + (W[f] < -0.02 ? 0.01 : 0); if (side[e] * up[f] === dir && d < min && !keep.includes(f)) { min = d; best = f; } }
-      if (best < 0) break; keep.push(best); if (W[best] > 0.02) break;
+      for (const f of fs) { const e = v * nf + f, d = Math.max(0, side[e] * D[f]) + 2e-5 * lay[e] + (W[f] < 0 ? -W[f] : 0); if (side[e] * up[f] === dir && d < min && !keep.includes(f)) { min = d; best = f; } }
+      if (best < 0) break; keep.push(best);
     }
     for (const i of l) {
       const t = T[i], f = t[3], s = side[v * nf + f]; if (!s || !keep.includes(f) || !bary(x, X, Y, Z, t[0], t[1], t[2])) continue;
-      if (Math.min(B[0], B[1], B[2]) > -0.35 && Math.abs(B[3]) <= r) pairs.push(v, t[0], t[1], t[2], s);
+      if (inside(i) > -r / 2 && Math.abs(B[3]) <= r) pairs.push(v, t[0], t[1], t[2], s, i);
     }
   }
   S.pairs = Int32Array.from(pairs); S.first = false; S.at = Float64Array.from(x);
+  crossings(S);
+}
+// Пары «ребро — ребро»: вершина упирается в грань, а край мимо края проскочил бы, не задев ни одной. Внутреннее ребро
+// грани берётся, только если край идёт к ней под углом: в стопке хватает вершин.
+// n — нормаль пары (d1 × d2), sg — с какой стороны первому ребру быть; пока рёбра скрещены, сторона держится.
+const push3 = (x, q, k, a, b, c) => { x[q] += k * a; x[q + 1] += k * b; x[q + 2] += k * c; };
+const R = new Float64Array(7);   // доли u, t вдоль рёбер; расстояние; нормаль; синус угла
+function rod(x, a, b, c, d) {
+  a *= 3; b *= 3; c *= 3; d *= 3;
+  const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], wx = x[d] - x[c], wy = x[d + 1] - x[c + 1], wz = x[d + 2] - x[c + 2], px = x[a] - x[c], py = x[a + 1] - x[c + 1], pz = x[a + 2] - x[c + 2];
+  let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const uu = ux * ux + uy * uy + uz * uz, ww = wx * wx + wy * wy + wz * wz, q = nx * nx + ny * ny + nz * nz; if (q < 0.0025 * uu * ww) return false;
+  const uw = ux * wx + uy * wy + uz * wz, up = ux * px + uy * py + uz * pz, wp = wx * px + wy * py + wz * pz, L = Math.sqrt(q); nx /= L; ny /= L; nz /= L;
+  R[0] = (uw * wp - ww * up) / q; R[1] = (uu * wp - uw * up) / q; R[2] = px * nx + py * ny + pz * nz; R[3] = nx; R[4] = ny; R[5] = nz; R[6] = L;
+  return true;
+}
+function crossings(S) {
+  const { x, bars, st, up, o, m } = S, F = st.facets, r = o.near, c = 0.1, grid = new Map(), old = new Map(), out = [], N = bars.length, seen = new Int32Array(N).fill(-1), box = new Float64Array(N * 6), N3 = new Float64Array(m.tris.length * 3);
+  m.tris.forEach((t, i) => { if (bary(x, 0, 0, 0, t[0], t[1], t[2])) N3.set(B.subarray(4, 7), i * 3); });
+  // прошлые нормали и стороны — из рабочего массива: за кадры они могли повернуться
+  for (let i = 0; i < S.rods.length; i += 9) old.set(S.rods[i + 8], S.rods.subarray(i + 4, i + 8));
+  bars.forEach(([a, b], i) => { for (let k = 0; k < 3; k++) { box[i * 6 + k] = Math.min(x[a * 3 + k], x[b * 3 + k]) - r * 0.35; box[i * 6 + 3 + k] = Math.max(x[a * 3 + k], x[b * 3 + k]) + r * 0.35; } });
+  for (let i = 0; i < N; i++) {
+    const [a, b, fa, edge, ti] = bars[i], q = i * 6;
+    for (let p = Math.floor(box[q] / c); p <= Math.floor(box[q + 3] / c); p++) for (let g = Math.floor(box[q + 1] / c); g <= Math.floor(box[q + 4] / c); g++) for (let h = Math.floor(box[q + 2] / c); h <= Math.floor(box[q + 5] / c); h++) {
+      const e = ((p + 64) * 128 + g + 64) * 128 + h + 64, l = grid.get(e); if (!l) { grid.set(e, [i]); continue; }
+      for (const j of l) {
+        if (seen[j] === i) continue; seen[j] = i; const w = j * 6;
+        if (box[q] > box[w + 3] || box[w] > box[q + 3] || box[q + 1] > box[w + 4] || box[w + 1] > box[q + 4] || box[q + 2] > box[w + 5] || box[w + 2] > box[q + 5]) continue;
+        const [k, d, fb, rim, tj] = bars[j]; if (!edge && !rim) continue;
+        if (a === k || a === d || b === k || b === d || fa.some(f => fb.includes(f)) || !rod(x, a, b, k, d)) continue;
+        if (R[0] < -0.3 || R[0] > 1.3 || R[1] < -0.3 || R[1] > 1.3 || Math.abs(R[2]) > r * 0.7) continue;
+        if (!(edge && rim) && Math.abs(N3[ti * 3] * N3[tj * 3] + N3[ti * 3 + 1] * N3[tj * 3 + 1] + N3[ti * 3 + 2] * N3[tj * 3 + 2]) > 0.94) continue;
+        const key = i * N + j, was = old.get(key); let sg = 0;
+        if (was) sg = was[3] * Math.sign(was[0] * R[3] + was[1] * R[4] + was[2] * R[5]);
+        else if (Math.abs(R[2]) > 1e-3) sg = Math.sign(R[2]);
+        else {   // лежат вплотную: кто выше, говорит порядок слоёв
+          const la = fa.map(f => F[f].layer), lb = fb.map(f => F[f].layer), over = Math.min(...la) > Math.max(...lb) ? 1 : Math.max(...la) < Math.min(...lb) ? -1 : 0, t = S.face[fa[0]];
+          if (over && bary(x, 0, 0, 0, t[0], t[1], t[2])) sg = over * up[fa[0]] * Math.sign(B[4] * R[3] + B[5] * R[4] + B[6] * R[5]);
+        }
+        if (sg) out.push(a, b, k, d, R[3], R[4], R[5], sg, key);
+      }
+      l.push(i);
+    }
+  }
+  S.rods = Float64Array.from(out);
 }
 const B = new Float64Array(7);   // веса a, b, c; расстояние до плоскости; нормаль
 function bary(x, X, Y, Z, a, b, c) {
@@ -145,7 +195,7 @@ function bary(x, X, Y, Z, a, b, c) {
 // Кадр. Рука (grab) тянет взятую точку к лучу o + d·s от камеры через палец; как далеко от камеры ей быть, решает бумага.
 export function tick(S) {
   const was = Float64Array.from(S.x);
-  const { x, v, prev, edges, hinges, o } = S, dt = 1 / o.subs;   // время — в кадрах
+  const { x, v, prev, edges, hinges, high, o } = S, dt = 1 / o.subs;   // время — в кадрах
   if (S.opening < 1) {   // фигурка раскрывается сама: углы плавно идут к плану
     S.opening = Math.min(1, S.opening + 1 / 80); const t = S.opening ** 2 * (3 - 2 * S.opening);
     for (const c of hinges) if (c.to !== undefined) { c.from ??= c.rest; c.rest = c.from + (c.to - c.from) * t; }
@@ -153,10 +203,12 @@ export function tick(S) {
   // список соседей живёт, пока никто не ушёл на треть расстояния, с которого слои следят друг за другом
   let far = S.at ? 0 : 1; for (let i = 0; S.at && i < x.length; i++) far = Math.max(far, Math.abs(x[i] - S.at[i]));
   if (far > o.near / 3) contacts(S);
-  const P = S.pairs;
+  const P = S.pairs, Q = S.rods;
+  if (S.calm > 90 && !S.hand) return void v.fill(0);   // улеглась — спит
+  S.calm = S.hand || S.opening < 1 ? 0 : S.calm + 1; const damp = o.damp * Math.max(0, 1 - S.calm / 60);   // отпустили — за секунду успокаивается
   for (let s = 0; s < o.subs; s++) {
     prev.set(x);
-    for (let i = 0; i < x.length; i++) x[i] += v[i] *= o.damp;
+    for (let i = 0; i < x.length; i++) x[i] += v[i] *= damp;
     for (let i = 0; i < edges.length; i += 3) {
       const a = edges[i] * 3, b = edges[i + 1] * 3, dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-12, k = (l - edges[i + 2]) / l / 2;
       x[a] += k * dx; x[a + 1] += k * dy; x[a + 2] += k * dz; x[b] -= k * dx; x[b + 1] -= k * dy; x[b + 2] -= k * dz;
@@ -166,20 +218,51 @@ export function tick(S) {
       const e = wrap(th - c.rest);
       if (c.seam && Math.abs(e) > o.yield && (S.opening === 1 || c.to === undefined)) c.rest = wrap(th - Math.sign(e) * o.yield);
       let den = 0; for (let k = 0; k < 12; k++) den += G[k] * G[k];
-      const lam = -e / (den + 1 / (c.k * dt * dt)), ids = [c.a, c.b, c.p, c.q];
+      const lam = -e / (den + 1 / ((S.opening < 1 && c.to !== undefined ? o.open : c.k) * dt * dt)), ids = [c.a, c.b, c.p, c.q];
       for (let k = 0; k < 4; k++) { const i = ids[k] * 3; x[i] += lam * G[k * 3]; x[i + 1] += lam * G[k * 3 + 1]; x[i + 2] += lam * G[k * 3 + 2]; }
     }
     if (S.hand) pull(S);
-    for (let i = 0; i < P.length; i += 5) {
-      const q = P[i] * 3; if (!bary(x, x[q], x[q + 1], x[q + 2], P[i + 1], P[i + 2], P[i + 3])) continue;
-      const wa = B[0], wb = B[1], wc = B[2]; if (wa < -1e-3 || wb < -1e-3 || wc < -1e-3) continue;
-      const sg = P[i + 4], d = o.gap - sg * B[3]; if (d <= 0) continue;
-      const k = sg * d / (1 + wa * wa + wb * wb + wc * wc), nx = B[4] * k, ny = B[5] * k, nz = B[6] * k, a = P[i + 1] * 3, b = P[i + 2] * 3, c = P[i + 3] * 3;
-      x[q] += nx; x[q + 1] += ny; x[q + 2] += nz; x[a] -= wa * nx; x[a + 1] -= wa * ny; x[a + 2] -= wa * nz; x[b] -= wb * nx; x[b + 1] -= wb * ny; x[b + 2] -= wb * nz; x[c] -= wc * nx; x[c + 1] -= wc * ny; x[c + 2] -= wc * nz;
+    let bad = 0;
+    for (let it = 0; it < 2 && (!it || bad > o.gap + o.slip); it++) {   // второй проход — когда слои продавлены
+      for (let i = 0; i < P.length; i += 6) {
+        const q = P[i] * 3, h = P[i + 5] * 3; if (!bary(x, x[q], x[q + 1], x[q + 2], P[i + 1], P[i + 2], P[i + 3])) continue;
+        const sg = P[i + 4], d = o.gap - sg * B[3]; if (d <= 0) continue;
+        let wa = B[0], wb = B[1], wc = B[2]; if (wa * high[h] < -o.rim || wb * high[h + 1] < -o.rim || wc * high[h + 2] < -o.rim) continue;
+        if (it === 0 && d > bad && wa > 0.02 && wb > 0.02 && wc > 0.02) bad = d;
+        if (wa < 0 || wb < 0 || wc < 0) { wa = Math.max(0, wa); wb = Math.max(0, wb); wc = Math.max(0, wc); const g = wa + wb + wc; wa /= g; wb /= g; wc /= g; }
+        const k = sg * d / (1 + wa * wa + wb * wb + wc * wc), nx = B[4] * k, ny = B[5] * k, nz = B[6] * k, a = P[i + 1] * 3, b = P[i + 2] * 3, c = P[i + 3] * 3;
+        x[q] += nx; x[q + 1] += ny; x[q + 2] += nz; x[a] -= wa * nx; x[a + 1] -= wa * ny; x[a + 2] -= wa * nz; x[b] -= wb * nx; x[b + 1] -= wb * ny; x[b + 2] -= wb * nz; x[c] -= wc * nx; x[c + 1] -= wc * ny; x[c + 2] -= wc * nz;
+      }
+      for (let i = 0; i < Q.length; i += 9) {
+        if (!rod(x, Q[i], Q[i + 1], Q[i + 2], Q[i + 3])) continue;
+        const u = R[0], t = R[1], n0 = R[3], n1 = R[4], n2 = R[5]; if (Q[i + 4] * n0 + Q[i + 5] * n1 + Q[i + 6] * n2 < 0) Q[i + 7] = -Q[i + 7];
+        Q[i + 4] = n0; Q[i + 5] = n1; Q[i + 6] = n2;
+        if (u < 0 || u > 1 || t < 0 || t > 1) { if ((u < -0.1 || u > 1.1 || t < -0.1 || t > 1.1) && Math.abs(R[2]) > 4e-3) Q[i + 7] = Math.sign(R[2]); continue; }
+        const d = o.gap - Q[i + 7] * R[2]; if (d <= 0) continue; if (it === 0 && d > bad) bad = d;
+        const k = Q[i + 7] * d / ((1 - u) ** 2 + u * u + (1 - t) ** 2 + t * t);
+        push3(x, Q[i] * 3, k * (1 - u), n0, n1, n2); push3(x, Q[i + 1] * 3, k * u, n0, n1, n2); push3(x, Q[i + 2] * 3, k * (t - 1), n0, n1, n2); push3(x, Q[i + 3] * 3, -k * t, n0, n1, n2);
+      }
     }
+    // рука чувствует упор: пока слои продавлены, тянет слабее — иначе она проталкивает бумагу сквозь бумагу
+    const h = S.hand; if (h) { h.base ??= S.bad; h.k = bad > Math.max(o.gap, h.base) + o.slip ? h.k * 0.6 : Math.min(1, h.k * 1.2 + 0.02); }   // base — что было продавлено до руки
+    S.bad = bad;
     for (let i = 0; i < x.length; i++) v[i] = x[i] - prev[i];
   }
   keepStill(S, was);
+}
+// Насквозь — нельзя: если пара зашла за кадр дальше slip, весь лист возвращается к началу кадра на половину, четверть…
+// Доля одна на всех — бумага от этого не тянется.
+function guard(S, was) {
+  const { x, v, pairs: P, rods: Q, high, o } = S, end = Float64Array.from(x);
+  const inFace = (y, i) => { const h = P[i + 5] * 3, q = P[i] * 3; return bary(y, y[q], y[q + 1], y[q + 2], P[i + 1], P[i + 2], P[i + 3]) && B[0] * high[h] > 1e-3 && B[1] * high[h + 1] > 1e-3 && B[2] * high[h + 2] > 1e-3 ? -P[i + 4] * B[3] : 0; };
+  const inRod = (y, i) => (rod(y, Q[i], Q[i + 1], Q[i + 2], Q[i + 3]) && R[0] > 0 && R[0] < 1 && R[1] > 0 && R[1] < 1 ? -Q[i + 7] * Math.sign(R[3] * Q[i + 4] + R[4] * Q[i + 5] + R[5] * Q[i + 6]) * R[2] : 0);
+  const worse = () => {
+    for (let i = 0; i < P.length; i += 6) { const d = inFace(x, i); if (d > o.slip && d > inFace(was, i) + 5e-4) return true; }
+    for (let i = 0; i < Q.length; i += 9) { const d = inRod(x, i); if (d > o.slip && d > inRod(was, i) + 5e-4) return true; }
+  };
+  let a = 1; while (a && worse()) { a = a > 0.2 ? a / 2 : 0; for (let i = 0; i < x.length; i++) x[i] = was[i] + (end[i] - was[i]) * a; }
+  if (a < 1) for (let i = 0; i < v.length; i++) v[i] *= a;
+  S.held = 1 - a;
 }
 // Вторая рука держит фигурку: общий сдвиг и поворот за кадр вычитаются. Считаются они по тем вершинам, что почти не
 // двигались, — тянешь крыло, стоит тело. Поворот малый, поэтому без разложений: момент делится на тензор инерции.
@@ -203,11 +286,11 @@ function keepStill(S, was) {
 export function grab(S, t, w) {
   const V = S.m.verts, p = [0, 1].map(k => w[0] * V[t[0]][k] + w[1] * V[t[1]][k] + w[2] * V[t[2]][k]), spot = [];
   V.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]) / S.o.finger; if (d < 1 || t.includes(i)) spot.push([i * 3, t.includes(i) ? 1 : (1 - d * d) ** 2]); });
-  return (S.hand = { t, w, spot, o: null, d: null });
+  return (S.hand = { t, w, spot, o: null, d: null, k: 1 });
 }
 function pull(S) {
   const { t, w, spot, o: O, d } = S.hand, x = S.x, p = [0, 1, 2].map(k => w[0] * x[t[0] * 3 + k] + w[1] * x[t[1] * 3 + k] + w[2] * x[t[2] * 3 + k]); if (!O) return;
-  const a = (p[0] - O[0]) * d[0] + (p[1] - O[1]) * d[1] + (p[2] - O[2]) * d[2], g = [0, 1, 2].map(k => O[k] + a * d[k] - p[k]), q = Math.min(1, S.o.pull / (Math.hypot(...g) || 1));
+  const a = (p[0] - O[0]) * d[0] + (p[1] - O[1]) * d[1] + (p[2] - O[2]) * d[2], g = [0, 1, 2].map(k => O[k] + a * d[k] - p[k]), q = Math.min(1, S.hand.k * S.o.pull / (Math.hypot(...g) || 1));
   for (const [i, k] of spot) { x[i] += q * k * g[0]; x[i + 1] += q * k * g[1]; x[i + 2] += q * k * g[2]; }
 }
 // Поза на полку: положения вершин по 16 бит и отпечаток сетки — сетка с тех пор стала другой, и поза не применяется.

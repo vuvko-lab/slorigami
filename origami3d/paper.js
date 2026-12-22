@@ -288,10 +288,7 @@ export function step(st, s) {
   if (s.flip) return flip(st);
   if (s.op) return (s.op === 'petal' ? petalAt : squashAt)(st, s.from)?.next ?? null;   // «Раскрыть»: шаг считается по бумаге
   if (s.open) {   // поза: крылья расправляют, новых складок нет
-    const ks = s.open.map(k => st.folds.length + k), at = i => (Array.isArray(s.angle) ? s.angle[i] : s.angle);
-    if (s.soft) return { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, at(i)]) };   // тело раскрывает мягкая бумага (soft.js): сгибы ks — до угла
-    const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };   // угол на все или свой каждому
-    return s.puff ? puff(r, s.puff) : r;
+    return s.puff ? puff({ facets: st.facets, folds: st.folds }, s.puff) : { facets: st.facets, folds: st.folds, soft: s.open.map((k, i) => [st.folds.length + k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };   // раскрывает мягкая бумага (soft.js): сгибы — до угла, один на все или свой каждому
   }
   const next = s.parts ? s.parts.reduce((a, p) => a && fold(a, p.from, p.to, p), st) : fold(st, s.from, s.to, s);
   if (next && s.parts) next.folds = next.folds.map((fd, k) => (k >= st.folds.length ? { ...fd, g: st.folds.length } : fd));   // один жест
@@ -311,10 +308,10 @@ export function openAs(st, R, s, g = SYM[0]) {
     return st.folds.findIndex((fd, k) => { const m = moved(st, k); return !fd.flip && m.length === want.size && m.every(f => want.has(twin.get(f))); });
   });
   if (ks.includes(-1)) return null;
-  if (s.soft) return { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };
-  const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };
-  return s.puff ? puff(r, turn(s, g).puff) : r;
+  return s.puff ? puff({ facets: st.facets, folds: st.folds }, turn(s, g).puff) : { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };
 }
+// Та же поза жёсткими гранями: сгибы сразу под своими углами (оригами на титуле)
+export const stiff = st => (st.soft ? { facets: st.facets, folds: st.folds.map((f, k) => { const s = st.soft.find(([j]) => j === k); return s ? { ...f, angle: s[1] } : f; }) } : st);
 
 // Раскрыть карман (стакан, шапка): передние слои расходятся с задними. Бумага не тянется: у каждой стенки две складки
 // от концов дна base к точкам mid на устье (и перегиб по ребру там, где бумага торчит за него); середина стенки наклоняется вокруг дна на angle, а бока, пришитые к другой

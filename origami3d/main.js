@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, openings } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, openings, stiff } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
@@ -1059,7 +1059,7 @@ new ResizeObserver(() => { if (mode === 'shelf') { shelf3d.resize(); shelf3d.tic
 // ---------- титул: журавлик складывается сам на кружащемся столе, потом встаёт, распускается в лист — и заново,
 // на другой бумаге. Своё состояние (demo), стол общий: уходишь с титула — showDesk ставит на стол твой лист.
 const DEMO = ['crane', 'tulip', 'swan', 'cat', 'plane'];   // по кругу, каждая в бумаге своего уровня (LOOK)
-const demo = { k: -1, tw: null };
+const demo = { k: -1, tw: null }, rigid = {};
 function demoStart(first = false) {
   demo.k++; demo.id = DEMO[demo.k % DEMO.length]; demo.pp = paperById(LOOK[demo.id]);
   Object.assign(demo, { i: 0, wait: first ? 0.6 : 0.3, tw: null, T: { x: 0, y: 0, a: 0 } });
@@ -1076,7 +1076,7 @@ function demoTick(dt) {
     return;
   }
   if ((demo.wait -= dt) > 0) return;
-  const M = MODELS[demo.id], path = pathOf(demo.id), fin = path.at(-1), i = demo.i++, s = M.steps[i], prev = path[i], next = path[i + 1];
+  const M = MODELS[demo.id], path = rigid[demo.id] ??= pathOf(demo.id).map(stiff), fin = path.at(-1), i = demo.i++, s = M.steps[i], prev = path[i], next = path[i + 1];
   if (s?.flip) {   // как flipPiece: лист переворачивается в воздухе вокруг своей середины
     const b = boxOf(polysOf(prev, demo.T)), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], T1 = { a: -demo.T.a, x: 2 * c[0] - demo.T.x, y: demo.T.y }, L = (b[2] - b[0]) / 2 + 0.05;
     table.model(next, colors(demo.pp, false), next); demo.T = T1; demo.wait = 0.25;

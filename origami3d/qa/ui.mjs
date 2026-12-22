@@ -206,7 +206,7 @@ p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
   const title = await p.ev("document.querySelector('#winTitle').textContent"), stars = await p.ev("document.querySelectorAll('#winStars .on').length");
   ok('журавлик одним уровнем: с начала до конца жестами, влез на 3 звезды', start && placed && (await shown(p, '#win')) && title === 'Журавлик готов!' && stars === 3, `${title}, ${stars}★`);
 }
-ok('в финале крылья расправлены', (await p.ev("ori.desk.st.folds.slice(-2).map(f => f.angle.toFixed(2)).join()")) === (Math.PI * 0.55).toFixed(2) + ',' + (Math.PI * 0.55).toFixed(2));
+ok('в финале крылья расправлены', (await p.ev("ori.desk.st.soft.map(([, a]) => a.toFixed(2)).join()")) === (Math.PI * 0.55).toFixed(2) + ',' + (Math.PI * 0.55).toFixed(2));
 await shot(p, 'crane-win', 1280, 800);
 ok('журавлик на полке', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].id")) === 'crane');
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();

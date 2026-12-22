@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash, anglesAt, openings } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
 import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -74,6 +74,7 @@ test('все модели складываются из своего листа,
 test('у самолёта крылья в позе торчат в разные стороны', () => {
   let st = sheet();
   for (const s of MODELS.plane.steps) st = step(st, s);
+  st = stiff(st);
   const zs = st.facets.flatMap(f => f.poly.map(p => point3(st, f, p)[2]));
   assert.ok(Math.max(...zs) > 0.3 && Math.min(...zs) < -0.3);
 });
@@ -88,7 +89,7 @@ test('проверка жеста: рядом — принят, поперёк �
 test('журавлик: крылья складываются по одному плоско, потом их расправляют', () => {
   const steps = MODELS.crane.steps, flat = steps.slice(0, -1).reduce(step, sheet());
   assert.ok(flat.folds.every(f => f.angle === Math.PI), 'до «Расправь» всё сложено плоско');
-  const st = step(flat, steps.at(-1));
+  const st = stiff(step(flat, steps.at(-1)));
   assert.deepEqual(st.folds.map(f => f.angle).slice(-3), [Math.PI, Math.PI * 0.55, Math.PI * 0.55]);
 });
 
@@ -101,7 +102,7 @@ test('поднятый флап, который потом ещё гнули, п
 });
 
 test('журавлик складывается целиком, крылья в позе торчат вверх и вниз от тела', () => {
-  const st = MODELS.crane.steps.reduce(step, sheet());
+  const st = stiff(MODELS.crane.steps.reduce(step, sheet()));
   assert.ok(Math.abs(total(st) - 2) < 1e-9);
   const zs = st.facets.flatMap(f => f.poly.map(p => point3(st, f, p)[2]));
   assert.ok(Math.max(...zs) > 0.2 && Math.min(...zs) < -0.2);
