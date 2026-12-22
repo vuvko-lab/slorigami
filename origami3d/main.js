@@ -182,9 +182,9 @@ function placeFill() {
 function rest() {
   const m = model();
   if (m && !desk.done) {
-    const f = fit(0.01), t = m.exact && track(desk.id);
-    if (fits(f) && (!m.exact || (t && !t.via && t.i === m.steps.length))) return finishLevel(f);
-    if (fits(f)) desk.msg = `<span class="bad">${t('Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)')}</span>`;
+    const f = fit(0.01), tr = m.exact && track(desk.id);   // не t: она здесь — перевод
+    if (fits(f) && (!m.exact || (tr && !tr.via && tr.i >= m.steps.filter(s => !s.open).length))) return finishLevel(f);
+    if (fits(f)) desk.msg = `<span class="bad">${t(m.stage ? 'Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)' : 'Влезло, но сложено ещё не до конца')}</span>`;
   }
   redraw();
 }
@@ -750,7 +750,8 @@ function toast(html) {
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
   blintz: 'dragon', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
   cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', dart: 'asanoha', glider: 'sasa', whale: 'newton',
-  penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum', elephant: 'dots', fighter: 'yagasuri', heart: 'red' };
+  penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum', elephant: 'dots', fighter: 'yagasuri', heart: 'red',
+  fish: 'koi', lion: 'shippo', panda: 'ink', butterfly: 'sunset', frog: 'teal', mantis: 'kikko' };
 let nextPaper = null;
 function startLevel(n, intro = false) {
   level = (n + LEVELS.length) % LEVELS.length;

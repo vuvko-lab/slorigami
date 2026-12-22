@@ -17,7 +17,7 @@
 <div class="im" id="i"></div>
 <script>
   const row = (k, v, copy) => `<tr><td>${k}</td><td>${v}${copy ? ` <button data-c="${v.replace(/"/g, '&quot;')}">копировать</button>` : ''}</td></tr>`, a = (h, s) => `<a href="${h}" download>${s}</a>`, col = c => `<i class="c" style="background:${c}"></i> ${c}`;
-  f.innerHTML = [row('Title', 'Little Folds', 1), row('Short description', 'Chill origami simulator. Fold a sheet of paper into anything you like, plus 34 small puzzles.', 1), row('Kind of project', 'HTML'), row('Pricing', 'No payments: по правилам джема игра бесплатная'),
+  f.innerHTML = [row('Title', 'Little Folds', 1), row('Short description', 'Chill origami simulator. Fold a sheet of paper into anything you like, plus 40 small puzzles.', 1), row('Kind of project', 'HTML'), row('Pricing', 'No payments: по правилам джема игра бесплатная'),
     row('Uploads', a('little-folds.zip', 'little-folds.zip') + ', отметить «This file will be played in the browser»'), row('Embed options', 'Embed in page, 960 × 700; включить Fullscreen button и Mobile friendly'), row('Genre', 'Simulation'),
     row('Tags', 'origami, paper, relaxing, sandbox, 3d, lo-fi, puzzle, singleplayer, touch-friendly, threejs', 1), row('AI generation disclosure', 'Yes. Code, Sound, Text; Graphics тоже: узоры и стол рисует код, который писал Claude'),
     row('Cover image', a('img/cover.png', 'cover.png') + ', 630 × 500, или живая ' + a('img/cover.gif', 'cover.gif') + ': в списках itch играет под курсором'), row('Screenshots', ['s-free', 's-shelf', 's-fold', 's-level', 's-pick'].map(n => a(`img/${n}.png`, n)).join(', ')), row('Для ленты и соцсетей', '#AIGameJam', 1)].join('');

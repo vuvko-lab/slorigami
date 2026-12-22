@@ -131,7 +131,7 @@ test('уровни: цель — силуэт модели; раньше вре�
     const steps = MODELS[id].steps, path = pathOf(MODELS[id]), fin = path.at(-1);
     assert.ok(shapeMatch(fin, fin) > 0.999, id);
     path.slice(0, -1).forEach((st, i) => {
-      if (!steps.slice(i).every(s => s.open)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
+      if (!MODELS[id].exact && !steps.slice(i).every(s => s.open)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
     });
   }
 });

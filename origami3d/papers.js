@@ -125,6 +125,7 @@ export const PAPERS = [
   { id: 'red', name: 'Красная', group: 0, color: '#d9534f', solid: WHITE },
   { id: 'teal', name: 'Бирюза', group: 0, color: '#3f8f80', solid: WHITE },
   { id: 'plum', name: 'Слива', group: 0, color: '#7a3577', solid: WHITE },
+  { id: 'ink', name: 'Тушь', group: 0, color: '#2b2a33', solid: WHITE },
   { id: 'stripes', name: 'Полоски', group: 0, color: '#cd7a87', solid: '#3f8f80', tile: tile(256, 256, 2.5, g => {
     fill(g, '#cd7a87'); g.fillStyle = '#ffe9dc';
     for (let x = 0; x < 256; x += 64) g.fillRect(x, 0, 26, 256);

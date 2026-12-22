@@ -93,13 +93,14 @@ const BOARD_PX = `(() => {
   const lum = q => { const s = ori.toScreen(q, true), d = g.getImageData(Math.round((s[0] - r.left) * k), Math.round((s[1] - r.top) * k), 1, 1).data; return d[0] + d[1] + d[2]; };
   const H = ori.desk.hole, q = H.flat(), b = [0, 1].flatMap(i => [Math.min(...q.map(p => p[i])), Math.max(...q.map(p => p[i]))]);
   const cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2, e = 0.08;
+  // дно темнее 450: центр грани бывает на светлом отпечатке глаза (у лягушки 405), доска вокруг — от 500
   return { pit: Math.max(...H.map(P => lum([0, 1].map(i => P.reduce((s, p) => s + p[i], 0) / P.length)))),
     rim: Math.min(...[[cx, b[3] + e], [cx, b[2] - e], [b[0] - e, cy], [b[1] + e, cy]].map(lum)) };
 })()`;
 const offBoard = [];
 for (let i = 0; i < LEVELS.length; i++) {
   await p.ev(`ori.go('play', ${i})`); await tick(p, 10);
-  const v = await p.ev(BOARD_PX); if (!(v.pit < 400 && v.rim > 500)) offBoard.push(`${LEVELS[i]} ${v.pit}/${v.rim}`);
+  const v = await p.ev(BOARD_PX); if (!(v.pit < 450 && v.rim > 500)) offBoard.push(`${LEVELS[i]} ${v.pit}/${v.rim}`);
 }
 ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
 // 22.12: после победы на модели фигурка стоит в показе; «Дальше» влетал камерой в позу показа — стол сбоку, у горизонта

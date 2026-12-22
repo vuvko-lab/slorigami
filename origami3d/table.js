@@ -204,7 +204,8 @@ export function pinTo(o, e, x, lift) {   // поставить o на гвозд
   faceN.set(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]).cross(faceT.set(x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2])).normalize().multiplyScalar(e.up);
   o.position.addScaledVector(faceN, lift); o.quaternion.setFromUnitVectors(faceZ, faceN);
 }
-export const faceMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d', polygonOffset: true, polygonOffsetFactor: -LAYER.slope * 24, polygonOffsetUnits: -LAYER.units * 24 }), faceGeo = new THREE.CircleGeometry(1, 18);
+// сдвиг больше числа слоёв (у богомола 27), иначе верхний лист закрывает глаз
+export const faceMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d', polygonOffset: true, polygonOffsetFactor: -LAYER.slope * 60, polygonOffsetUnits: -LAYER.units * 60 }), faceGeo = new THREE.CircleGeometry(1, 18);
 
 export function makeTable(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // alpha — снимок фигурки на полку без фона

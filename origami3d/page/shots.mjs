@@ -5,7 +5,7 @@ const OUT = import.meta.dirname + '/img/', U = 'http://127.0.0.1:8765/index.html
 const tick = async (p, n) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
 const save = (f, url) => writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
 const shot = async (p, name) => { await new Promise(r => setTimeout(r, 450)); const s = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(OUT + name + '.png', Buffer.from(s.result.data, 'base64')); };
-const LOOKS = { crane: 'red', dog: 'momiji', cat: 'stripes', cup: 'teal', plane: 'stars', flapper: 'plum', tulip: 'sakura', hat: 'check', gull: 'waves', swan: 'koch', kabuto: 'shippo', cicada: 'ginkgo', penguin: 'stars', whale: 'waves', dart: 'asanoha', glider: 'sasa', heart: 'red', fighter: 'yagasuri', popper: 'fern', elephant: 'eucalyptus' };
+const LOOKS = { crane: 'red', panda: 'ink', lion: 'shippo', frog: 'teal', butterfly: 'sunset', mantis: 'kikko', fish: 'koi', dog: 'momiji', cat: 'stripes', cup: 'teal', plane: 'stars', flapper: 'plum', tulip: 'sakura', hat: 'check', gull: 'waves', swan: 'koch', kabuto: 'shippo', cicada: 'ginkgo', penguin: 'stars', whale: 'waves', dart: 'asanoha', glider: 'sasa', heart: 'red', fighter: 'yagasuri', popper: 'fern', elephant: 'eucalyptus' };
 const ids = Object.keys(LOOKS), N = 4;
 const figures = part => async (open, ok) => {
   const p = await open(U + '#play=crane', 1900, 1500); await tick(p, 5);
