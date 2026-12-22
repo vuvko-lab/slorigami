@@ -201,7 +201,7 @@ function flipPiece(back = null) {
   if (!back) desk.hist.push([desk.st, desk.n, 'flip']);
   const b = boxOf(polysOf(desk.st)), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], T1 = { a: -desk.T.a, x: 2 * c[0] - desk.T.x, y: desk.T.y }, L = (b[2] - b[0]) / 2 + 0.05;   // в полёте край не задевает стол
   desk.st = st; desk.T = T1; desk.msg = ''; desk.armed = false;
-  table.model(st, colors(), st); hideMarks(); sfx.flip();
+  table.model(st, colors(), st); table.pose(st, st, 1); hideMarks(); sfx.flip();   // без pose сетка в первом же кадре уходит в старый лист
   desk.move = { t: 0, dur: 0.5, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => { table.place(T1); sfx.crease(); rest(); } };
 }
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };

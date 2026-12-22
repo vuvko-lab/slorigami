@@ -120,6 +120,27 @@ await key(p, 'f'); await tick(p, 45); await key(p, 'f'); await tick(p, 45);
 ok('переворот не двигает дырку', (await p.ev('JSON.stringify(ori.desk.hole)')) === hole0);
 ok('«Поверни»: Q и перенос — победа', (await toHole(p)) && (await shown(p, '#win')), await p.ev("document.querySelector('#winText').textContent"));
 
+// 22.12: переворот шёл задом наперёд — сетка с первого кадра уходила в старый лист, к концу полёта прыгала в новый.
+// Яркость по оси переворота (она остаётся на месте): в начале полёта — как до, в конце — другая сторона листа
+{
+  await p.ev(`ori.go('play', ${LEVELS.indexOf('over')})`); await tick(p, 30);
+  await p.ev(`(() => { const T = ori.desk.T, P = ori.desk.st.facets.flatMap(f => f.poly.map(([x, y]) => [Math.cos(T.a) * x - Math.sin(T.a) * y + T.x, Math.sin(T.a) * x + Math.cos(T.a) * y + T.y]));
+    const xs = P.map(q => q[0]), ys = P.map(q => q[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, y0 = Math.min(...ys), y1 = Math.max(...ys);
+    window.__axis = Array.from({ length: 9 }, (_, i) => [cx, y0 + (y1 - y0) * (i + 0.5) / 9]); })()`);
+  const AXIS = `(() => {
+    ori.table.render(0);
+    const tc = document.querySelector('#table'), c = Object.assign(document.createElement('canvas'), { width: tc.width, height: tc.height }), g = c.getContext('2d');
+    g.drawImage(tc, 0, 0);
+    const r = tc.getBoundingClientRect(), k = tc.width / r.width;
+    return window.__axis.map(q => { const s = ori.toScreen(q, true), d = g.getImageData(Math.round((s[0] - r.left) * k), Math.round((s[1] - r.top) * k), 1, 1).data; return d[0] + d[1] + d[2]; });
+  })()`;
+  const before = await p.ev(AXIS);
+  await key(p, 'f'); await tick(p, 2); const early = await p.ev(AXIS);
+  await tick(p, 45); const after = await p.ev(AXIS);
+  const on = before.map((v, i) => Math.abs(v - after[i]) > 120);   // здесь лист: сторона сменилась
+  ok('переворот: начинается с того, что лежало, кончается другой стороной, без рывка', on.some(Boolean) && on.every((o, i) => !o || Math.abs(early[i] - before[i]) < Math.abs(early[i] - after[i])), JSON.stringify({ before, early, after }));
+}
+
 // «Пополам»: сгиб сам по себе не выигрывает, выигрывает перенос в дырку
 await p.ev(`ori.go('play', ${LEVELS.indexOf('half')})`); await tick(p, 20);
 const K = Math.SQRT1_2, B0 = await at(p, [-K, -K]);
