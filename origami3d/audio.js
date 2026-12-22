@@ -1,5 +1,6 @@
-// Звук без файлов, Web Audio: бумага — шорох шума через полосовой фильтр, остальное — квадратная волна, как в старых
-// приставках. Вибрация — где она есть (телефоны). Выключатель живёт в localStorage origami.sound.
+// Звуки без файлов, Web Audio: бумага — шорох шума через полосовой фильтр, остальное — квадратная волна, как в старых
+// приставках. Музыка — петля music.mp3 (откуда взята — music-credits.txt). Вибрация — где она есть (телефоны). Выключатель живёт в localStorage origami.sound.
+const MUSIC = 0.4;   // громкость музыки: под «пиками» и шорохом бумаги
 let ctx = null, white = null;
 let on = (() => { try { return localStorage.getItem('origami.sound') !== '0'; } catch { return true; } })();
 
@@ -12,10 +13,26 @@ function ac() {   // контекст создаётся по первому ж�
     white = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = white.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    music(ctx);
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
+// петля через буфер, а не <audio loop>: тот делает паузу на стыке. Не загрузилась — играем без музыки
+async function music(c) {
+  try {
+    const r = await fetch(new URL('./music.mp3', import.meta.url));
+    if (!r.ok) return;
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = await c.decodeAudioData(await r.arrayBuffer()); src.loop = true;
+    g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(MUSIC, c.currentTime + 1.5);
+    src.connect(g).connect(c.destination); src.start();
+  } catch { /* нет сети или формата */ }
+}
+// музыка начинается с первого нажатия, даже если у кнопки нет своего звука
+for (const e of ['pointerup', 'keydown']) globalThis.document?.addEventListener(e, () => ac(), true);
+// вкладку свернули — музыка молчит
+globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend(); else if (on) ctx?.resume(); });
 // огибающая: быстрый подъём и спад до тишины к концу d
 function env(c, gain, t, d, a = Math.min(0.02, d / 4)) {   // a — подъём: у шороха медленный, он «набегает»
   const g = c.createGain();
@@ -49,7 +66,7 @@ const buzz = p => { if (on) navigator.vibrate?.(p); };
 
 export const sfx = {
   get on() { return on; },
-  toggle() { on = !on; try { localStorage.setItem('origami.sound', on ? '1' : '0'); } catch { /* закрыто */ } if (on) sfx.tap(); return on; },
+  toggle() { on = !on; try { localStorage.setItem('origami.sound', on ? '1' : '0'); } catch { /* закрыто */ } if (on) sfx.tap(); else ctx?.suspend(); return on; },
   tap: () => tone(660, 0.06, 0.06, 0, 1, 'sine'),
   grab: () => { tone(660, 0.08, 0.1, 0, 1, 'sine'); buzz(6); },
   fold: () => swish(0.42, 700, 3200, 0.35),                    // вжух листа

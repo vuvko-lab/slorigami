@@ -1,0 +1,18 @@
+MUSIC - "Origami Lo-Fi", background loop for Shape Up (music.mp3 / loop.mp3)
+
+Original melody, harmony and arrangement: made for this game with Claude (Anthropic), written and rendered as Python code.
+Final recording: generated with Suno (Pro plan) from that original track; stems re-edited into a seamless loop.
+
+SOURCES OF THE ORIGINAL TRACK (it was the input for Suno)
+Samples, all CC0 1.0 Universal (commercial use allowed, attribution not required):
+  - VSCO 2: Community Edition, Versilian Studios - upright piano, glockenspiel, snare
+    https://github.com/sgossner/VSCO-2-CE
+  - VCSL, Versilian Studios - dan tranh zither, tenor recorder, hi-hat, shaker
+    https://github.com/sgossner/VCSL
+Synthesizer: Surge XT (GPL-3.0 software, only its audio output is used) - electric piano, bass, pad
+  https://surge-synthesizer.github.io
+Kick drum, vinyl and tape noise: generated in code.
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Short line for the jam page:
+  Music: original lo-fi track, produced with Suno. Source samples: VSCO 2 CE and VCSL by Versilian Studios (CC0). Synth: Surge XT.
