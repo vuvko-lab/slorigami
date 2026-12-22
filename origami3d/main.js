@@ -245,7 +245,7 @@ function say() {
   $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? 'Переверни лист: F или мигающая кнопка' : desk.co?.btn ? 'Поверни лист: Q, E или мигающая кнопка' : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
-  document.body.classList.toggle('spreading', !!desk.spread);
+  document.body.classList.toggle('spreading', !!desk.spread); $('#dock [data-act=toShelf]').classList.toggle('primary', desk.n > 0 && !desk.spread);
   if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t('Тяни за бумагу, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
   else $('#tip').textContent = desk.done && table.soft ? t('Потяни за бумагу, чтобы расправить') : h || desk.done || desk.co ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
   const k = m ? par(m) : 0;
@@ -937,10 +937,11 @@ function importText(text) {
 // ---------- общие схемы (net.js): выложить своё, складывать чужое, «нравится» ----------
 const liked = new Set(store.get('origami.liked', [])), plain = s => String(s).replace(/[<>&"]/g, '');
 let netSort = 'top', netAsk = 0;
+const why = e => `<span class="bad">${t({ 400: 'Схема слишком длинная', 413: 'Схема слишком длинная', 429: 'Слишком часто, подожди минуту', 507: 'Галерея заполнена' }[e.status] ?? 'Нет связи')}</span>`;
 async function publish() {
   const d = shareData(), b = $('#io [data-act=publish]');
   b.disabled = true;
-  try { await net.add(d); } catch (e) { b.disabled = false; return toast(`<span class="bad">${t(e.status === 400 || e.status === 413 ? 'Схема слишком длинная' : 'Нет связи')}</span>`); }
+  try { await net.add(d); } catch (e) { b.disabled = false; return toast(why(e)); }
   netSort = 'new'; go('net'); toast(t('«{0}» теперь видят все', plain(d.name)));
 }
 function openNet(x) {
@@ -954,7 +955,7 @@ function markLike(id, n) {
 }
 async function like(id) {
   const on = !liked.has(id);
-  let r; try { r = await net.like(id, on); } catch { return toast(`<span class="bad">${t('Нет связи')}</span>`); }
+  let r; try { r = await net.like(id, on); } catch (e) { return toast(why(e)); }
   liked[on ? 'add' : 'delete'](id); store.set('origami.liked', [...liked]); markLike(id, r.likes);
   if (MODELS['net-' + id]) MODELS['net-' + id].likes = r.likes;
 }
@@ -1051,7 +1052,7 @@ const act = {
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
-  share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Выложить»')); }, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
+  share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Готово»')); }, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, putBack: () => shelf3d.put(),
 };
 // выключатель звука — на каждом экране: музыка играет уже с титула

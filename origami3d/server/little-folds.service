@@ -7,7 +7,7 @@ Type=simple
 User=little-folds
 Group=little-folds
 WorkingDirectory=/opt/little-folds
-Environment=ADDR=127.0.0.1:18096 DATA=/opt/little-folds/data
+Environment=ADDR=127.0.0.1:18096 DATA=/opt/little-folds/data GOMEMLIMIT=100MiB
 ExecStart=/opt/little-folds/bin/little-folds
 Restart=always
 RestartSec=5
@@ -24,6 +24,8 @@ PrivateTmp=true
 PrivateDevices=true
 CapabilityBoundingSet=
 MemoryMax=128M
+CPUQuota=40%
+Nice=5
 TasksMax=64
 
 [Install]

@@ -51,8 +51,15 @@ func TestSchemes(t *testing.T) {
 	}
 	call("POST", "/schemes/nope/like", `{"who":"browser-1","on":true}`, http.StatusNotFound)
 	call("POST", "/schemes/"+a+"/like", `{"who":"x","on":true}`, http.StatusBadRequest)
+	if err = s.save(); err != nil {
+		t.Fatal(err)
+	}
+	size := s.size
 	if s, err = open(path); err != nil { // перезапуск: всё на месте
 		t.Fatal(err)
+	}
+	if s.size != size {
+		t.Fatalf("размер после перезапуска %d, был %d", s.size, size)
 	}
 	first := func(sort string) string {
 		l := call("GET", "/schemes?sort="+sort, "", 200)["list"].([]any)
@@ -70,5 +77,12 @@ func TestSchemes(t *testing.T) {
 	call("GET", "/schemes/nope", "", http.StatusNotFound)
 	if l := call("GET", "/schemes?from=999", "", 200); len(l["list"].([]any)) != 0 || l["more"] != false {
 		t.Fatal("за концом списка")
+	}
+	s.size = maxSize // места нет: новое не берём, старое работает
+	call("POST", "/schemes", level("Лишняя"), http.StatusInsufficientStorage)
+	call("POST", "/schemes/"+b+"/like", `{"who":"browser-9","on":true}`, http.StatusInsufficientStorage)
+	call("POST", "/schemes", level("Кит"), http.StatusOK)
+	if like(a, "browser-1", false) != 0 {
+		t.Fatal("снять можно и когда места нет")
 	}
 }

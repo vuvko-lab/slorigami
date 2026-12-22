@@ -17,20 +17,23 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
 
 const (
-	maxBody    = 64 << 10 // журавлик из 15 шагов — 3 КБ
-	maxSteps   = 100
-	maxSchemes = 5000 // ponytail: всё в памяти и одним файлом; станет тесно — SQLite
-	page       = 48
+	maxBody  = 16 << 10 // журавлик из 15 шагов — 3 КБ
+	maxSteps = 100
+	maxSize  = 8 << 20 // всё вместе с «нравится», ~2700 журавликов; на 24 МБ процесс рос до 170 при потолке 128. ponytail: в памяти и одним файлом, станет тесно — SQLite
+	page     = 24
+	saveGap  = 2 * time.Second // пишем не чаще: сто «нравится» подряд — одна запись, а не сто
 )
 
 type scheme struct {
@@ -41,9 +44,11 @@ type scheme struct {
 }
 
 type store struct {
-	mu   sync.Mutex
-	path string
-	list []*scheme // по времени, новые в конце
+	mu    sync.Mutex
+	path  string
+	list  []*scheme // по времени, новые в конце
+	size  int
+	dirty bool
 }
 
 func open(path string) (*store, error) {
@@ -55,12 +60,26 @@ func open(path string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s, json.Unmarshal(b, &s.list)
+	err = json.Unmarshal(b, &s.list)
+	for _, x := range s.list {
+		s.size += len(x.Data)
+		for _, w := range x.Likes {
+			s.size += len(w)
+		}
+	}
+	return s, err
 }
 
-// save пишет рядом и переименовывает: обрыв посреди записи не портит файл. Вызывать под mu.
+// save пишет рядом и переименовывает: обрыв посреди записи не портит файл. На диск — без замка, запросы не ждут.
 func (s *store) save() error {
+	s.mu.Lock()
+	if !s.dirty {
+		s.mu.Unlock()
+		return nil
+	}
 	b, err := json.Marshal(s.list)
+	s.dirty = false
+	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -149,17 +168,13 @@ func (s *store) add(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.find(id) == nil {
-		if len(s.list) >= maxSchemes {
+		if s.size+raw.Len() > maxSize {
 			fail(w, http.StatusInsufficientStorage, "full")
 			return
 		}
 		s.list = append(s.list, &scheme{ID: id, At: time.Now().UnixMilli(), Likes: []string{}, Data: raw.Bytes()})
-		if err := s.save(); err != nil {
-			s.list = s.list[:len(s.list)-1]
-			log.Print("save: ", err)
-			fail(w, http.StatusInternalServerError, "not saved")
-			return
-		}
+		s.size += raw.Len()
+		s.dirty = true
 	}
 	reply(w, http.StatusOK, map[string]string{"id": id})
 }
@@ -181,18 +196,18 @@ func (s *store) like(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if i := slices.Index(x.Likes, d.Who); (i >= 0) != d.On {
-		was := x.Likes
 		if d.On {
-			x.Likes = append(slices.Clone(was), d.Who)
+			if s.size+len(d.Who) > maxSize {
+				fail(w, http.StatusInsufficientStorage, "full")
+				return
+			}
+			x.Likes = append(x.Likes, d.Who)
+			s.size += len(d.Who)
 		} else {
-			x.Likes = slices.Delete(slices.Clone(was), i, i+1)
+			x.Likes = slices.Delete(x.Likes, i, i+1)
+			s.size -= len(d.Who)
 		}
-		if err := s.save(); err != nil {
-			x.Likes = was
-			log.Print("save: ", err)
-			fail(w, http.StatusInternalServerError, "not saved")
-			return
-		}
+		s.dirty = true
 	}
 	reply(w, http.StatusOK, map[string]int{"likes": len(x.Likes)})
 }
@@ -218,6 +233,27 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("%s, схем: %d", addr, len(s.list))
-	srv := &http.Server{Addr: addr, Handler: s.routes(), ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
-	log.Fatal(srv.ListenAndServe())
+	go func() {
+		srv := &http.Server{Addr: addr, Handler: s.routes(), ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+		log.Fatal(srv.ListenAndServe())
+	}()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	for tick := time.Tick(saveGap); ; {
+		var end bool
+		select {
+		case <-tick:
+		case <-stop:
+			end = true
+		}
+		if err := s.save(); err != nil {
+			log.Print("save: ", err)
+			s.mu.Lock()
+			s.dirty = true // диск вернётся — допишем
+			s.mu.Unlock()
+		}
+		if end {
+			return
+		}
+	}
 }
