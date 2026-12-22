@@ -707,7 +707,7 @@ function toast(html) {
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
   blintz: 'dragon', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
   cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', dart: 'asanoha', glider: 'sasa', whale: 'newton',
-  penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum' };
+  penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum', elephant: 'dots', fighter: 'yagasuri', heart: 'red' };
 let nextPaper = null;
 function startLevel(n, intro = false) {
   level = (n + LEVELS.length) % LEVELS.length;
@@ -738,7 +738,7 @@ function putOnShelf(id, name) {
 }
 function showWin(n) {
   const m = model(), k = par(m), M = MODELS[m.of] ?? m;
-  $('#winTitle').textContent = m.hole || m.stage ? t('Влезло!') : t(M.fem ? '{0} готова!' : '{0} готов!', t(M.name));
+  $('#winTitle').textContent = m.hole || m.stage ? t('Влезло!') : t(M.fem ? '{0} готова!' : M.neut ? '{0} готово!' : '{0} готов!', t(M.name));
   $('#winText').textContent = t('{0} {1} при норме {2} · {3}', desk.n, plural(desk.n, 'сгиб', 'сгиба', 'сгибов'), k, t(desk.help ? 'с подсказкой' : 'без подсказки'));
   $('#winFact').textContent = m.hole || m.stage || !M.fact ? '' : t(M.fact); $('#winFact').hidden = !$('#winFact').textContent;   // одна фраза о модели, не у всех
   $('[data-act="next"]').textContent = t(level + 1 < LEVELS.length ? 'Дальше' : 'На полку');
