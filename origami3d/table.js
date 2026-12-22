@@ -485,7 +485,8 @@ export function makeTable(canvas) {
   // intro — камера влетает сбоку и снизу: сразу видно, что стол объёмный (Кирилл, 22.12)
   let fit = null;
   function frame(box, intro = false) {
-    fit = box; zoomAt = null; u = 1; controls.enabled = !box;
+    // новый уровень: показ прошлой фигурки и недолёт камеры — в прошлом, иначе влёт возьмёт целью позу показа
+    fit = box; zoomAt = null; u = 1; controls.enabled = !box; glide = null; stand = standTo = 0;
     if (!box) stuff.arrange(null);
     placeCam();
     if (box && intro) { const pos = camera.position.clone(), aim = controls.target.clone(); camera.position.set(pos.x + pos.z * 0.45, pos.y - pos.z * 0.5, pos.z * 0.62); camera.lookAt(aim); glide = { pos, aim, k: 0.2 }; }
@@ -644,5 +645,5 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hint, ghost, dots, hole, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

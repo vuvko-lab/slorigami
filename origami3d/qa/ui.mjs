@@ -101,6 +101,14 @@ for (let i = 0; i < LEVELS.length; i++) {
   const v = await p.ev(BOARD_PX); if (!(v.pit < 400 && v.rim > 500)) offBoard.push(`${LEVELS[i]} ${v.pit}/${v.rim}`);
 }
 ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
+// 22.12: после победы на модели фигурка стоит в показе; «Дальше» влетал камерой в позу показа — стол сбоку, у горизонта
+{
+  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog')}, true)`); await tick(p, 30);
+  await p.ev('ori.table.showcase(ori.desk.st, 0, true)'); await tick(p, 90);
+  await p.ev(`ori.go('play', ${LEVELS.indexOf('dog') + 1}, true)`); await tick(p, 120);
+  const down = await p.ev('(() => { const c = ori.table.camera, t = ori.table.controls.target; return (c.position.z - t.z) / c.position.distanceTo(t); })()');
+  ok('после показа фигурки следующий уровень влетает к доске: камера смотрит сверху', down > 0.9, down.toFixed(2));
+}
 
 // уровень 1: повернуть и перенести, без сгибов
 await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 20);
