@@ -92,6 +92,26 @@ function blade(g, L, w, col, vein) {   // лист от черешка (0, 0) к
   g.bezierCurveTo(w, -L * 0.12, w * 0.9, -L * 0.6, 0, -L); g.bezierCurveTo(-w * 0.9, -L * 0.6, -w, -L * 0.12, 0, 0); g.fill();
   g.strokeStyle = vein; g.lineWidth = 0.9; g.beginPath(); g.moveTo(0, -L * 0.04); g.lineTo(0, -L * 0.93); g.stroke();
 }
+function sky(g, list) {   // сверху вниз по всему листу
+  const l = g.createLinearGradient(0, 0, 0, g.canvas.height); list.forEach((c, i) => l.addColorStop(i / (list.length - 1), c)); fill(g, l);
+}
+function koi(g, L, body, spot, r) {   // карп сверху: голова вправо, тело изогнуто, хвост и плавники полупрозрачные
+  const w = L * 0.15, spine = u => [L * (0.5 - u), Math.sin(u * 4.2) * L * 0.07], half = u => w * Math.sin(Math.PI * Math.min(1, 0.16 + u * 0.84)) ** 0.75 * (1 - 0.35 * u);
+  g.globalAlpha = 0.75; g.fillStyle = body;
+  const [tx, ty] = spine(0.97); g.beginPath(); g.moveTo(tx + 6, ty); g.quadraticCurveTo(tx - L * 0.12, ty - L * 0.04, tx - L * 0.27, ty - L * 0.13); g.quadraticCurveTo(tx - L * 0.17, ty, tx - L * 0.25, ty + L * 0.12); g.quadraticCurveTo(tx - L * 0.1, ty + L * 0.05, tx + 6, ty); g.fill();
+  for (const s of [-1, 1]) for (const [u, k] of [[0.3, 1], [0.62, 0.6]]) { const [x, y] = spine(u), h = half(u) * 0.8; g.beginPath(); g.moveTo(x + L * 0.05 * k, y + s * h); g.quadraticCurveTo(x - L * 0.02, y + s * (h + L * 0.13 * k), x - L * 0.12 * k, y + s * (h + L * 0.12 * k)); g.quadraticCurveTo(x - L * 0.08 * k, y + s * h, x - L * 0.05 * k, y + s * h * 0.8); g.fill(); }
+  g.globalAlpha = 1; g.beginPath();
+  for (let i = 0; i <= 30; i++) { const [x, y] = spine(i / 30); g.lineTo(x, y - half(i / 30)); } for (let i = 30; i >= 0; i--) { const [x, y] = spine(i / 30); g.lineTo(x, y + half(i / 30)); }
+  g.closePath(); g.fill(); g.save(); g.clip(); g.fillStyle = spot;
+  for (const u of [0.1, 0.36, 0.63, 0.86]) { const [x, y] = spine(u + r() * 0.05); g.beginPath(); g.ellipse(x, y + (r() - 0.5) * w, L * (0.07 + r() * 0.04), w * (0.6 + r() * 0.35), r() * 2, 0, TAU); g.fill(); }
+  g.restore(); g.strokeStyle = 'rgba(16,30,60,.28)'; g.lineWidth = 1.6; g.beginPath(); for (let i = 5; i <= 27; i++) g.lineTo(...spine(i / 30)); g.stroke();
+  g.fillStyle = '#1b2440'; for (const s of [-1, 1]) { g.beginPath(); g.arc(L * 0.42, s * w * 0.42, L * 0.014, 0, TAU); g.fill(); }
+}
+function paperCrane(g, k) {   // бумажный журавлик в полёте: грани трёх оттенков
+  for (const [col, ...p] of [['#d9dcef', [0.1, 0.12], [-0.12, -0.78], [-0.42, 0.1]], ['#e9e6f3', [0.3, 0.02], [0.98, -0.5], [0.86, -0.36], [0.24, 0.24]], ['#cfcfe6', [0.98, -0.5], [1.2, -0.3], [0.88, -0.38]], ['#e3e2f1', [-0.3, 0.02], [-1.05, -0.32], [-0.24, 0.22]], ['#ffffff', [0.36, 0.06], [0, 0.42], [-0.36, 0.06], [0, -0.06]], ['#f4f1fa', [0.3, 0.04], [0.3, -0.95], [-0.22, 0.06]]]) {
+    g.fillStyle = col; g.beginPath(); for (const [x, y] of p) g.lineTo(x * k, y * k); g.closePath(); g.fill();
+  }
+}
 // снежинка Коха: треугольник, каждое ребро 4 раза заменено на ребро с зубцом наружу
 let KOCH = [0, 1, 2].map(k => [Math.sin(k * TAU / 3), -Math.cos(k * TAU / 3)]);
 for (let it = 0; it < 4; it++) KOCH = KOCH.flatMap((a, i, P) => {
@@ -99,7 +119,7 @@ for (let it = 0; it < 4; it++) KOCH = KOCH.flatMap((a, i, P) => {
   return [a, p, [p[0] + d[0] * c - d[1] * s, p[1] + d[0] * s + d[1] * c], [a[0] + 2 * d[0], a[1] + 2 * d[1]]];
 });
 
-export const GROUPS = ['Классика', 'Япония', 'Листья', 'Фракталы'];
+export const GROUPS = ['Классика', 'Япония', 'Градиенты', 'Листья', 'Фракталы'];
 export const PAPERS = [
   // ---------- классика ----------
   { id: 'red', name: 'Красная', group: 0, color: '#d9534f', solid: WHITE },
@@ -182,18 +202,37 @@ export const PAPERS = [
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + 32, y + 22); g.lineTo(x + 64, y); g.lineTo(x + 64, y + 32); g.lineTo(x + 32, y + 54); g.lineTo(x, y + 32); g.closePath(); g.fill();
     }
   }) },
+  // ---------- градиенты: одна картинка на весь лист, цвета идут по кругу — у длинных листов шва не видно ----------
+  { id: 'sunset', name: 'Закат', group: 2, color: '#e2705f', solid: '#ffe3b8', tile: tile(768, 768, 1, (g, W, H) => {   // сэйгайха тонкой линией по закату
+    sky(g, ['#3b2566', '#8a3a7c', '#e2705f', '#ffc46b', '#e2705f', '#8a3a7c', '#3b2566']);
+    g.lineWidth = 2.2;
+    for (let j = 0; j < 26; j++) for (let i = -1; i < 9; i++) {   // ряд закрывает низ прошлого: дуги, а не круги
+      const x = i * 96 + (j % 2 ? 48 : 0), y = j * 32 - 16;
+      for (const r of [44, 33, 22, 11]) { g.beginPath(); g.arc(x, y, r, Math.PI * (r > 40 ? 1.12 : 1.2), Math.PI * (r > 40 ? 1.88 : 1.8)); g.strokeStyle = `rgba(255,240,214,${r > 40 ? 0.75 : 0.45})`; g.stroke(); }
+    }
+  }) },
+  { id: 'koi', name: 'Карпы', group: 2, color: '#1f6f86', solid: '#f0785a', tile: tile(768, 768, 1, (g, W, H) => {
+    sky(g, ['#7fd0c0', '#2f93a0', '#1f5f86', '#1c2f66', '#1f5f86', '#2f93a0', '#7fd0c0']); const r = rng(12);
+    around(g, () => { g.strokeStyle = 'rgba(233,250,246,.38)'; g.lineWidth = 2; for (const [x, y, k] of [[150, 560, 4], [590, 180, 4], [420, 690, 3], [250, 90, 3], [700, 520, 3]]) for (let i = 1; i <= k; i++) { g.beginPath(); g.ellipse(x, y, i * 24, i * 17, 0, 0, TAU); g.stroke(); } });
+    for (const [x, y, a, L, c] of [[180, 200, 0.5, 150, '#f0653f'], [560, 330, 2.5, 170, '#f7efe4'], [240, 480, -0.7, 160, '#f7efe4'], [600, 620, 0.2, 150, '#f0653f'], [430, 90, 3.6, 120, '#f2b84b'], [60, 690, 1.2, 120, '#f2b84b']]) around(g, () => { g.translate(x, y); g.rotate(a); koi(g, L, c, c === '#f7efe4' ? '#e8512f' : '#fff3e2', r); });
+  }) },
+  { id: 'cranes', name: 'Журавли', group: 2, color: '#b48fc9', solid: '#3f6f8a', tile: tile(768, 768, 1, (g, W, H) => {
+    sky(g, ['#ffd9b0', '#f7a8a8', '#b48fc9', '#6f8fd0', '#b48fc9', '#f7a8a8', '#ffd9b0']);
+    around(g, () => { g.fillStyle = 'rgba(255,255,255,.28)'; for (const [x, y, w] of [[120, 330, 150], [520, 120, 190], [640, 470, 160], [300, 640, 200]]) for (const [dx, dy, k] of [[0, 0, 1], [-0.3, 13, 0.7], [0.28, 26, 0.8]]) { g.beginPath(); g.roundRect(x + dx * w - w * k / 2, y + dy, w * k, 9, 5); g.fill(); } });
+    for (const [x, y, a, k] of [[140, 160, -0.2, 62], [420, 250, 0.1, 78], [660, 90, -0.35, 54], [250, 440, 0.05, 70], [560, 560, -0.15, 84], [110, 640, -0.3, 58], [390, 730, 0.12, 54], [700, 330, 0.2, 50]]) around(g, () => { g.translate(x, y); g.rotate(a); paperCrane(g, k); });
+  }) },
   // ---------- листья ----------
-  { id: 'ginkgo', name: 'Гинкго', group: 2, color: '#1f4d45', solid: '#e9b949', tile: tile(256, 256, 2.5, (g, W, H) => {
+  { id: 'ginkgo', name: 'Гинкго', group: 3, color: '#1f4d45', solid: '#e9b949', tile: tile(256, 256, 2.5, (g, W, H) => {
     fill(g, '#1f4d45'); const r = rng(5);
     const lv = scatter(3, W, H, r).map(([x, y]) => [x, y, r() * TAU, 26 + r() * 12, ['#f2c14e', '#e5a93b', '#c9c25a'][r() * 3 | 0]]);
     around(g, () => { for (const [x, y, a, R, col] of lv) { g.save(); g.translate(x, y); g.rotate(a); ginkgo(g, R, col); g.restore(); } });
   }) },
-  { id: 'momiji', name: 'Клён', group: 2, color: '#f5ecd7', solid: '#b8322a', tile: tile(256, 256, 2, (g, W, H) => {
+  { id: 'momiji', name: 'Клён', group: 3, color: '#f5ecd7', solid: '#b8322a', tile: tile(256, 256, 2, (g, W, H) => {
     fill(g, '#f5ecd7'); const r = rng(6);
     const lv = scatter(3, W, H, r).map(([x, y]) => [x, y, r() * TAU, 30 + r() * 10, ['#c8402f', '#e2703a', '#d9a23a', '#b23a48'][r() * 4 | 0]]);
     around(g, () => { for (const [x, y, a, R, col] of lv) { g.save(); g.translate(x, y); g.rotate(a); maple(g, R, col); g.restore(); } });
   }) },
-  { id: 'sasa', name: 'Бамбук', group: 2, color: '#e4edd3', solid: '#3d6b45', tile: tile(256, 256, 2, (g, W, H) => {   // стебли с коленцами, у коленец — веточки с листьями
+  { id: 'sasa', name: 'Бамбук', group: 3, color: '#e4edd3', solid: '#3d6b45', tile: tile(256, 256, 2, (g, W, H) => {   // стебли с коленцами, у коленец — веточки с листьями
     fill(g, '#e4edd3'); const r = rng(7);
     const stalks = [[52, 11], [178, 9]].map(([x, w]) => ({ x, w, nodes: [0, 1, 2, 3].map(k => ({ y: k * 64 + 20 + r() * 20, side: (k + (x > 128)) % 2 ? 1 : -1, leaves: [0, 1, 2].map(() => [0.35 + r() * 0.5, 44 + r() * 26]) })) }));
     around(g, () => {
@@ -208,7 +247,7 @@ export const PAPERS = [
       }
     });
   }) },
-  { id: 'eucalyptus', name: 'Эвкалипт', group: 2, color: '#f2efe6', solid: '#6f9a87', tile: tile(256, 256, 2, (g, W, H) => {   // веточки с круглыми листьями
+  { id: 'eucalyptus', name: 'Эвкалипт', group: 3, color: '#f2efe6', solid: '#6f9a87', tile: tile(256, 256, 2, (g, W, H) => {   // веточки с круглыми листьями
     fill(g, '#f2efe6'); const r = rng(9);
     const sp = scatter(2, W, H, r).map(([x, y]) => [x, y, r() * TAU, (r() - 0.5) * 60, Array.from({ length: 8 }, () => ['#7fa894', '#5d8a76', '#9dbfac'][r() * 3 | 0])]);
     around(g, () => {
@@ -225,7 +264,7 @@ export const PAPERS = [
       }
     });
   }) },
-  { id: 'foliage', name: 'Листва', group: 2, color: '#1e3b2b', solid: '#86b86a', tile: tile(256, 256, 2, (g, W, H) => {   // крупные листья внахлёст
+  { id: 'foliage', name: 'Листва', group: 3, color: '#1e3b2b', solid: '#86b86a', tile: tile(256, 256, 2, (g, W, H) => {   // крупные листья внахлёст
     fill(g, '#1e3b2b'); const r = rng(13);
     const lv = scatter(5, W, H, r).map(([x, y]) => [x, y, r() * TAU, 40 + r() * 28, ['#3f7d4e', '#5a9a5c', '#86b86a', '#2f6146', '#6fa86a'][r() * 5 | 0]]);
     around(g, () => {
@@ -238,7 +277,7 @@ export const PAPERS = [
     });
   }) },
   // ---------- фракталы ----------
-  { id: 'julia', name: 'Жюлиа', group: 3, color: '#2b1850', solid: '#ffddcb', tile: tile(768, 768, 1, g => {   // множество Жюлиа, c = −0,7269 + 0,1889i, вдоль диагонали листа
+  { id: 'julia', name: 'Жюлиа', group: 4, color: '#2b1850', solid: '#ffddcb', tile: tile(768, 768, 1, g => {   // множество Жюлиа, c = −0,7269 + 0,1889i, вдоль диагонали листа
     const col = ramp(['#100b27', '#331541', '#732d72', '#cd7a87', '#f3b5a8', '#ffddcb', '#fff3ea']), M = 200, inside = hex('#53315a');
     pixels(g, (x, y) => {
       let zr = (x + y) * 0.95, zi = (y - x) * 0.95, n = 0;
@@ -246,7 +285,7 @@ export const PAPERS = [
       return n === M ? inside : col(((n + 1 - Math.log2(0.5 * Math.log(zr * zr + zi * zi))) / M) ** 0.42);
     });
   }) },
-  { id: 'newton', name: 'Ньютон', group: 3, color: '#22315a', solid: '#22315a', tile: tile(768, 768, 1, g => {   // бассейны метода Ньютона для z⁴ = 1: симметрия квадрата
+  { id: 'newton', name: 'Ньютон', group: 4, color: '#22315a', solid: '#22315a', tile: tile(768, 768, 1, g => {   // бассейны метода Ньютона для z⁴ = 1: симметрия квадрата
     const roots = [[1, 0], [0, 1], [-1, 0], [0, -1]], cols = ['#3f8f80', '#cd7a87', '#e9b949', '#a95a86'].map(hex), night = hex('#100b27');
     pixels(g, (x, y) => {
       let zr = x * 1.7, zi = y * 1.7;
@@ -259,7 +298,7 @@ export const PAPERS = [
       return night;
     });
   }) },
-  { id: 'dragon', name: 'Дракон', group: 3, color: '#22315a', solid: '#cd7a87', tile: tile(768, 768, 1, (g, W) => {   // четыре кривые дракона из одной точки
+  { id: 'dragon', name: 'Дракон', group: 4, color: '#22315a', solid: '#cd7a87', tile: tile(768, 768, 1, (g, W) => {   // четыре кривые дракона из одной точки
     fill(g, '#22315a');
     const N = 1 << 11, D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     const curves = [0, 1, 2, 3].map(q => { let x = 0, y = 0, d = q; const p = [[0, 0]]; for (let i = 1; i <= N; i++) { x += D[d][0]; y += D[d][1]; p.push([x, y]); d = (d + ((((i & -i) << 1) & i) ? 3 : 1)) & 3; } return p; });
@@ -272,7 +311,7 @@ export const PAPERS = [
       g.stroke();
     });
   }) },
-  { id: 'carpet', name: 'Ковёр', group: 3, color: '#5b2c6f', solid: '#3f8f80', tile: tile(243, 243, 2, g => {   // ковёр Серпинского до клетки в пиксель
+  { id: 'carpet', name: 'Ковёр', group: 4, color: '#5b2c6f', solid: '#3f8f80', tile: tile(243, 243, 2, g => {   // ковёр Серпинского до клетки в пиксель
     fill(g, '#5b2c6f');
     const cols = ['#ffddcb', '#f3b5a8', '#cd7a87', '#a95a86', '#e9a395'];
     const hole = (x, y, s, l) => {
@@ -282,13 +321,13 @@ export const PAPERS = [
     };
     hole(0, 0, 243, 0);
   }) },
-  { id: 'koch', name: 'Снежинки', group: 3, color: '#2d4f7a', solid: '#d8e6f3', tile: tile(256, 256, 2, (g, W, H) => {   // снежинки Коха
+  { id: 'koch', name: 'Снежинки', group: 4, color: '#2d4f7a', solid: '#d8e6f3', tile: tile(256, 256, 2, (g, W, H) => {   // снежинки Коха
     fill(g, '#2d4f7a'); const r = rng(17);
     const fl = scatter(3, W, H, r).map(([x, y]) => [x, y, 16 + r() * 22, r() * TAU]);
     const flake = (x, y, s, a, col) => { g.fillStyle = col; g.beginPath(); for (const [px, py] of KOCH) g.lineTo(x + (px * Math.cos(a) - py * Math.sin(a)) * s, y + (px * Math.sin(a) + py * Math.cos(a)) * s); g.fill(); };
     around(g, () => { for (const [x, y, s, a] of fl) { flake(x, y, s, a, '#e9f0f6'); flake(x, y, s * 0.6, a + Math.PI / 3, '#a9c4e0'); flake(x, y, s * 0.3, a, '#e9f0f6'); } });
   }) },
-  { id: 'fern', name: 'Папоротник', group: 3, color: '#f1efe2', solid: '#2f5d3a', tile: tile(256, 256, 2, (g, W, H) => {   // папоротник Барнсли, точки по модулю плитки
+  { id: 'fern', name: 'Папоротник', group: 4, color: '#f1efe2', solid: '#2f5d3a', tile: tile(256, 256, 2, (g, W, H) => {   // папоротник Барнсли, точки по модулю плитки
     const r = rng(19), acc = new Float32Array(W * H * 4), dark = hex('#2f5d3a'), light = hex('#8cbf6a'), ground = hex('#f1efe2');
     for (const [cx, cy, a, s] of [[30, 250, -0.4, 24], [175, 150, 0.55, 20], [110, 40, 2.7, 16]]) {
       let x = 0, y = 0;

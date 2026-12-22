@@ -288,7 +288,8 @@ export function step(st, s) {
   if (s.flip) return flip(st);
   if (s.op) return (s.op === 'petal' ? petalAt : squashAt)(st, s.from)?.next ?? null;   // «Раскрыть»: шаг считается по бумаге
   if (s.open) {   // поза: крылья расправляют, новых складок нет
-    const ks = s.open.map(k => st.folds.length + k);
+    const ks = s.open.map(k => st.folds.length + k), at = i => (Array.isArray(s.angle) ? s.angle[i] : s.angle);
+    if (s.soft) return { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, at(i)]) };   // тело раскрывает мягкая бумага (soft.js): сгибы ks — до угла
     const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };   // угол на все или свой каждому
     return s.puff ? puff(r, s.puff) : r;
   }
@@ -310,6 +311,7 @@ export function openAs(st, R, s, g = SYM[0]) {
     return st.folds.findIndex((fd, k) => { const m = moved(st, k); return !fd.flip && m.length === want.size && m.every(f => want.has(twin.get(f))); });
   });
   if (ks.includes(-1)) return null;
+  if (s.soft) return { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };
   const r = { facets: st.facets, folds: st.folds.map((f, k) => (ks.includes(k) ? { ...f, angle: Array.isArray(s.angle) ? s.angle[ks.indexOf(k)] : s.angle } : f)) };
   return s.puff ? puff(r, turn(s, g).puff) : r;
 }
@@ -667,7 +669,7 @@ export function shapeKey(st, g = SYM[0]) {
   if (c.has(g)) return c.get(g);
   const h = heights(st), r = v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
   const k = st.facets.map(f => `${f.poly.map(p => ap(g, ap(f.m, p)).map(r).join()).sort().join(' ')}|${Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2])}|${h.get(f)}`).sort().join(';')
-    + '|' + st.folds.filter(fd => fd.angle !== Math.PI).map(fd => fd.angle.toFixed(3)).join();
+    + '|' + st.folds.filter(fd => fd.angle !== Math.PI).map(fd => fd.angle.toFixed(3)).join() + (st.soft ? '|' + st.soft.map(([, a]) => a.toFixed(3)).join() : '');   // раскрытая мягкой бумагой — другая, чем закрытая
   c.set(g, k);
   return k;
 }
@@ -959,6 +961,16 @@ function petalAt(st, p0) {
 }
 
 // что можно раскрыть, взяв бумагу в точке p: [{ op, from, to, parts, next }]
+// Выйдет ли op, если взять лист за точку p: 'open' — «Раскрыть», 'inside' — «Внутрь» (уголок уходит внутрь хоть в
+// какую-то сторону: пробы веером к середине листа, на две глубины). Долго, поэтому зовёт её воркер points.js.
+export function canOp(st, op, p) {
+  if (op === 'open') return !!openings(st, p).length;
+  const b = bbox(st), r = Math.max(b[2] - b[0], b[3] - b[1]), a = Math.atan2((b[1] + b[3]) / 2 - p[1], (b[0] + b[2]) / 2 - p[0]);
+  return [0, 0.5, -0.5, 1, -1].some(d => [0.18, 0.4].some(k => {
+    const v = fold(st, p, [p[0] + k * r * Math.cos(a + d), p[1] + k * r * Math.sin(a + d)], { place: 'inside' });
+    return v && !v.thick && v.folds.length === st.folds.length + 2 && !check(v).length;   // две складки: слои разошлись, а не весь угол согнулся
+  }));
+}
 export const openings = (st, p) => [squashAt(st, p), petalAt(st, p)].filter(Boolean);
 
 // ---------- проверка физики: бумага не рвётся и не проходит сквозь себя ----------

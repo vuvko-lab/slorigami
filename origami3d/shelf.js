@@ -2,7 +2,8 @@
 // снимается и летит в руки, её крутят; отпустил на место — встаёт обратно. Кадр рисуется, только если что-то сдвинулось.
 import * as THREE from 'three';
 import { mesh, guide, levels, LAYER } from './paper.js';
-import { UVK, noiseTexture, texOf, creaseInk, makeRetro, pinOf, pinTo, faceMat, faceGeo } from './table.js';
+import { UVK, noiseTexture, texOf, creaseInk, makeRetro, pinOf, pinTo, faceMat, faceGeo, inkEdges, neighbours, skin } from './table.js';
+import { soften, tick as softTick, grab, pack, unpack } from './soft.js';
 
 const ROW = 1.34, DEPTH = 0.8, THICK = 0.09, FIG = 0.8;   // шаг досок, глубина и толщина доски, фигурка; ячейка — 1 в ширину
 const YAW = 0.55;   // фигурка на полке стоит вполоборота: видно, что она объёмная
@@ -10,8 +11,8 @@ const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const ease = t => t * t * (3 - 2 * t);
 
 // figure(x) → { key, st, rot, axis, pp, eyes } — что стоит на полке (main.js); name(x) — подпись;
-// pick(x | null) — взяли или поставили; pad() — пикселей под заголовок
-export function makeShelf(canvas, { figure, name, pick, pad }) {
+// pick(x | null) — взяли или поставили; pad() — пикселей под заголовок; posed(x, поза) — фигурку в руках расправили
+export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -25,9 +26,9 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
 
   // ---------- фигурка ----------
   const geos = new Map();   // форма считается раз: тысяча журавликов — одна сетка
-  function shape({ key, st, rot, axis, eyes }) {
-    if (geos.has(key)) return geos.get(key);
-    const m = mesh(st), g = guide(st, st, null, m), c = Math.cos(rot), s = Math.sin(rot), P = new Float64Array(g.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  function shape({ key, st, rot, axis, eyes, pose }, S = null) {   // S — мягкая фигурка в руках: своя геометрия, не общая
+    if (!S && geos.has(key)) return geos.get(key);
+    const set = S ?? (pose && unpack(st, pose)), m = set?.m ?? mesh(st), g = set?.x ?? guide(st, st, null, m), c = Math.cos(rot), s = Math.sin(rot), P = new Float64Array(g.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     const cy = Math.cos(YAW), sy = Math.sin(YAW);
     for (let i = 0; i < g.length; i += 3) {   // повернуть, как задумано в модели, и поставить стоймя: лицо — к нам (−y)
       P[i] = c * g[i] - s * g[i + 1]; P[i + 1] = -g[i + 2]; P[i + 2] = s * g[i] + c * g[i + 1];
@@ -38,19 +39,21 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
     const o = [cy * mid[0] + sy * mid[1], -sy * mid[0] + cy * mid[1], mid[2]];   // середина рамки — в осях фигурки
     let r = 0;
     for (let i = 0; i < P.length; i += 3) { for (let j = 0; j < 3; j++) P[i + j] = (P[i + j] - o[j]) * k; r = Math.max(r, Math.hypot(P[i], P[i + 1], P[i + 2])); }
-    const T = m.tris, geo = new THREE.BufferGeometry(), left = new Map(T.map(([, a, b, f]) => [a + ',' + b, f])), lv = levels(st, st), idx = [], groups = [];
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(T.flatMap(t => t.slice(0, 3).flatMap(v => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]])), 3));
+    // от бумаги к полке и обратно: в руках фигурка гнётся в своих координатах
+    const put = g => { for (let i = 0; i < g.length; i += 3) { P[i] = (c * g[i] - s * g[i + 1] - o[0]) * k; P[i + 1] = (-g[i + 2] - o[1]) * k; P[i + 2] = (s * g[i] + c * g[i + 1] - o[2]) * k; } }, back = (v, point) => { const q = point ? v.map((x, i) => x / k + o[i]) : v; return [c * q[0] + s * q[2], -s * q[0] + c * q[2], -q[1]]; };
+    const T = m.tris, geo = new THREE.BufferGeometry(), nb = neighbours(m), lv = levels(st, st), idx = [], groups = [];
+    for (const n of ['position', 'normal']) geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(T.length * 9), 3));
+    skin(geo, m, P);
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(T.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK]; })), 2));
-    geo.setAttribute('edge', new THREE.Float32BufferAttribute(T.flatMap(([, a, b, f]) => (left.get(b + ',' + a) === f ? [1, 1, 1] : [1, 0, 0])), 1));
+    geo.setAttribute('edge', new THREE.BufferAttribute(inkEdges(T.length, (i, j) => nb[i * 3 + j] !== T[i][3]), 3));
     geo.setAttribute('hot', new THREE.BufferAttribute(new Float32Array(T.length * 3), 1));
-    geo.computeVertexNormals();
     for (const side of [0, 1]) for (const l of new Set(T.map(t => lv[t[3]][side]))) {
       const list = T.flatMap((t, i) => (lv[t[3]][side] === l ? [i * 3, i * 3 + 1, i * 3 + 2] : []));
       geo.addGroup(idx.length, list.length, groups.length); groups.push([side, l]); idx.push(...list);
     }
     geo.setIndex(idx);
-    const out = { geo, groups, r, foot: (hi[2] - lo[2]) / 2 * k, eyes: eyes.flatMap(([x, y, er]) => { const e = pinOf(st, m, g, [x, y]); return e ? [{ ...e, r: er * k }] : []; }), P };
-    geos.set(key, out);
+    const out = { geo, groups, r, foot: (hi[2] - lo[2]) / 2 * k, eyes: eyes.flatMap(([x, y, er]) => { const e = pinOf(st, m, g, [x, y]); return e ? [{ ...e, r: er * k }] : []; }), P, m, put, back };
+    if (!S) geos.set(key, out);
     return out;
   }
   function matFor(pp, side, lvl) {
@@ -65,14 +68,40 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
     const f = figure(x), o = new THREE.Group();
     if (f) {
       const s = shape(f), body = new THREE.Mesh(s.geo, s.groups.map(([side, l]) => matFor(f.pp, side, l)));
-      body.castShadow = true; o.add(body); o.userData = { r: s.r, foot: s.foot };
-      for (const e of s.eyes) { const eye = new THREE.Mesh(faceGeo, faceMat); pinTo(eye, e, s.P, 0.0015); eye.scale.setScalar(e.r); o.add(eye); }
+      body.castShadow = true; o.add(body); o.userData = { r: s.r, foot: s.foot, f, s };
+      for (const e of s.eyes) { const eye = new THREE.Mesh(faceGeo, faceMat); eye.scale.setScalar(e.r); o.add(eye); }
+      pins(o);
     } else {   // записи старых версий без формы: снимок — картонкой
       const k = 'img' + x.t, tx = mats.get(k) ?? new THREE.MeshBasicMaterial({ map: Object.assign(new THREE.TextureLoader().load(x.img, () => { dirty = true; }), { colorSpace: THREE.SRGBColorSpace }), alphaTest: 0.5, side: THREE.DoubleSide });
       mats.set(k, tx);
       const card = new THREE.Mesh(new THREE.PlaneGeometry(FIG, FIG), tx); card.rotation.x = Math.PI / 2; card.castShadow = true; o.add(card); o.userData = { r: FIG * 0.6, foot: FIG / 2 };
     }
     return o;
+  }
+
+  const pins = o => { const { s } = o.userData; s.eyes.forEach((e, i) => pinTo(o.children[i + 1], e, s.P, 0.0015)); };
+  // Фигурка в руках — мягкая бумага: взял за неё — гнёшь, взял мимо — крутишь.
+  const inv = new THREE.Matrix4(), aim = ev => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2), camera); };
+  function hold(ev) {
+    const o = live.get(held.i).o, { f, s } = o.userData, body = o.children[0]; if (!f || held.k < 1) return false;
+    aim(ev); o.updateMatrixWorld(true); let h = ray.intersectObject(body, false)[0]; if (!h) return false;
+    if (!held.soft) {   // первый раз: сетка мельче и своя
+      held.soft = soften(f.st, undefined, (f.pose && unpack(f.st, f.pose)?.x) ?? undefined); held.soft.opening = 1;
+      const n = o.userData.s = shape(f, held.soft); body.geometry = n.geo; body.material = n.groups.map(([side, l]) => matFor(f.pp, side, l)); pins(o);
+      h = ray.intersectObject(body, false)[0]; if (!h) return false;
+    }
+    const m = held.soft.m, i = Math.floor(h.face.a / 3), t = m.tris[i].slice(0, 3), pos = body.geometry.getAttribute('position'), w = new THREE.Vector3(), [a, b, c] = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i * 3 + k));
+    THREE.Triangle.getBarycoord(o.worldToLocal(h.point.clone()), a, b, c, w); grab(held.soft, t, w.toArray()); held.idle = false; held.still = 0; lead(ev); grabbed();
+    return true;
+  }
+  function lead(ev) {
+    const o = live.get(held.i).o, { back } = o.userData.s; aim(ev); o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert();
+    held.soft.hand.o = back(ray.ray.origin.clone().applyMatrix4(inv).toArray(), true); held.soft.hand.d = back(ray.ray.direction.clone().transformDirection(inv).toArray(), false);
+  }
+  function relax() {
+    const S = held.soft; if (!S || (held.still > 40 && !S.hand)) return;
+    const o = live.get(held.i).o, { s } = o.userData; softTick(S); s.put(S.x); skin(s.geo, s.m, s.P); pins(o); dirty = true;
+    let mv = 0; for (const q of S.v) mv = Math.max(mv, Math.abs(q)); held.still = mv < 2e-5 ? held.still + 1 : 0;
   }
 
   // ---------- доски и подписи ----------
@@ -138,7 +167,8 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
     if (held) {
       const k = held.k; held.k = Math.max(0, Math.min(1, k + (held.out ? -dt : dt) / 0.45)); if (held.k !== k) dirty = true;
       if (!held.drag && !held.out && (Math.hypot(...held.v) > 1e-4 || held.idle)) { turn(held.idle ? 0.35 * dt : held.v[0], held.idle ? 0 : held.v[1]); held.v = held.v.map(v => v * 0.94); }
-      if (held.out && held.k === 0) { held = null; dirty = true; }
+      relax();
+      if (held.out && held.k === 0) { const l = live.get(held.i); if (held.soft) { l.o.children[0].geometry.dispose(); figs.remove(l.o); tags.remove(l.tag); live.delete(held.i); } held = null; dirty = true; }   // расправленная встаёт заново: по размеру доски
     }
     for (const [i, f] of live) { const u = near(f.up, i === sel && !held ? 1 : 0, 0.25); if (u !== f.up) { f.up = u; dirty = true; } }
     if (!dirty) return;
@@ -167,18 +197,19 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
     const c = Math.floor(V.x + cols / 2), i = Math.floor((FIG + 0.15 - V.z) / ROW) * cols + c;
     return c >= 0 && c < cols && i >= 0 && i < items.length ? i : -1;
   }
-  function take(i) { if (held || !items[i]) return; sel = i; held = { i, k: 0, q: yaw(i), v: [0, 0], zoom: 1, idle: !matchMedia('(prefers-reduced-motion: reduce)').matches }; dirty = true; pick(items[i]); }
-  function put() { if (!held || held.out) return false; held.out = true; held.drag = null; pick(null); return true; }
+  function take(i) { if (held || !items[i]) return; sel = i; held = { i, k: 0, q: yaw(i).premultiply(new THREE.Quaternion().setFromAxisAngle(X, 0.45)), v: [0, 0], zoom: 1, idle: !matchMedia('(prefers-reduced-motion: reduce)').matches }; dirty = true; pick(items[i]); }
+  function put() { if (!held || held.out) return false; held.out = true; held.drag = held.pull = null; if (held.soft) held.soft.hand = null; pick(null); return true; }
   let down = null;
   canvas.addEventListener('pointerdown', ev => {
     if (!ev.isPrimary) return;
     canvas.setPointerCapture(ev.pointerId); down = { x: ev.clientX, y: ev.clientY, s: scrollTo, moved: false };
-    if (held && !held.out) { held.drag = true; held.v = [0, 0]; }
+    if (held && !held.out) { held.v = [0, 0]; if (hold(ev)) held.pull = true; else held.drag = true; }
   });
   canvas.addEventListener('pointermove', ev => {
     const r = canvas.getBoundingClientRect();
     if (ev.pointerType === 'mouse' && !held) lookTo = [(ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2];
     if (!down) { if (ev.pointerType === 'mouse' && !held) { sel = at(ev); canvas.style.cursor = sel < 0 ? '' : 'pointer'; } return; }
+    if (held?.pull) { down.moved = true; canvas.style.cursor = 'grabbing'; return lead(ev); }
     if (Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) down.moved = true;
     if (!down.moved) return;
     if (held?.drag) { held.idle = false; canvas.style.cursor = 'grabbing'; held.v = [ev.movementX * 0.01, ev.movementY * 0.01]; turn(...held.v); }
@@ -187,6 +218,7 @@ export function makeShelf(canvas, { figure, name, pick, pad }) {
   const up = ev => {
     if (!down) return;
     const { moved } = down; down = null; canvas.style.cursor = held ? 'grab' : '';
+    if (held?.pull) { held.pull = false; held.soft.hand = null; const s = pack(held.soft); for (const k of geos.keys()) if (k === 'pose' + items[held.i].t || k === 'fold' + items[held.i].t) geos.delete(k); return posed(items[held.i], s); }
     if (held) { held.drag = null; if (!moved && ev.type === 'pointerup') { const r = canvas.getBoundingClientRect(); if (Math.hypot(ev.clientX - r.left - r.width / 2, ev.clientY - r.top - r.height / 2) > Math.min(r.width, r.height) * 0.33) put(); } return; }
     if (!moved && ev.type === 'pointerup') { const i = at(ev); if (i >= 0) { take(i); canvas.style.cursor = 'grab'; } }
   };

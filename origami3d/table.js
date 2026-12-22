@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn, rim, ap } from './paper.js';
 import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
+import { soften, tick as softTick, grab, pack } from './soft.js';
 
 // Узор на бумаге — ровно по краям квадрата листа (лист лежит ромбом): uv = ((x+y), (y−x))·UVK, 2,5 плитки на сторону.
 export const UVK = 1.25;
@@ -140,17 +141,45 @@ export const texOf = c => {
   return texs.get(c);
 };
 // Складки рисует сам материал: edge = 0 на ребре грани и 1 в её середине. Отдельные линии мигали бы вместе со слоями.
-// Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной.
+// Линия — полтора пикселя с каждой стороны ребра: тёмная на светлой бумаге, светлая на тёмной. Порог 0,25 — в просвете
+// между листами (бирюза 0,22, полоски 0,28): на яркости самого листа шум волокон рвал бы линию в пунктир.
 export const creaseInk = (heat, glow) => sh => {
   sh.uniforms.heat = heat; sh.uniforms.glow = glow;
-  sh.vertexShader = 'attribute float edge;\nattribute float hot;\nvarying float vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
-  sh.fragmentShader = 'uniform float heat;\nuniform float glow;\nvarying float vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  sh.vertexShader = 'attribute vec3 edge;\nattribute float hot;\nvarying vec3 vEdge;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEdge = edge; vHot = hot;');
+  sh.fragmentShader = 'uniform float heat;\nuniform float glow;\nvarying vec3 vEdge;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * (vHot * heat + glow) * 0.55;`).replace('#include <color_fragment>', `#include <color_fragment>
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.7), min(1.0, vHot * heat + glow) * 0.35);
-float ln = 1.0 - smoothstep(0.6, 1.6, vEdge / max(fwidth(vEdge), 1e-6));
-vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
+vec3 toEdge = vEdge / max(fwidth(vEdge), 1e-6);
+float ln = 1.0 - smoothstep(0.6, 1.6, min(toEdge.x, min(toEdge.y, toEdge.z)));
+vec3 ink = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.25 ? diffuseColor.rgb * 0.4 : mix(diffuseColor.rgb, vec3(1.0), 0.45);
 diffuseColor.rgb = mix(diffuseColor.rgb, ink, ln * 0.85);`);
 };
+
+// Общее у стола и полки: линии складок и нормали. ink(i, j) — рисовать ли ребро треугольника i напротив его вершины j.
+export const inkEdges = (n, ink) => { const e = new Float32Array(n * 9).fill(1); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) if (ink(i, j)) for (let k = 0; k < 3; k++) if (k !== j) e[i * 9 + k * 3 + j] = 0; return e; };
+export function neighbours(m) {   // грань по ту сторону каждого ребра, undefined — край листа
+  const left = new Map(); for (const [a, b, c, f] of m.tris) { left.set(a + ',' + b, f); left.set(b + ',' + c, f); left.set(c + ',' + a, f); }
+  return m.tris.flatMap(([a, b, c]) => [left.get(c + ',' + b), left.get(a + ',' + c), left.get(b + ',' + a)]);
+}
+// Положения x — в геометрию: у каждого треугольника свои углы; нормаль вершины — средняя по треугольникам её грани:
+// внутри грани гладко, на складке — излом
+const slots = new WeakMap();
+export function skin(geo, m, x) {
+  if (!slots.has(m)) { const at = new Map(), sl = Int32Array.from(m.tris.flatMap(t => t.slice(0, 3).map(v => { const k = v + ',' + t[3]; if (!at.has(k)) at.set(k, at.size); return at.get(k); }))); slots.set(m, { sl, ns: new Float64Array(at.size * 3) }); }
+  const { sl, ns } = slots.get(m), pos = geo.getAttribute('position'), nrm = geo.getAttribute('normal').array, a = pos.array;
+  m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) a[i * 9 + k * 3 + j] = x[tr[k] * 3 + j]; });
+  ns.fill(0);
+  for (let i = 0; i < sl.length; i += 3) {
+    const o = i * 3, u = [a[o + 3] - a[o], a[o + 4] - a[o + 1], a[o + 5] - a[o + 2]], w = [a[o + 6] - a[o], a[o + 7] - a[o + 1], a[o + 8] - a[o + 2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) ns[sl[i + k] * 3 + j] += n[j];
+  }
+  for (let i = 0; i < sl.length; i++) {
+    const q = sl[i] * 3, L = Math.hypot(ns[q], ns[q + 1], ns[q + 2]) || 1;
+    for (let j = 0; j < 3; j++) nrm[i * 3 + j] = ns[q + j] / L;
+  }
+  pos.needsUpdate = geo.getAttribute('normal').needsUpdate = true; geo.computeBoundingSphere();
+}
 
 // Гвоздик: точка раскладки → место на сетке. Верхний слой под точкой (выше всех на сетке сейчас), его треугольник и
 // веса вершин; up — куда смотрит лицо этой грани. Слои лежат почти вплотную, порядок им даёт сдвиг глубины (matFor).
@@ -240,21 +269,23 @@ export function makeTable(canvas) {
   function model(fin, colors, at = null) {
     sides[0].color = colors.front; sides[1] = colors.tile ? { color: '#fff', map: texOf(colors.tile) } : { color: colors.back, map: fiber };
     for (const [k, m] of mats) { m.color.set(sides[k[0]].color); m.map = sides[k[0]].map; }
-    if (P && P.fin === fin && !at) return;
-    const was = P?.fin.facets, m = mesh(fin), S = fromMesh(m), T = m.tris.length;
+    if (P && P.fin === fin && !at && (!P.soft || standTo)) return;   // фигурку расправляют — новая бумага позу не трогает
+    const m = mesh(fin), S = fromMesh(m);
     if (P && !at) S.x.set(resample(P.m, P.S.x, m));
     else if (at) S.x.set(guide(at, fin, null, m));
+    build(fin, m, S, colors.axis);
+  }
+  function build(fin, m, S, axis, soft = null) {
+    const was = P?.fin.facets, T = m.tris.length;
     if (P) { paper.remove(P.mesh); P.geo.dispose(); }
-    const geo = new THREE.BufferGeometry(), uv = m.tris.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return colors.axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK]; }));
+    const geo = new THREE.BufferGeometry(), uv = m.tris.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK]; }));
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
-    geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
+    geo.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
     geo.setAttribute('hot', new THREE.BufferAttribute(new Float32Array(T * 3), 1));
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(T * 9), 3));
-    const slot = new Map(), sl = Int32Array.from(m.tris.flatMap(t => t.slice(0, 3).map(v => { const k = v + ',' + t[3]; if (!slot.has(k)) slot.set(k, slot.size); return slot.get(k); })));
     const pm = new THREE.Mesh(geo, []); pm.castShadow = true; paper.add(pm);
-    const left = new Map(); m.tris.forEach(([, a, b, f]) => left.set(a + ',' + b, f));
-    P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: m.tris.map(([, a, b]) => left.get(b + ',' + a)), sl, ns: new Float64Array(slot.size * 3) };
+    P = { fin, m, S, geo, mesh: pm, ang: new WeakMap(), pair: [], shown: null, nb: neighbours(m), axis, soft };
     pose.dirty = true;
     if (faceSpec) { if (was === fin.facets) placeFace(); else setFace(null); }   // поза (уши отогнуты) — та же раскладка, мордочка остаётся
   }
@@ -301,15 +332,13 @@ export function makeTable(canvas) {
       for (const [l, list] of by) { geo.addGroup(idx.length, list.length, mm.length); mm.push(matFor(side, l)); idx.push(...list); }
     }
     geo.setIndex(idx); P.mesh.material = mm;
-    P.m.tris.forEach(([, , , f], i) => {
-      const g = P.nb[i], ink = g === undefined || own.some(o => o[f] !== o[g]);
-      edge.array.set(ink ? [1, 0, 0] : [1, 1, 1], i * 3);
-    });
+    edge.array.set(inkEdges(P.m.tris.length, (i, j) => { const f = P.m.tris[i][3], g = P.nb[i * 3 + j]; return g === undefined || own.some(o => o[f] !== o[g]); }));
     edge.needsUpdate = true;
   }
 
   // Кадр физики: цели складок между prev и next по t, рука — поза движка на t.
   function simulate() {
+    if (P?.soft) return relax();
     if (!P || !pose.next) return;
     const { prev, next, t } = pose, S = P.S;
     if (pose.dirty) {
@@ -337,25 +366,39 @@ export function makeTable(canvas) {
     simStep(S, 1);
     let mv = 0; for (let i = 0; i < S.v.length; i++) mv = Math.max(mv, Math.abs(S.v[i]));
     P.still = mv < 1e-6 ? P.still + 1 : 0;
-    const pos = P.geo.getAttribute('position'), x = S.x;
-    P.m.tris.forEach((tr, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) pos.array[i * 9 + k * 3 + j] = x[tr[k] * 3 + j]; });
-    pos.needsUpdate = true; P.geo.computeBoundingSphere();
-    // нормаль вершины — среднее по треугольникам её грани: внутри грани гладко, на складке — излом
-    const nrm = P.geo.getAttribute('normal').array, ns = P.ns.fill(0), sl = P.sl, a = pos.array;
-    for (let i = 0; i < sl.length; i += 3) {
-      const o = i * 3, u = [a[o + 3] - a[o], a[o + 4] - a[o + 1], a[o + 5] - a[o + 2]], w = [a[o + 6] - a[o], a[o + 7] - a[o + 1], a[o + 8] - a[o + 2]];
-      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) ns[sl[i + k] * 3 + j] += n[j];
-    }
-    for (let i = 0; i < sl.length; i++) {
-      const q = sl[i] * 3, L = Math.hypot(ns[q], ns[q + 1], ns[q + 2]) || 1;
-      for (let j = 0; j < 3; j++) nrm[i * 3 + j] = ns[q + j] / L;
-    }
-    P.geo.getAttribute('normal').needsUpdate = true;
+    const x = S.x; skin(P.geo, P.m, x);
     // флап уходит под лист (гора, выворот, переворот) — рука приподнимает модель, сквозь стол бумага не идёт
     let low = 0; for (let i = 2; i < x.length; i += 3) low = Math.min(low, x[i]);
     P.mesh.position.z = -low;
   }
+
+  // Готовая фигурка — мягкая бумага (soft.js): сама раскрывается по плану модели, а дальше её расправляет рука. Стоит она на
+  // нижней точке, куда бы её ни отогнули; улеглась — не считаем.
+  function loosen(st, x) {
+    const S = soften(st, undefined, x);
+    build(st, S.m, S, P.axis, S); P.pair = [st, st]; P.shown = st; regroup(st);
+  }
+  function relax() {
+    const S = P.soft;
+    if (P.still > 40 && !S.hand && S.opening === 1) return;
+    softTick(S); skin(P.geo, P.m, S.x);
+    let mv = 0, low = Infinity; for (const q of S.v) mv = Math.max(mv, Math.abs(q));
+    for (let i = 0; i < S.x.length; i += 3) low = Math.min(low, S.x[i] * Math.sin(turn) + S.x[i + 1] * Math.cos(turn));
+    foot += (low - foot) * 0.2; P.still = mv < 2e-5 && Math.abs(low - foot) < 1e-4 ? P.still + 1 : 0;
+  }
+  // Рука: взять бумагу под курсором, вести, отпустить. Луч от камеры — в координатах самой бумаги.
+  const inv = new THREE.Matrix4(), rayO = new THREE.Vector3(), rayD = new THREE.Vector3();
+  function hold(ev) {
+    const h = P?.soft && pick(ev); if (!h) return false;
+    grab(P.soft, h.t, h.w); spinning = false; drag(ev);
+    return true;
+  }
+  function drag(ev) {
+    if (!P?.soft?.hand) return;
+    aim(ev); inv.copy(P.mesh.matrixWorld).invert(); rayO.copy(ray.ray.origin).applyMatrix4(inv); rayD.copy(ray.ray.direction).transformDirection(inv);
+    P.soft.hand.o = rayO.toArray(); P.soft.hand.d = rayD.toArray();
+  }
+  function drop() { if (P?.soft) P.soft.hand = null; }
 
   // Подсказка: пунктир по линии сгиба и дуга-стрелка от «бери тут» к «клади сюда». lite — только кольцо «бери тут»;
   // 'coach' — ещё и кольцо «клади сюда» (коуч первых уровней).
@@ -439,8 +482,10 @@ export function makeTable(canvas) {
   // точки на углах и серединах рёбер — куда липнет рука («Свободно»)
   const dotsG = new THREE.Group(); piece.add(dotsG);
   const dotGeo = [new THREE.CircleGeometry(0.024, 32), new THREE.CircleGeometry(0.016, 32)];
-  const dotMat = ['#100b27', '#ffffff'].map(color => new THREE.MeshBasicMaterial({ color, depthTest: false }));
-  function dots(st, pts, dim = false) {   // dim — подсказка на экране: точки бледнеют, чтобы не спорить с ней
+  const dotMat = ['#100b27', '#ffffff', ACCENT, '#ffffff'].map(color => new THREE.MeshBasicMaterial({ color, depthTest: false }));
+  let calling = false;   // точки зовут: здесь сработает «Внутрь» или «Раскрыть»
+  function dots(st, pts, dim = false, call = false) {
+    calling = call;   // dim — подсказка на экране: точки бледнеют, чтобы не спорить с ней
     dotsG.clear();
     for (const m of dotMat) { m.transparent = dim; m.opacity = dim ? 0.3 : 1; m.needsUpdate = true; }
     if (!st) return;
@@ -448,7 +493,7 @@ export function makeTable(canvas) {
     for (const p of pts) {   // в тесноте точка мельче, чтобы не закрыть бумагу: не больше трети расстояния до соседней
       const near = Math.min(...pts.map(q => q === p ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1])));
       const k = Math.max(0.3, Math.min(1, near / 3 / 0.024 / u)) * u, pin = on && pinOf(P.fin, P.m, P.S.x, p);
-      for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; o.userData = { pin, k }; dotsG.add(o); }
+      for (const i of [0, 1]) { const o = new THREE.Mesh(dotGeo[i], dotMat[call ? i + 2 : i]); o.position.set(p[0], p[1], z); o.scale.setScalar(k); o.renderOrder = 1 + i; o.userData = { pin, k }; dotsG.add(o); }
     }
   }
 
@@ -610,7 +655,7 @@ export function makeTable(canvas) {
     simulate(); movePins();
     if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
     stand += (standTo - stand) * 0.08;
-    paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = -foot * stand;
+    paper.rotation.set(stand * Math.PI / 2, 0, turn * stand); paper.position.z = (mat.position.z - foot) * stand;   // стоит на столе, а не на нуле листа
     if (standTo) {   // показ: фигурка встаёт там, где лежит, поворачивается к камере и медленно крутится
       if (spinning) spin += 0.005;
       piece.matrix.makeRotationZ(PT.a * (1 - stand) + (face + spin) * stand).setPosition(PT.x, PT.y, 0); piece.matrixWorldNeedsUpdate = true;
@@ -623,6 +668,7 @@ export function makeTable(canvas) {
     const g = hintG.getObjectByName('grab'), put = hintG.getObjectByName('put');
     if (g) g.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
     if (put) put.scale.setScalar(1 + 0.25 * Math.sin(t * 6 + Math.PI));   // «клади сюда» мигает вперебой с «бери тут»
+    if (calling) for (const o of dotsG.children) o.scale.setScalar(o.userData.k * (1.9 + 0.35 * Math.sin(t * 6)));
     ghostM.material.opacity = 0.8 + 0.2 * Math.sin(t * 4);
     heat.value = P?.hotOn ? 0.45 + 0.15 * Math.sin(t * 9) : P?.flash > 0 ? P.flash : 0;
     if (P?.flash > 0) P.flash = Math.max(0, P.flash - 0.05);
@@ -643,7 +689,7 @@ export function makeTable(canvas) {
   // frame — камера по размеру фигурки (она занимает ~60 % ширины) и смотрит ниже её середины: снизу карточка «Готово».
   function showcase(st, rot = 0, frame = false, still = false, fly = true) {   // still — не крутится: её расправляют руками; fly — камера летит к ней (на титуле — нет, там облёт)
     turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5; spinning = !still;
-    const x = P.S.x, n = x.length / 3; let hi = -Infinity, r = 0, c = [0, 0, 0];
+    const x = Float64Array.from(P.S.x), n = x.length / 3; let hi = -Infinity, r = 0, c = [0, 0, 0];
     for (let i = 0; i < x.length; i += 3) {
       const h = x[i] * Math.sin(rot) + x[i + 1] * Math.cos(rot); foot = Math.min(foot, h); hi = Math.max(hi, h);
       for (let k = 0; k < 3; k++) c[k] += x[i + k] / n;
@@ -651,11 +697,12 @@ export function makeTable(canvas) {
     let h = [0.591, -0.806];   // по умолчанию — справа спереди
     const v = fit ? [(fit[0] + fit[2]) / 2 - PT.x, (fit[1] + fit[3]) / 2 - PT.y] : [0, 0], L = Math.hypot(v[0], v[1]);
     if (L > 0.3) h = [v[0] / L, v[1] / L];
-    face = Math.atan2(h[1], h[0]) - Math.atan2(-0.806, 0.591); spin = 0;   // стол с фигуркой — как при камере справа спереди
+    face = Math.atan2(h[1], h[0]) - Math.atan2(-0.806, 0.591); spin = -0.6;   // стол с фигуркой — как при камере справа спереди; начинает вполоборота, как на полке: сбоку раскрытое тело читается плоским
     goal = fly ? new THREE.Vector3(PT.x + h[0] * 3.7, PT.y + h[1] * 3.7, 1.6) : null; controls.enabled = true;
+    if (fly) loosen(st);
     if (!frame || !fly) return;
     for (let i = 0; i < x.length; i += 3) r = Math.max(r, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
-    const uy = st.folds.at(-1)?.puff?.uy, el = uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.283;   // раскрыта вверх (стакан) — камера выше, видно внутрь
+    const uy = st.folds.at(-1)?.puff?.uy, el = uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.45;   // камера сверху: видно, что тело раскрыто; раскрыта вверх (стакан) — ещё выше, видно внутрь
     aimZ = (hi - foot) / 2 - 0.55 * r;
     const D = Math.max(0.35, r) / Math.tan(17.5 * Math.PI / 180) * 1.6;
     const flat = Math.sqrt(1 - el * el) * D; goal = new THREE.Vector3(PT.x + h[0] * flat, PT.y + h[1] * flat, aimZ + el * D);
@@ -712,7 +759,8 @@ export function makeTable(canvas) {
     const h = hs.filter(x => x.distance < hs[0].distance + 1e-4).reduce((a, b) => (lv(b) > lv(a) ? b : a));
     const i = Math.floor(h.face.a / 3), tr = P.m.tris[i], pos = P.geo.getAttribute('position');
     const W = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, i * 3 + k).applyMatrix4(P.mesh.matrixWorld)), S = tr.slice(0, 3).map(v => P.m.verts[v]);
-    return { fin: P.fin, fi: tr[3], W, S, s: onTri(h.point, W, S) };
+    const s = onTri(h.point, W, S);
+    return { fin: P.fin, fi: tr[3], W, S, s, t: tr.slice(0, 3), w: [bc.x, bc.y, bc.z] };
   }
   const bc = new THREE.Vector3(), tp = new THREE.Plane();
   const onTri = (X, W, S) => { THREE.Triangle.getBarycoord(X, W[0], W[1], W[2], bc); return [0, 1].map(k => bc.x * S[0][k] + bc.y * S[1][k] + bc.z * S[2][k]); };
@@ -722,7 +770,7 @@ export function makeTable(canvas) {
     return ray.ray.intersectPlane(tp, hit) ? onTri(hit, g.W, g.S) : null;
   }
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
-  const leftRotates = on => { on &&= !fit; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
+  const leftRotates = on => { on &&= !fit || !!standTo; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { model, pose: setPose, hold, drag, drop, packed: () => (P?.soft ? pack(P.soft) : null), get soft() { return P?.soft ?? null; }, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

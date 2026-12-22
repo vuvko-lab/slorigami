@@ -254,6 +254,18 @@ await key(p, 'f'); await tick(p, 60);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 }],
+['раскрытие и расправка', async (open, ok) => {
+// Кирилл, 22.12: «все ещё нельзя открыть фигуры, например слон тупо сплющенный»
+const p = await open(U + '#play=elephant', 1280, 800); await tick(p, 10);
+await foldOn(p, 'elephant'); await toHole(p); await tick(p, 260);
+const thick = () => p.ev("(() => { const x = ori.table.soft?.x; if (!x) return 0; let a = 9, b = -9; for (let i = 2; i < x.length; i += 3) { a = Math.min(a, x[i]); b = Math.max(b, x[i]); } return b - a; })()"), rec = () => p.ev("JSON.parse(localStorage.getItem('origami.shelf') ?? '[]')[0]?.pose");
+const t0 = await thick(); await shot(p, 'elephant-open', 1280, 800);
+ok('слон сложен, влез и раскрылся сам', t0 > 0.15, `толщина ${t0.toFixed(2)} листа`);
+const hold = await p.ev("(() => { const r = document.querySelector('#stage canvas').getBoundingClientRect(); for (let y = 0.2; y < 0.8; y += 0.02) for (let x = 0.4; x < 0.6; x += 0.02) { const e = { clientX: r.left + r.width * x, clientY: r.top + r.height * y }; if (document.elementFromPoint(e.clientX, e.clientY)?.tagName === 'CANVAS' && ori.table.pick(e)) return [e.clientX, e.clientY]; } })()");
+const r0 = await rec(); if (hold) await drag(p, hold, [hold[0] + 60, hold[1] + 40], 60);
+ok('в конце уровня фигурку тянут мышкой, поза уходит на полку', !!hold && !!(await rec()) && (await rec()) !== r0);
+await shot(p, 'elephant-pulled', 1280, 800); ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}],
 ['«Свободно»: действия и листы', async (open, ok) => {
 let p;
 // «Внутрь» (разбор критика, п. 8): в «Свободно» база и ноги, чип «Внутрь», кончик ноги вверх — шея выворачивается
@@ -262,6 +274,9 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
   const C = await steps(p, 'crane');
   for (const s of C.slice(0, 9)) { if (s.flip) { await key(p, 'f'); await tick(p, 60); } else await drag(p, await at(p, s.from), await at(p, s.to), 100); }
   await click(p, '[data-act=inside]');
+  let calls = []; for (let i = 0; i < 400; i++) { calls = await p.ev("ori.livePoints('inside')"); if (calls.length > 2) break; await new Promise(r => setTimeout(r, 100)); }   // их ищет воркер, в настоящем времени
+  const all = await p.ev("import('./paper.js').then(P => P.keyPoints(ori.desk.st).length)");
+  ok('«Внутрь» показывает точки, за которые сработает, — не все подряд', calls.length > 2 && calls.length < all, `${calls.length} из ${all}`);
   const lit = await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')");
   await drag(p, await at(p, C[9].from), await at(p, C[9].to), 120);
   ok('«Внутрь» в «Свободно»: шея журавлика выворачивается без рецепта, чип потом гаснет', lit && (await p.ev("ori.posOn('crane')")) === 10 && !(await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')")), `шаг ${await p.ev("ori.posOn('crane')")}`);
@@ -343,39 +358,25 @@ await foldAll(p, 'crane');
 ok('в «Свободно» журавлик складывается жестами до конца', (await p.ev("ori.posOn('crane')")) === 14, `шаг ${await p.ev("ori.posOn('crane')")}`);
 const was = 1;   // на полке уже стоит пёс
 // крыло — грань последнего сгиба, видная сверху: pick в её середине попадает в неё же
-const WING = `import('./paper.js').then(P => { const cur = ori.desk.spread.cur, K = cur.folds.length - 1, fin = ori.table.sim.fin, own = P.ownersIn(cur, fin);
-  const at = fin.facets.flatMap((g, i) => { if (own[i].hinges.at(-1) !== K) return []; const c = g.poly.reduce((a, q) => [a[0] + q[0] / g.poly.length, a[1] + q[1] / g.poly.length], [0, 0]), s = ori.table.screenOf(P.point3(cur, own[i], c)); return ori.table.pick({ clientX: s[0], clientY: s[1] })?.fi === i ? [s] : []; })[0];
-  return { a: cur.folds[K].angle, at }; })`;
+const WING = `(() => { const S = ori.table.soft, V = [...new Set(S.m.tris.filter(t => ori.desk.spread.cur.facets[t[3]].hinges.at(-1) === ori.desk.spread.cur.folds.length - 1).flatMap(t => t.slice(0, 3)))], P = i => [S.x[i * 3], S.x[i * 3 + 1], S.x[i * 3 + 2]];
+  const at = S.m.tris.filter(t => V.includes(t[0])).map(t => ori.table.screenOf([0, 1, 2].map(k => (P(t[0])[k] + P(t[1])[k] + P(t[2])[k]) / 3))).find(s => V.includes(ori.table.pick({ clientX: s[0], clientY: s[1] })?.t?.[0]));
+  return { x: V.map(P), at }; })()`;   // крыло — грани последнего сгиба: где их вершины и где за них взять
+const gone = (a, b) => Math.max(...a.x.map((p, i) => Math.hypot(...p.map((v, k) => v - b.x[i][k]))));
 // «На полку» (Кирилл, 21.12): фигурка встаёт, её расправляют руками — крыло тянется, тело не берётся
 await click(p, '[data-act=toShelf]'); await tick(p, 120);
 ok('«На полку»: журавлик встал, его можно расправить, лишних кнопок нет', (await p.ev('!!ori.desk.spread')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Расправь фигурку руками' && (await p.ev("[...document.querySelectorAll('#dock .btn')].filter(b => b.offsetParent).map(b => b.dataset.act).join()")) === 'undo,toShelf');
 {
   const w0 = await p.ev(WING);
   if (w0.at) await drag(p, w0.at, [w0.at[0], w0.at[1] - 60], 60);
-  const w1 = await p.ev(WING);
-  ok('потянул крыло — раскрылось', !!w0.at && Math.abs(w1.a - w0.a) > 0.1, `угол ${(w0.a / Math.PI).toFixed(2)}π → ${(w1.a / Math.PI).toFixed(2)}π`);
+  const w1 = await p.ev(WING), r = await p.ev("import('./soft.js').then(({ strain }) => strain(ori.table.soft))");
+  ok('потянул крыло — бумага пошла за рукой, осталась так и не растянулась', !!w0.at && gone(w0, w1) > 0.05 && r < 0.02, `ушло на ${gone(w0, w1).toFixed(2)} листа, растяжение ${r.toFixed(4)}`);
   await shot(p, 'free-spread', 1280, 800);
-}
-// 22.12: расправка руками не проходит бумагой сквозь бумагу — верхний лепесток тюльпана закрывается до нижнего и встаёт
-{
-  const q = await open(U + '#free', 1280, 800); await tick(q, 10);
-  await foldAll(q, 'tulip'); await click(q, '[data-act=toShelf]'); await tick(q, 120);
-  const TOP = `import('./paper.js').then(P => { const cur = ori.desk.spread.cur, K = cur.folds.length - 1, fin = ori.table.sim.fin, own = P.ownersIn(cur, fin), shut = cur.folds.map((f, j) => (j === K ? Math.PI : f.angle));
-    const out = { a: cur.folds[K].angle, clash: !!P.clash(cur) };
-    for (const [i, g] of fin.facets.entries()) { if (own[i].hinges.at(-1) !== K) continue; const c = g.poly.reduce((a, v) => [a[0] + v[0] / g.poly.length, a[1] + v[1] / g.poly.length], [0, 0]);
-      for (const x of [c, ...g.poly.flatMap(v => [0.5, 0.8].map(w => [c[0] + (v[0] - c[0]) * w, c[1] + (v[1] - c[1]) * w]))]) { const s = ori.table.screenOf(P.point3(cur, own[i], x)); if (ori.table.pick({ clientX: s[0], clientY: s[1] })?.fi === i) return { ...out, at: s, to: ori.table.screenOf(P.point3(cur, own[i], x, shut)) }; } }
-    return out; })`;
-  const t0 = await q.ev(TOP);
-  if (t0.at) await drag(q, t0.at, t0.to, 40);
-  const t1 = await q.ev(TOP);
-  ok('«На полку», тюльпан: верхний лепесток закрывается рукой до нижнего и встаёт — сквозь него не проходит', !!t0.at && !t1.clash && t1.a > t0.a + 0.1 && t1.a < Math.PI * 0.95, `угол ${(t0.a / Math.PI).toFixed(2)}π → ${(t1.a / Math.PI).toFixed(2)}π`);
-  await q.close();
 }
 await click(p, '[data-act=undo]'); await tick(p, 30);
 ok('«Назад» из расправления — складывать дальше, журавлик цел', !(await p.ev('ori.desk.spread')) && (await p.ev("ori.posOn('crane')")) === 14);
 await click(p, '[data-act=toShelf]'); await tick(p, 120);
 { const { at } = await p.ev(WING); await drag(p, at, [at[0], at[1] - 60], 60); }
-const wing = (await p.ev(WING)).a;   // крыло расправлено рукой — таким фигурка и должна встать на полку
+const packed = await p.ev('ori.table.packed()');   // расправлена рукой — такой фигурка и должна встать на полку
 await click(p, '[data-act=toShelf]'); await tick(p, 30);
 ok('«На полку» узнаёт журавлика', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].name")) === 'Журавлик' && (await p.ev("JSON.parse(localStorage.getItem('origami.shelf') ?? '[]').length")) === was + 1);
 await shot(p, 'free', 1280, 800);
@@ -392,15 +393,17 @@ await click(p, '[data-act=restart]'); await tick(p, 10);
 }
 // полка (Кирилл, 22.12: «должна быть 3д, чтобы брать, смотреть, крутить»)
 {
-  const [rec, whole] = await p.ev("(() => { const x = JSON.parse(localStorage.getItem('origami.shelf'))[0]; return [{ id: x.id, n: x.fold?.steps.length, a: x.fold?.ang.at(-1), img: !!x.img }, JSON.stringify(x).length]; })()");
+  const [rec, whole] = await p.ev("(() => { const x = JSON.parse(localStorage.getItem('origami.shelf'))[0]; return [{ id: x.id, n: x.fold?.steps.length, pose: x.pose, img: !!x.img }, JSON.stringify(x).length]; })()");
   await p.ev("ori.go('shelf')"); await tick(p, 40); await new Promise(r => setTimeout(r, 300)); await tick(p, 5); await shot(p, 'shelf', 1280, 800);
   const d = await p.ev("(() => { const s = ori.shelf3d(), x = JSON.parse(localStorage.getItem('origami.shelf')), own = s.geo(x[0]), std = s.geo({ id: 'crane', paper: 'red' }); return Math.abs(own.r - std.r) + Math.abs(own.foot - std.foot); })()");
-  ok('полка помнит, как сложено и расправлено: шаги и углы, не картинка', rec.id === 'crane' && rec.n >= 14 && Math.abs(rec.a - wing) < 1e-9 && d > 0.01 && !rec.img && whole < 4000, `шагов ${rec.n}, запись ${whole} байт, форма против рецепта ${d.toFixed(3)}`);
+  ok('полка помнит, как сложено и расправлено: шаги и поза, не картинка', rec.id === 'crane' && rec.n >= 14 && rec.pose === packed && d > 0.01 && !rec.img && whole < 8000, `шагов ${rec.n}, запись ${whole} байт, форма против рецепта ${d.toFixed(3)}`);
   const S = () => p.ev('ori.shelf3d().state()'), c = await p.ev('ori.shelf3d().screen(0)');
   await mouse(p, 'mouseMoved', ...c); await mouse(p, 'mousePressed', ...c, 1); await mouse(p, 'mouseReleased', ...c); await tick(p, 40);
-  const a = await S(); await drag(p, [640, 380], [860, 430], 1); const b = await S(), dot = Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0));
+  await drag(p, [640, 380], [560, 330], 30);
+  ok('полка: потянул за бумагу — фигурка расправилась и запомнила это', (await p.ev("JSON.parse(localStorage.getItem('origami.shelf'))[0].pose")) !== packed && !!packed);
+  const a = await S(); await drag(p, [150, 380], [370, 430], 1); const b = await S(), dot = Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0));
   await shot(p, 'shelf-held', 1280, 800);
-  ok('полка: нажал — фигурка в руках, тянешь — крутится', a.held === 0 && a.k === 1 && dot < 0.9 && (await shown(p, '#shelfCard')), `поворот ${(2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI).toFixed(0)}°`);
+  ok('полка: нажал — фигурка в руках, тянешь мимо бумаги — крутится', a.held === 0 && a.k === 1 && dot < 0.9 && (await shown(p, '#shelfCard')), `поворот ${(2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI).toFixed(0)}°`);
   await key(p, 'Escape'); await tick(p, 40);
   ok('полка: Esc ставит на место, второй — в меню', (await S()).held === null && !(await shown(p, '#shelfCard')) && (await shown(p, '#shelf')));
   await key(p, 'ArrowRight'); await key(p, 'Enter'); await tick(p, 40); const k = (await S()).held; await click(p, '[data-act=refold]'); await tick(p, 10);
@@ -410,11 +413,11 @@ await click(p, '[data-act=restart]'); await tick(p, 10);
   const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   await p.ev(`localStorage.setItem('origami.shelf', JSON.stringify([...Array.from({ length: 1000 }, (_, i) => ({ id: 'crane', name: 'Журавлик', paper: 'red', t: i })), { id: 'free', name: 'Своя модель', paper: 'red', img: '${px}', t: 5000 }]))`);
   const q = await open(U + '#shelf', 1280, 800); await tick(q, 20);
-  const a = await q.ev('ori.shelf3d().state()'), r = await q.ev("document.querySelector('#shelfNote').textContent");
+  const a = await q.ev('ori.shelf3d().state()'), r = await q.ev("document.querySelector('#shelfNote').textContent"), wish = await q.ev("document.querySelector('#wish').offsetParent ? document.querySelector('#wish').textContent : ''");
   for (let i = 0; i < 40; i++) await q.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 400, deltaX: 0, deltaY: 3000 });
   await tick(q, 60); await shot(q, 'shelf-1000', 1280, 800);
   const b = await q.ev('ori.shelf3d().state()');
-  ok('полка на 1001 фигурку: на сцене только видимые, колесо довозит до низа', a.live < 50 && b.live < 50 && b.max > 100 && Math.abs(b.scroll - b.max) < 0.01 && r.includes('1000 из 1000'), `на сцене ${a.live} и ${b.live}, прокрутка ${b.scroll.toFixed(1)} из ${b.max.toFixed(1)}`);
+  ok('полка на 1001 фигурку: на сцене только видимые, колесо довозит до низа, за тысячу журавликов — почта', a.live < 50 && b.live < 50 && b.max > 100 && Math.abs(b.scroll - b.max) < 0.01 && r.includes('1000 из 1000') && wish.includes('contact@ratphoon.com'), `на сцене ${a.live} и ${b.live}, прокрутка ${b.scroll.toFixed(1)} из ${b.max.toFixed(1)}`);
   ok('ошибок в консоли нет', !q.logs.length, q.logs[0]); await q.close();
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
