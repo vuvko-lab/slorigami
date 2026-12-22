@@ -277,6 +277,21 @@ ok('«На полку»: журавлик встал, его можно расп
   ok('потянул крыло — раскрылось', !!w0.at && Math.abs(w1.a - w0.a) > 0.1, `угол ${(w0.a / Math.PI).toFixed(2)}π → ${(w1.a / Math.PI).toFixed(2)}π`);
   await shot(p, 'free-spread', 1280, 800);
 }
+// 22.12: расправка руками не проходит бумагой сквозь бумагу — верхний лепесток тюльпана закрывается до нижнего и встаёт
+{
+  const q = await open(U + '#free', 1280, 800); await tick(q, 10);
+  await foldAll(q, 'tulip'); await click(q, '[data-act=toShelf]'); await tick(q, 120);
+  const TOP = `import('./paper.js').then(P => { const cur = ori.desk.spread.cur, K = cur.folds.length - 1, fin = ori.table.sim.fin, own = P.ownersIn(cur, fin), shut = cur.folds.map((f, j) => (j === K ? Math.PI : f.angle));
+    const out = { a: cur.folds[K].angle, clash: !!P.clash(cur) };
+    for (const [i, g] of fin.facets.entries()) { if (own[i].hinges.at(-1) !== K) continue; const c = g.poly.reduce((a, v) => [a[0] + v[0] / g.poly.length, a[1] + v[1] / g.poly.length], [0, 0]);
+      for (const x of [c, ...g.poly.flatMap(v => [0.5, 0.8].map(w => [c[0] + (v[0] - c[0]) * w, c[1] + (v[1] - c[1]) * w]))]) { const s = ori.table.screenOf(P.point3(cur, own[i], x)); if (ori.table.pick({ clientX: s[0], clientY: s[1] })?.fi === i) return { ...out, at: s, to: ori.table.screenOf(P.point3(cur, own[i], x, shut)) }; } }
+    return out; })`;
+  const t0 = await q.ev(TOP);
+  if (t0.at) await drag(q, t0.at, t0.to, 40);
+  const t1 = await q.ev(TOP);
+  ok('«На полку», тюльпан: верхний лепесток закрывается рукой до нижнего и встаёт — сквозь него не проходит', !!t0.at && !t1.clash && t1.a > t0.a + 0.1 && t1.a < Math.PI * 0.95, `угол ${(t0.a / Math.PI).toFixed(2)}π → ${(t1.a / Math.PI).toFixed(2)}π`);
+  await q.close();
+}
 await click(p, '[data-act=undo]'); await tick(p, 30);
 ok('«Назад» из расправления — складывать дальше, журавлик цел', !(await p.ev('ori.desk.spread')) && (await p.ev("ori.posOn('crane')")) === 14);
 await click(p, '[data-act=toShelf]'); await tick(p, 60); await click(p, '[data-act=toShelf]'); await tick(p, 30);

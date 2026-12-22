@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash } from './paper.js';
 import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -257,5 +257,22 @@ test('независимые шаги — в любом порядке: кажд
     };
     go(0, path[0]);
     assert.ok(orders >= 1, `${id}: рецепт сам не прошёл по графу`);
+  }
+});
+
+// Кирилл, 22.12: на расправках бумага не проходит сквозь себя — каждый шаг-поза по кадрам и каждый финал
+test('расправки и финалы: жёсткая поза нигде не проходит лист насквозь', () => {
+  for (const [id, m] of Object.entries(MODELS)) {
+    if (m.of) continue;
+    const path = pathOf(m);
+    assert.equal(clash(path.at(-1)), null, `${id}: финал`);
+    m.steps.forEach((s, k) => {
+      if (!s.open) return;
+      const a = path[k], b = path[k + 1];
+      for (let f = 1; f <= 16; f++) {
+        const t = f / 16, c = clash(b, b.folds.map((fd, j) => a.folds[j].angle + (fd.angle - a.folds[j].angle) * t));
+        assert.equal(c, null, `${id} «${s.say}» t=${t}: грани ${c?.i},${c?.j} глубина ${c?.depth.toFixed(3)}`);
+      }
+    });
   }
 });

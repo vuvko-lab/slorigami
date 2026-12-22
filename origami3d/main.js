@@ -1,7 +1,7 @@
 // Little Folds (джем AI Jam 6, тема SHAPE UP). Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3, recipeGraph, openAs, clash } from './paper.js';
 import { MODELS, LEVELS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
 import { sfx } from './audio.js';
@@ -834,6 +834,18 @@ function spreadMove(d, ev) {
   for (let i = -12; i <= 12; i++) {
     const t = Math.min(1, Math.max(0, d.flap.t + i / 48)), q = at(t), k = Math.hypot(q[0] - ev.clientX, q[1] - ev.clientY);
     if (k < e) { e = k; best = t; }
+  }
+  // клапан не проходит сквозь бумагу (Кирилл, 22.12): от прежней доли к новой по 1/48, до первого пробоя (paper.clash);
+  // лист, который уже в пробое (своя фигурка), не держим
+  const moving = d.flap.moving ??= new Set(cur.facets.flatMap((g, i) => (g.hinges.some(j => ks.includes(j)) ? [i] : [])));
+  if (!clash(cur, opened(cur, ks, d.flap.t), moving)) {
+    let t = d.flap.t;
+    for (const dir = Math.sign(best - t); dir * (best - t) > 1e-9;) {
+      const x = dir > 0 ? Math.min(best, t + 1 / 48) : Math.max(best, t - 1 / 48);
+      if (clash(cur, opened(cur, ks, x), moving)) break;
+      t = x;
+    }
+    best = t;
   }
   if (best === d.flap.t) return;
   d.flap.t = best;
