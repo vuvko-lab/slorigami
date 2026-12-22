@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js",
-  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev" } }</script>
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev" } }</script>
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
@@ -92,6 +92,8 @@
   #winStars i:nth-child(2) { transform: translateY(-10px); }
   #winStars i.on { background: #ffd36b; transform: scale(1.15); }
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
+  #io h3 { margin: 16px 0 0; font-size: 16px; color: var(--orchid); }   /* «Поделиться»: имя, PDF/файл/код, открыть уровень */
+  #io input, #io textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
   .link { background: none; border: 0; color: var(--orchid); margin-top: 10px; text-decoration: underline; }
 
   /* экраны: начало и полка */
@@ -151,6 +153,17 @@
     <canvas id="table"></canvas>
     <div id="goal"><canvas id="goalCv" width="200" height="200"></canvas><span>Цель</span></div>
     <div id="fill" hidden><span></span><b><i></i></b></div>
+    <div id="io" class="pop" hidden><div class="card2">
+      <h2>Поделиться</h2>
+      <p>PDF — схема по шагам, в нём же уровень. Файл и код тоже открываются уровнем.</p>
+      <input id="ioName" maxlength="40" aria-label="Название" autocomplete="off">
+      <div class="row"><button class="btn primary out" data-act="pdf" title="PDF-инструкция: схема по шагам, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div>
+      <h3>Открыть уровень</h3>
+      <textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea>
+      <div class="row"><button class="btn" data-act="open">PDF или файл</button><button class="btn" data-act="paste">По коду</button></div>
+      <button class="link" data-act="ioClose">Закрыть</button>
+      <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
+    </div></div>
     <div id="toast" role="status"></div>
     <div id="loupe" hidden><canvas width="240" height="240"></canvas><span>примагничено</span></div>
     <button id="foldBtn" class="btn primary" data-act="doFold" hidden>Сложить</button>
@@ -171,6 +184,7 @@
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <select id="paperSel" class="btn" aria-label="Бумага" title="Бумага: рисунок снаружи, ровный цвет внутри"></select>
     <button class="btn free-only" data-act="toShelf" title="Поставить фигурку на полку"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg>На полку</button>
+    <button class="btn free-only" data-act="share" aria-label="Поделиться" title="Поделиться: PDF-инструкция, файл или код уровня; открыть чужой уровень"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg></button>
   </div>
 </div>
 <div id="menu" class="overlay"><div class="wrap">

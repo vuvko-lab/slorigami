@@ -119,4 +119,16 @@ const EN = {
   // финал: поделку расправляют
   'Отогни уши': 'Lift the ears', 'Отогни клапаны': 'Lift the flaps', 'Раскрой лепестки': 'Open the petals', 'Отогни поля': 'Turn up the brim',
   'Расправь крыло': 'Spread a wing',
+  'Поделиться': 'Share', 'Поделиться: PDF-инструкция, файл или код уровня; открыть чужой уровень': 'Share: PDF instructions, a level file or code; open someone else’s level',
+  'PDF — схема по шагам, в нём же уровень. Файл и код тоже открываются уровнем.': 'The PDF has step-by-step diagrams and carries the level. The file and the code open as a level too.',
+  'PDF-инструкция: схема по шагам, в ней же уровень': 'PDF instructions: step-by-step diagrams that carry the level', 'Файл уровня (.json)': 'Level file (.json)',
+  'Скопировать код уровня': 'Copy the level code', 'Файл': 'File', 'Код': 'Code', 'Открыть уровень': 'Open a level', 'PDF или файл': 'PDF or file',
+  'По коду': 'From code', 'Закрыть': 'Close', 'Название': 'Name', 'Код уровня': 'Level code', 'Моя фигурка': 'My fold', 'Делаю PDF…': 'Making the PDF…',
+  'Код уровня скопирован': 'Level code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Shape Up': 'That’s not a Shape Up level',
+  'Этот уровень не складывается': 'This level doesn’t fold', '«{0}» — в меню, последним уровнем': '“{0}” is in the menu, as the last level',
+  'Свой уровень: сложи так же, как в «Свободно»': 'Your level: fold it the way it was folded in Free fold',
+  'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
+  'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
+  'Shape Up · оригами': 'Shape Up · origami', '{0} {1} · квадратный лист, ровной стороной вверх': '{0} {1} · a square sheet, plain side up',
+  'Сыграть уровнем: Shape Up → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF': 'Play it as a level: Shape Up → Free fold → Share → PDF or file, and pick this PDF',
 };

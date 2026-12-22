@@ -1,13 +1,18 @@
 // Shape Up: оригами. Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
-import { sheet, step, fold, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3 } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, rim, guide, point3 } from './paper.js';
 import { MODELS, LEVELS, par, sayTurned } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn } from './papers.js';
 import { sfx } from './audio.js';
 import { t, plural, lang, setLang, translate } from './i18n.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf } from './share.js';
 
 const $ = s => document.querySelector(s);
+// Каким шагом получен лист: из истории «Свободно» собирается рецепт, которым делятся (share.js)
+const made = new WeakMap();
+const step = (st, s) => { const r = step0(st, s); if (r) made.set(r, s); return r; };
+const fold = (st, from, to, o) => { const r = fold0(st, from, to, o); if (r) made.set(r, { from, to, ...o }); return r; };
 const table = makeTable($('#table'));
 const hash = new URLSearchParams(location.hash.slice(1));
 const LIFT = Math.PI * 0.88, TOP = [0, -1.5, 4.9], WIN = 0.92;
@@ -18,6 +23,15 @@ const store = {   // хранилище бывает закрыто или ис�
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origami.shelf', [])).filter(x => /^data:image\//.test(x?.img));
+// Свои уровни — открытые через «Поделиться»: лежат в localStorage, в меню идут после основных
+const custom = [].concat(store.get('origami.custom', []));
+function register(data, k) {
+  const id = `my${k + 1}`;
+  MODELS[id] = { name: String(data.name).replace(/[<>&"]/g, '') || 'Origami', rot: 0, eyes: [], nose: null, steps: stepsOf(data), tip: 'Свой уровень: сложи так же, как в «Свободно»' };
+  LEVELS.push(id);
+  return id;
+}
+custom.forEach((d, k) => { try { register(d, k); } catch { /* уровень ссылался на шаг рецепта, которого больше нет */ } });
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
 // T — где лежит поделка: координаты листа → стол (сдвиг x, y и поворот a). hole — дырка на столе, к листу не привязана.
@@ -574,7 +588,7 @@ tc.addEventListener('pointerup', ev => {
   redraw();
 });
 addEventListener('keydown', ev => {
-  if (ev.target.tagName === 'SELECT') return;
+  if (/^(SELECT|INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
   const k = ev.key.toLowerCase();
   if (mode === 'shelf' && k === 'escape') return go('menu');
   if (mode !== 'play' && mode !== 'free') return;
@@ -590,26 +604,34 @@ addEventListener('keydown', ev => {
 // ---------- уровни: цель в окошке, бумага на выбор, финал и полка ----------
 // Готовая модель в 2D: белая сторона и выбранная бумага, узор идёт по граням. Повёрнута, как в финале (самолёт — боком).
 // У фигур Андрея вместо модели — дырка в пенке, в которую лист должен лечь.
-function drawFigure(cv, id, pp = paper, pad = 0.08, flat = MODELS[id].hole) {   // flat — силуэтом, как дырка на доске
-  const st = pathOf(id).at(-1), g = cv.getContext('2d'), W = cv.width, H = cv.height, md = MODELS[id];
-  const c = Math.cos(md.rot), s = Math.sin(md.rot), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
-  const pts = st.facets.flatMap(f => f.poly.map(p => rot(R, ap(f.m, p)))), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+// Лист в 2D, как на схеме: грани по слоям, ровная сторона и узор бумаги идут по граням; целиком в рамку [x, y, w, h]
+// (span — не крупнее листа такого размера). Отдаёт P — точка листа → холст — и масштаб k. flat — силуэтом, как дырка.
+function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [] } = {}) {   // more — ещё точки, которые должны влезть
+  const c = Math.cos(angle), s = Math.sin(angle), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
+  const pts = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...more].map(p => rot(R, p)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const k = Math.min(W, H) * (1 - 2 * pad) / Math.max(x1 - x0, y1 - y0, md.hole ? size(pathOf(id)[0]) / 2 : 0), ox = W / 2 - (x0 + x1) / 2 * k, oy = H / 2 + (y0 + y1) / 2 * k;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round';
-  if (flat) { g.fillStyle = '#f3b5a8'; g.fillRect(0, 0, W, H); }
-  const ink = flat ? '#331541' : patternIn(g, pp, UVK, !!md.paper);
+  const k = Math.min(bw, bh) / Math.max(x1 - x0, y1 - y0, span), ox = bx + bw / 2 - (x0 + x1) / 2 * k, oy = by + bh / 2 + (y0 + y1) / 2 * k;
+  const ink = flat ? '#331541' : patternIn(g, pp, UVK, axis);
+  g.lineJoin = 'round';
   for (const f of [...st.facets].sort((a, b) => a.layer - b.layer)) {
     const m = mul(R, f.m);
     g.setTransform(k * m[0], -k * m[2], k * m[1], -k * m[3], ox + k * m[4], oy - k * m[5]);
     g.beginPath(); f.poly.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath();
     g.fillStyle = flat ? ink : m[0] * m[3] - m[1] * m[2] > 0 ? pp.solid : ink; g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (!flat) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, W / 200); g.stroke(); }
+    if (!flat) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, Math.min(bw, bh) / 170); g.stroke(); }
   }
+  return { k, P: q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; } };
+}
+// Готовая модель: белая сторона и выбранная бумага, повёрнута, как в финале (самолёт — боком). У фигур Андрея вместо
+// модели — дырка в пенке, в которую лист должен лечь.
+function drawFigure(cv, id, pp = paper, pad = 0.08, flat = MODELS[id].hole) {   // flat — силуэтом, как дырка на доске
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, md = MODELS[id], a = Math.min(W, H) * (1 - 2 * pad);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  if (flat) { g.fillStyle = '#f3b5a8'; g.fillRect(0, 0, W, H); }
+  const { k, P } = drawState(g, pathOf(id).at(-1), [(W - a) / 2, (H - a) / 2, a, a], { pp, angle: md.rot, flat, axis: !!md.paper, span: md.hole ? size(pathOf(id)[0]) / 2 : 0 });
   if (flat) return;
-  const P = q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; };   // глаза и нос пса и кота
-  g.fillStyle = '#1d1d1d';
+  g.fillStyle = '#1d1d1d';   // глаза и нос пса и кота
   for (const e of md.eyes) { g.beginPath(); g.arc(...P(e), k * 0.05, 0, 7); g.fill(); }
   if (md.nose) { g.beginPath(); g.arc(...P(md.nose), k * 0.04, 0, 7); g.fill(); }
 }
@@ -750,12 +772,115 @@ function spreadMove(d, ev) {
   desk.spread.cur = { facets: cur.facets, folds: cur.folds.map((fd, j) => (ks.includes(j) ? { ...fd, angle: a[j] } : fd)) };
   table.pose(desk.spread.cur, desk.spread.cur, 1);
 }
+// ---------- «Поделиться» (freestyle Андрея): PDF-инструкция, файл или код уровня; открыть — свой уровень ----------
+const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
+const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe());
+function openShare() {
+  if (busy()) return;
+  const can = mode === 'free' && desk.n > 0 && !!recipe();
+  for (const b of document.querySelectorAll('#io .out')) b.disabled = !can;
+  $('#ioName').placeholder = t('Моя фигурка'); $('#ioCode').placeholder = t('Код уровня');
+  $('#io').hidden = false;
+}
+function save(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fileName = (d, ext) => `${d.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'origami'}.${ext}`;
+async function exportAs(kind) {
+  const d = shareData();
+  if (kind === 'json') return save(fileName(d, 'json'), new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
+  const b = $('#io [data-act=pdf]'), was = b.textContent;
+  b.disabled = true; b.textContent = t('Делаю PDF…');
+  try { save(fileName(d, 'pdf'), new Blob([await makePdf(d)], { type: 'application/pdf' })); } finally { b.disabled = false; b.textContent = was; }
+}
+function copyCode() {
+  const code = levelCode(shareData()), box = $('#ioCode'), fail = () => { box.value = code; box.select(); toast(t('Скопируй код из поля')); };
+  if (!navigator.clipboard) return fail();
+  navigator.clipboard.writeText(code).then(() => toast(t('Код уровня скопирован')), fail);
+}
+// чужой уровень: шаги должны сложиться с листа, хоть один сгиб; ложится в меню последним и сразу открывается
+function importText(text) {
+  let data, steps;
+  try { data = readLevel(text); steps = stepsOf(data); } catch { return toast(`<span class="bad">${t('Это не уровень Shape Up')}</span>`); }
+  try { if (!steps.reduce((a, s) => a && step0(a, s), sheet()) || !par(data)) throw 0; } catch { return toast(`<span class="bad">${t('Этот уровень не складывается')}</span>`); }
+  custom.push(data); store.set('origami.custom', custom);
+  const id = register(data, custom.length - 1);
+  go('play', LEVELS.indexOf(id));
+  toast(t('«{0}» — в меню, последним уровнем', MODELS[id].name));
+}
+$('#ioFile').onchange = async () => { const f = $('#ioFile').files[0]; $('#ioFile').value = ''; if (f) importText(new TextDecoder('latin1').decode(await f.arrayBuffer())); };
+// PDF-инструкция: обложка с готовой фигуркой, потом шаги по шесть на лист — лист до шага, линия сгиба (долина —
+// штрих, гора — штрих-пунктир), кольцо «где взять» и стрелка «куда положить». Уровень едет внутри (share.pdf).
+const PW = 1240, PH = 1754;   // A4 при 150 dpi
+const caption = s => t(s.flip ? 'Переверни' : s.place ? 'Внутрь: угол уходит между слоями, к стрелке' : s.mountain ? 'Гора: сложи назад, кольцо к стрелке' : s.parts ? 'Сложи по линиям разом' : 'Сложи: кольцо к стрелке');
+function crease(st, s) {   // линия сгиба шага: серединный перпендикуляр «откуда — куда», обрезанный по бумаге
+  const m = [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2], d = [s.to[0] - s.from[0], s.to[1] - s.from[1]], L = Math.hypot(...d), u = [-d[1] / L, d[0] / L];
+  let lo = Infinity, hi = -Infinity;
+  for (const f of st.facets) {
+    const q = f.poly.map(p => ap(f.m, p));
+    q.forEach((a, i) => {
+      const b = q[(i + 1) % q.length], e = [b[0] - a[0], b[1] - a[1]], den = u[0] * e[1] - u[1] * e[0], w = [a[0] - m[0], a[1] - m[1]];
+      if (Math.abs(den) < 1e-12) return;
+      const at = (w[0] * e[1] - w[1] * e[0]) / den, on = (w[0] * u[1] - w[1] * u[0]) / den;
+      if (on > -1e-9 && on < 1 + 1e-9) { lo = Math.min(lo, at); hi = Math.max(hi, at); }
+    });
+  }
+  return lo < hi ? [lo, hi].map(x => [m[0] + u[0] * x, m[1] + u[1] * x]) : null;
+}
+function marks(g, st, s, P) {
+  for (const p of s.parts ?? [s]) {
+    const c = crease(st, p);
+    if (c) { g.setLineDash(p.mountain ? [16, 7, 3, 7] : [14, 10]); g.strokeStyle = p.mountain ? '#a75b80' : '#2d535b'; g.lineWidth = 4; g.beginPath(); g.moveTo(...P(c[0])); g.lineTo(...P(c[1])); g.stroke(); g.setLineDash([]); }
+    const A = P(p.from), B = P(p.to), C = [(A[0] + B[0]) / 2 - (B[1] - A[1]) / 4, (A[1] + B[1]) / 2 + (B[0] - A[0]) / 4], e = Math.atan2(B[1] - C[1], B[0] - C[0]);
+    g.strokeStyle = g.fillStyle = '#732d72'; g.lineWidth = 4;
+    g.beginPath(); g.arc(...A, 11, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(...A); g.quadraticCurveTo(...C, ...B); g.stroke();
+    g.beginPath(); g.moveTo(...B); for (const da of [-0.4, 0.4]) g.lineTo(B[0] - 22 * Math.cos(e + da), B[1] - 22 * Math.sin(e + da)); g.fill();
+  }
+}
+function textIn(g, s, x, y, w, lh) {   // по словам в ширину w
+  let line = '';
+  for (const word of s.split(' ')) { const next = line ? `${line} ${word}` : word; if (line && g.measureText(next).width > w) { g.fillText(line, x, y); y += lh; line = word; } else line = next; }
+  g.fillText(line, x, y);
+}
+async function makePdf(data) {
+  await Promise.all(['72px Tiny5', '600 26px Nunito', '800 34px Nunito'].map(f => document.fonts.load(f)));
+  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet()]), n = steps.length, pp = paperById(data.paper), folds = par(data), pages = [];
+  const page = () => { const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.fillStyle = '#fffaf5'; g.fillRect(0, 0, PW, PH); pages.push(cv); return g; };
+  let g = page();
+  g.textAlign = 'center'; g.fillStyle = '#331541'; g.font = '72px Tiny5, sans-serif'; g.fillText(data.name, PW / 2, 170);
+  g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Shape Up · оригами'), PW / 2, 228);
+  drawState(g, sts[n], [170, 300, 900, 900], { pp });
+  g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
+  g.fillText(t('{0} {1} · квадратный лист, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов')), PW / 2, 1320);
+  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Shape Up → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  for (let i = 0; i <= n; i += 6) {
+    g = page(); g.fillStyle = '#331541';
+    g.textAlign = 'left'; g.font = '40px Tiny5, sans-serif'; g.fillText(data.name, 60, 80);
+    g.textAlign = 'right'; g.font = '600 24px Nunito, sans-serif'; g.fillText(`${pages.length - 1} / ${Math.ceil((n + 1) / 6)}`, PW - 60, 80);
+    g.textAlign = 'left';
+    for (let j = i; j < Math.min(i + 6, n + 1); j++) {
+      const x = 60 + ((j - i) % 2) * 580, y = 130 + Math.floor((j - i) / 2) * 540, s = steps[j];
+      g.fillStyle = '#331541'; g.font = '800 34px Nunito, sans-serif'; g.fillText(s ? `${j + 1}` : '✓', x, y + 36);
+      g.font = '600 26px Nunito, sans-serif'; textIn(g, s ? caption(s) : t('Готово!'), x + 56, y + 34, 460, 32);
+      const hand = s?.from ? (s.parts ?? [s]).flatMap(p => [p.from, p.to]) : [];   // стрелка лепестка уходит выше фигурки — тоже в клетку
+      const { P } = drawState(g, sts[j], [x + 40, y + 110, 460, 390], { pp, more: hand });
+      if (hand.length) marks(g, sts[j], s, P);
+    }
+  }
+  const jpeg = cv => new Promise(r => cv.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.9));
+  return pdf(await Promise.all(pages.map(async cv => ({ jpeg: await jpeg(cv), w: PW, h: PH }))), levelCode(data));
+}
 const act = {
   levels: () => go('menu'), restart: () => (mode === 'free' ? start(null) : startLevel(level)), again: () => startLevel(level), shelf: () => go('shelf'),
   next: () => (level + 1 < LEVELS.length ? startLevel(level + 1) : go('shelf')),
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: toggleKind, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, lang: () => setLang(lang === 'en' ? 'ru' : 'en'), doFold: foldPicked,
+  share: openShare, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, open: () => $('#ioFile').click(),
+  paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; },
 };
 const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };
 markSound();
@@ -774,7 +899,7 @@ function go(m, n) {
   if (mode === 'free' && m !== 'free') freeDesk = { ...desk, done: false, spread: null };   // вышел из «Свободно» — лист ждёт
   mode = m;
   $('#menu').hidden = m !== 'menu'; $('#shelf').hidden = m !== 'shelf';
-  $('#win').hidden = true;
+  $('#win').hidden = true; $('#io').hidden = true;
   document.body.classList.toggle('free', m === 'free');
   if (m === 'menu') return buildLevels();
   if (m === 'shelf') return buildShelf();
@@ -801,7 +926,8 @@ function frame(now) {
   if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
   requestAnimationFrame(frame);
 }
-window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, fit, spinPiece, doFlip, toScreen: table.toScreen };   // для проверок и записи демо
+window.ori = { desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, fit, spinPiece, doFlip, toScreen: table.toScreen,
+  share: { code: () => levelCode(shareData()), pdf: async () => { let r = ''; for (const c of await makePdf(shareData())) r += String.fromCharCode(c); return btoa(r); }, add: importText } };   // для проверок и записи демо
 if (hash.has('play')) { const v = hash.get('play'), i = levelOf(v); go('play', i >= 0 ? i : +v || 0); }
 else if (hash.has('free')) go('free');
 else go('menu');

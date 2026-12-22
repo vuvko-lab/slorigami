@@ -356,5 +356,20 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
   ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 }
 
+// «Поделиться» (freestyle Андрея): сложил журавлика в «Свободно» — PDF собран и несёт уровень, код открывается последним уровнем,
+// тот складывается тем же рецептом и проходится; не уровень — отказ
+{
+  p = await open(U + '#free', 1280, 800); await tick(p, 10);
+  await foldAll(p, 'crane');   // журавлик: расплющивания и лепестки едут ссылками на рецепт (share.pack)
+  const code = await p.ev('ori.share.code()'), pdf = Buffer.from(await p.ev('ori.share.pdf()'), 'base64').toString('latin1');
+  await p.ev(`ori.share.add(${JSON.stringify(code)})`); await tick(p, 30);
+  const id = await p.ev('ori.desk.id'), num = await p.ev("document.querySelector('#lvNum').textContent"), n = LEVELS.length + 1;
+  await foldAll(p, id); const placed = await toHole(p); await tick(p, 200);
+  ok('«Поделиться»: PDF с уровнем внутри, код открыт последним уровнем и проходится', pdf.startsWith('%PDF-1.4') && pdf.includes(code.slice(14)) && id === 'my1' && num === `Уровень ${n} из ${n}` && placed && await shown(p, '#win'), `${id}, ${num}, PDF ${pdf.length} байт`);
+  await p.ev("ori.share.add('мусор')"); await tick(p, 3);
+  ok('«Поделиться»: не уровень — отказ, ошибок в консоли нет', (await p.ev("document.querySelector('#toast').textContent")) === 'Это не уровень Shape Up' && !p.logs.length, p.logs[0]);
+  await p.ev("localStorage.removeItem('origami.custom')"); await p.close();
+}
+
 console.log(bad ? `\n✗ не прошло: ${bad}` : '\n✓ всё прошло');
 process.exit(bad ? 1 : 0);

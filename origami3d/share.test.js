@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf } from './share.js';
+import { sheet, step, turn, SYM, shapeKey } from './paper.js';
+import { MODELS } from './models.js';
+
+const data = levelData('Пёс «мой»', 'red', MODELS.dog.steps.slice(0, 3));
+
+test('уровень: код и JSON читаются обратно, чужое — нет', () => {
+  assert.deepEqual(readLevel(levelCode(data)), data);
+  assert.deepEqual(readLevel('мусор до ' + levelCode(data) + '\nи после'), data);
+  assert.deepEqual(readLevel(JSON.stringify(data)), data);
+  for (const bad of ['', '{}', 'SHAPE-UP-FOLD !!!', JSON.stringify({ ...data, steps: [] })]) assert.throws(() => readLevel(bad));
+});
+
+test('PDF: страницы по ссылкам xref на месте, уровень внутри находится', () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), bytes = pdf([{ jpeg, w: 10, h: 14 }, { jpeg, w: 10, h: 14 }], levelCode(data));
+  const text = new TextDecoder('latin1').decode(bytes);
+  assert.match(text, /^%PDF-1\.4\n/);
+  assert.match(text, /\/Count 2 /);
+  const xref = +text.match(/startxref\n(\d+)/)[1];
+  assert.equal(text.slice(xref, xref + 4), 'xref');
+  const offs = [...text.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map(m => +m[1]);
+  assert.equal(offs.length, 8);
+  offs.forEach((o, i) => assert.equal(text.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
+  assert.deepEqual(readLevel(text), data);
+});
+
+test('уровень из кода складывается с листа шаг за шагом', () => {
+  const st = readLevel(levelCode(data)).steps.reduce((a, s) => a && step(a, s), sheet());
+  assert.ok(st && st.folds.length === 3);
+});
+
+test('журавлик: расплющивания и лепестки едут ссылками на рецепт и складываются обратно, в любую сторону', () => {
+  for (const k of [0, 2, 5]) {
+    const steps = MODELS.crane.steps.map(s => turn(s, SYM[k])), code = levelCode(levelData('Журавлик', 'red', steps.map(pack)));
+    const back = stepsOf(readLevel(code));
+    assert.equal(code.match(/./g).length < 3000, true, `код ${code.length} знаков`);
+    back.forEach((s, i) => assert.ok(s === steps[i] || JSON.stringify(s) === JSON.stringify(steps[i]), `шаг ${i}`));
+    assert.equal(shapeKey(back.reduce((a, s) => a && step(a, s), sheet())), shapeKey(steps.reduce((a, s) => a && step(a, s), sheet())));
+  }
+  assert.throws(() => stepsOf({ steps: [{ ref: ['__proto__', 0, 0, 0] }] }));
+  assert.throws(() => stepsOf({ steps: [{ ref: ['crane', 0, 'constructor', 0] }] }));
+});
