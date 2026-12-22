@@ -50,7 +50,7 @@ const EN = {
   'Не знаешь как — включи подсказку': 'Stuck? Press Hint', 'Пустой стол — покрутить, колесо — ближе': 'Drag the empty table to look around, wheel to zoom',
   'Норма — {0} {1}, ещё один про запас': 'Par is {0} {1}, plus one spare', 'сгиб': 'fold', 'сгибов': 'folds', 'слой': 'layer', 'слоёв': 'layers',
   'Стрелка −★': 'Arrow −★', 'Скрыть': 'Hide', 'Подсказка: {0}': 'Hint: {0}', 'нет': 'none',
-  'Браузер не запустил 3D. Закрой его совсем и открой снова или открой игру в другом': 'The browser could not start 3D. Quit it and open it again, or try another browser',
+  'Перезапусти браузер, пожалуйста: стол не загрузился': 'Please restart your browser: the table didn\'t load',
   'Влезло, но сложено ещё не до конца': 'It fits, but there are folds left',
   'Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)': 'It fits, but the corner went on top, not inside: Undo and turn on Inside (I)',
   'Сгибы кончились: «Назад» или «Заново»': 'Out of folds: Undo or Restart',

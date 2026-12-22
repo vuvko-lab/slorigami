@@ -31,7 +31,7 @@ function matTexture() {
   for (let i = 0; i < 70; i++) { g.fillStyle = dots[i % 3]; g.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 1, 1); }
   g.fillStyle = '#d4877f'; g.fillRect(0, 0, 64, 1); g.fillRect(0, 0, 1, 64);
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 12); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(48, 48); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
   return t;
 }
 
@@ -228,7 +228,7 @@ export function makeTable(canvas) {
   Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 15 });   // поле с доской шире листа
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
   scene.add(sun);
-  const mat = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
   mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
   const stuff = props(); stuff.position.z = mat.position.z; scene.add(stuff);   // вещи стоят на столе, а он ниже нуля: на нуле — лист
 

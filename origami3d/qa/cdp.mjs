@@ -10,6 +10,7 @@ export async function open(url, W, H, scale = 1, make = null) {   // make — в
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });   // рядом другие окна: без этого скрытое ждёт кадра секундами на каждое движение мыши
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { let now = 0, id = 1; const raf = new Map(), timers = new Map(), real = setTimeout;
+    Object.defineProperty(BaseAudioContext.prototype, 'destination', { get() { return this.__out ??= (window.__audio = this, this.createAnalyser()); } });   // проверка молчит: звук уходит в измеритель, а не в колонки
     performance.now = () => now; Date.now = () => 1.7e12 + now; window.__real = real;
     window.requestAnimationFrame = cb => (raf.set(id, cb), id++); window.cancelAnimationFrame = i => raf.delete(i);
     window.setTimeout = (cb, ms = 0, ...a) => (timers.set(id, { at: now + ms, cb: () => cb(...a) }), id++); window.clearTimeout = i => timers.delete(i);

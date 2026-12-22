@@ -16,7 +16,7 @@ const made = new WeakMap();
 const step = (st, s) => { const r = step0(st, s); if (r) made.set(r, s); return r; };
 const fold = (st, from, to, o) => { const r = fold0(st, from, to, o); if (r) made.set(r, { from, to, ...o }); return r; };
 // Браузер не дал 3D или отнял его (кончилась видеопамять): сказать, а не показывать пустой стол
-const noGL = (on = true) => { document.body.classList.remove('loading'); $('#nogl').hidden = !on; $('#nogl').textContent = t('Браузер не запустил 3D. Закрой его совсем и открой снова или открой игру в другом'); };
+const noGL = (on = true) => { document.body.classList.remove('loading'); $('#nogl').hidden = !on; $('#nogl').textContent = t('Перезапусти браузер, пожалуйста: стол не загрузился'); };
 let table; try { table = makeTable($('#table')); } catch (e) { noGL(); throw e; }
 $('#table').addEventListener('webglcontextlost', () => noGL()); $('#table').addEventListener('webglcontextrestored', () => noGL(false));
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -998,7 +998,9 @@ const act = {
   share: openShare, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, putBack: () => shelf3d.put(),
 };
-const markSound = () => { const b = $('[data-act="sound"]'); b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); };
+// выключатель звука — на каждом экране: музыка играет уже с титула
+for (const to of ['#menu', '#levelsScr', '#shelf .bar']) $(to).append($('#hud [data-act="sound"]').cloneNode(true));
+const markSound = () => { for (const b of document.querySelectorAll('[data-act="sound"]')) { b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); } };
 markSound();
 // ---------- бумага: окно выбора, три листа перед уровнем, листы на столе в «Свободно» ----------
 function setPaper(pp) { paper = pp; markPaper(); table.model(desk.st, colors()); markHint(); }
