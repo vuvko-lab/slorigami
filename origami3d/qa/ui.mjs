@@ -75,7 +75,10 @@ await p.ev("localStorage.clear()"); await p.close();
 // меню: уровни Андрея и оригами, боя нет; звёзды с прошлых прогонов стёрты — «Играть» ведёт на первый уровень
 p = await open(U, 1280, 800); await p.ev("localStorage.removeItem('origami.stars')"); await p.close();
 p = await open(U, 1280, 800); await tick(p, 10);
-ok(`в меню ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
+ok('титул: название и три кнопки — «Играть», «Свободно», «Полка»; журавлик складывается сам', (await p.ev("[...document.querySelectorAll('#menu nav .btn')].map(b => b.textContent).join()")) === 'Играть,Свободно,Полка' && await p.ev("!!document.querySelector('#menu h1')?.textContent.trim()"));
+await shot(p, 'title', 1280, 800);
+await click(p, '[data-go=levels]'); await tick(p, 5);
+ok(`«Играть» — список: ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
 ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge, #intro')"));
 await shot(p, 'menu', 1280, 800);
 
@@ -100,8 +103,8 @@ for (let i = 0; i < LEVELS.length; i++) {
 ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
 
 // уровень 1: повернуть и перенести, без сгибов
-await click(p, '[data-go=play]'); await tick(p, 20);
-ok('«Играть» открывает первый уровень сразу, без выбора бумаги', (await p.ev('ori.desk.id')) === 'turn');
+await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 20);
+ok('из списка уровней — сразу в уровень, без выбора бумаги', (await p.ev('ori.desk.id')) === 'turn');
 ok('уровень: вид не крутится и не приближается', await p.ev('!ori.table.controls.enabled'));
 const hole0 = await p.ev('JSON.stringify(ori.desk.hole)');
 await shot(p, 'turn', 1280, 800);
@@ -184,7 +187,8 @@ for (let i = 0; i < 24; i++) {
 }
 {
   const placed = await toHole(p); await tick(p, 200);
-  ok('журавлик только подсказкой: влез, стрелки не короче 120 px', placed && await shown(p, '#win') && arrows.every(l => l >= 120), arrows.join(' '));
+  // 110 px: камера уровня наклонена на 14° (22.12) — стрелка вдоль стола короче на ~3 %, у головы было 123 px, стало 117
+  ok('журавлик только подсказкой: влез, стрелки не короче 110 px', placed && await shown(p, '#win') && arrows.every(l => l >= 110), arrows.join(' '));
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 
@@ -348,6 +352,7 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
   const E = U.replace('lang=ru', 'lang=en'), cyr = async p => ((await p.ev('document.body.innerText')).match(/[^\n]*[А-Яа-яЁё][^\n]*/g) ?? []);
   const seen = [];
   p = await open(E + '#menu', 1280, 800); await tick(p, 10); seen.push(...await cyr(p)); await p.close();
+  p = await open(E + '#levels', 1280, 800); await tick(p, 10); seen.push(...await cyr(p)); await p.close();
   p = await open(E + '#play=crane', 1280, 800); await tick(p, 10); await key(p, 'h'); await key(p, 'h'); await tick(p, 10); seen.push(...await cyr(p));
   const say = await p.ev("document.querySelector('#stepText').textContent"); await p.close();
   p = await open(E + '#play=turn', 1280, 800); await tick(p, 10); await toHole(p); await tick(p, 60); const won = await shown(p, '#win'); seen.push(...await cyr(p)); await p.close();
@@ -367,7 +372,7 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
   await foldAll(p, id); const placed = await toHole(p); await tick(p, 200);
   ok('«Поделиться»: PDF с уровнем внутри, код открыт последним уровнем и проходится', pdf.startsWith('%PDF-1.4') && pdf.includes(code.slice(14)) && id === 'my1' && num === `Уровень ${n} из ${n}` && placed && await shown(p, '#win'), `${id}, ${num}, PDF ${pdf.length} байт`);
   await p.ev("ori.share.add('мусор')"); await tick(p, 3);
-  ok('«Поделиться»: не уровень — отказ, ошибок в консоли нет', (await p.ev("document.querySelector('#toast').textContent")) === 'Это не уровень Shape Up' && !p.logs.length, p.logs[0]);
+  ok('«Поделиться»: не уровень — отказ, ошибок в консоли нет', (await p.ev("document.querySelector('#toast').textContent")) === 'Это не уровень Little Folds' && !p.logs.length, p.logs[0]);
   await p.ev("localStorage.removeItem('origami.custom')"); await p.close();
 }
 

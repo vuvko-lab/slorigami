@@ -28,7 +28,7 @@ export function translate(root) {
 // «какой» (left corner), «куда» — только up и down, тогда слово однозначно.
 const EN = {
   // страница
-  'Shape Up: оригами': 'Shape Up: origami', 'Меню': 'Menu', 'Меню (Esc)': 'Menu (Esc)', 'Звук': 'Sound', 'Начать заново': 'Restart', 'Заново': 'Restart',
+  'Little Folds': 'Little Folds', 'Меню': 'Menu', 'Меню (Esc)': 'Menu (Esc)', 'Звук': 'Sound', 'Начать заново': 'Restart', 'Заново': 'Restart',
   'Цель': 'Goal', 'Ещё раз': 'Again', 'Дальше': 'Next', 'Полка поделок': 'Shelf', 'Сохранить картинку': 'Save picture',
   'Отменить сгиб (Z)': 'Undo fold (Z)', 'Назад': 'Undo', 'Повернуть на 45° против часовой (Q)': 'Turn 45° counterclockwise (Q)',
   'Повернуть влево': 'Turn left', 'Повернуть на 45° по часовой (E)': 'Turn 45° clockwise (E)', 'Повернуть вправо': 'Turn right',
@@ -38,7 +38,7 @@ const EN = {
   'Подсказка': 'Hint', 'Бумага': 'Paper', 'Бумага: рисунок снаружи, ровный цвет внутри': 'Paper: pattern outside, plain colour inside',
   'Поставить фигурку на полку': 'Put the model on the shelf', 'На полку': 'To the shelf',
   'Сложи лист в нужную форму: сначала простые фигуры, потом настоящие оригами.': 'Fold the sheet to fit the hole: simple shapes first, then real origami.',
-  'Играть': 'Play', 'Свободно': 'Free fold', 'Полка': 'Shelf',
+  'Играть': 'Play', 'Свободно': 'Free fold', 'Полка': 'Shelf', 'Уровни': 'Levels', 'Двигать': 'Move', 'Двигать (M): лист едет за рукой и не складывается': 'Move (M): the sheet follows your hand and does not fold',
   // игра
   'Заполнено {0} %': 'Filled {0}%', 'Уровень {0} из {1}': 'Level {0} of {1}', 'Уровень {0}': 'Level {0}', 'Своя модель': 'Your model',
   'Шаг {0} из {1}': 'Step {0} of {1}', 'Готово!': 'Done!', 'Ушёл от рецепта — «Назад» вернёт': 'Off the recipe — Undo brings you back',
@@ -124,11 +124,11 @@ const EN = {
   'PDF-инструкция: схема по шагам, в ней же уровень': 'PDF instructions: step-by-step diagrams that carry the level', 'Файл уровня (.json)': 'Level file (.json)',
   'Скопировать код уровня': 'Copy the level code', 'Файл': 'File', 'Код': 'Code', 'Открыть уровень': 'Open a level', 'PDF или файл': 'PDF or file',
   'По коду': 'From code', 'Закрыть': 'Close', 'Название': 'Name', 'Код уровня': 'Level code', 'Моя фигурка': 'My fold', 'Делаю PDF…': 'Making the PDF…',
-  'Код уровня скопирован': 'Level code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Shape Up': 'That’s not a Shape Up level',
+  'Код уровня скопирован': 'Level code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Little Folds': 'That’s not a Little Folds level',
   'Этот уровень не складывается': 'This level doesn’t fold', '«{0}» — в меню, последним уровнем': '“{0}” is in the menu, as the last level',
   'Свой уровень: сложи так же, как в «Свободно»': 'Your level: fold it the way it was folded in Free fold',
   'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
-  'Shape Up · оригами': 'Shape Up · origami', '{0} {1} · квадратный лист, ровной стороной вверх': '{0} {1} · a square sheet, plain side up',
-  'Сыграть уровнем: Shape Up → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF': 'Play it as a level: Shape Up → Free fold → Share → PDF or file, and pick this PDF',
+  'Little Folds · оригами': 'Little Folds · origami', '{0} {1} · квадратный лист, ровной стороной вверх': '{0} {1} · a square sheet, plain side up',
+  'Сыграть уровнем: Little Folds → «Свободно» → «Поделиться» → «PDF или файл», и выбери этот PDF': 'Play it as a level: Little Folds → Free fold → Share → PDF or file, and pick this PDF',
 };
