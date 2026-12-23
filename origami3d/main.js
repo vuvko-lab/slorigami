@@ -12,7 +12,7 @@ import { smooth, hang, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
 import { turn as turnScreen, turned } from './turn.js';
 import * as net from './net.js';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, ownOf, foldLines, halfway, netMoves } from './share.js';
 import { unpack as unpackPose } from './soft.js';
 
 const $ = s => document.querySelector(s);
@@ -777,11 +777,12 @@ addEventListener('keydown', ev => {
 // У фигур Андрея вместо модели — дырка в пенке, в которую лист должен лечь.
 // Лист в 2D, как на схеме: грани по слоям, ровная сторона и узор бумаги идут по граням; целиком в рамку [x, y, w, h]
 // (span — не крупнее листа такого размера). Отдаёт P — точка листа → холст — и масштаб k. flat — силуэтом, как дырка.
-function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [] } = {}) {   // more — ещё точки, которые должны влезть
+function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [], scale = 0, at = null } = {}) {   // scale — свой масштаб вместо «во весь ящик», at — и место: [k, ox, oy]
+    // more — ещё точки, которые должны влезть
   const c = Math.cos(angle), s = Math.sin(angle), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
   const pts = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...more].map(p => rot(R, p)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const k = Math.min(bw, bh) / Math.max(x1 - x0, y1 - y0, span), ox = bx + bw / 2 - (x0 + x1) / 2 * k, oy = by + bh / 2 + (y0 + y1) / 2 * k;
+  const k = at?.[0] ?? (scale || Math.min(bw, bh) / Math.max(x1 - x0, y1 - y0, span)), ox = at?.[1] ?? bx + bw / 2 - (x0 + x1) / 2 * k, oy = at?.[2] ?? by + bh / 2 + (y0 + y1) / 2 * k;
   const ink = flat ? '#331541' : patternIn(g, pp, UVK, axis);
   g.lineJoin = 'round';
   for (const f of [...st.facets].sort((a, b) => a.layer - b.layer)) {
@@ -792,7 +793,7 @@ function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = fals
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (!flat) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, Math.min(bw, bh) / 170); g.stroke(); }
   }
-  return { k, P: q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; } };
+  return { k, ox, oy, P: q => { const r = rot(R, q); return [ox + r[0] * k, oy - r[1] * k]; } };
 }
 // Готовая модель: белая сторона и выбранная бумага, повёрнута, как в финале (самолёт — боком). У фигур Андрея вместо
 // модели — дырка в пенке, в которую лист должен лечь.
@@ -1136,31 +1137,117 @@ document.addEventListener('click', ev => { const b = ev.target.closest('[data-li
 // PDF-инструкция: обложка с готовой фигуркой, потом шаги по шесть на лист — лист до шага, линия сгиба (долина —
 // штрих, гора — штрих-пунктир), кольцо «где взять» и стрелка «куда положить». Уровень едет внутри (share.pdf).
 const PW = 1240, PH = 1754;   // A4 при 150 dpi
-const caption = s => t(s.flip ? 'Переверни' : s.place ? 'Внутрь: угол уходит между слоями, к стрелке' : s.mountain ? 'Гора: сложи назад, кольцо к стрелке' : s.parts ? 'Сложи по линиям разом' : 'Сложи: кольцо к стрелке');
-function crease(st, s) {   // линия сгиба шага: серединный перпендикуляр «откуда — куда», обрезанный по бумаге
-  const m = [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2], d = [s.to[0] - s.from[0], s.to[1] - s.from[1]], L = Math.hypot(...d), u = [-d[1] / L, d[0] / L];
-  let lo = Infinity, hi = -Infinity;
-  for (const f of st.facets) {
-    const q = f.poly.map(p => ap(f.m, p));
-    q.forEach((a, i) => {
-      const b = q[(i + 1) % q.length], e = [b[0] - a[0], b[1] - a[1]], den = u[0] * e[1] - u[1] * e[0], w = [a[0] - m[0], a[1] - m[1]];
-      if (Math.abs(den) < 1e-12) return;
-      const at = (w[0] * e[1] - w[1] * e[0]) / den, on = (w[0] * u[1] - w[1] * u[0]) / den;
-      if (on > -1e-9 && on < 1 + 1e-9) { lo = Math.min(lo, at); hi = Math.max(hi, at); }
-    });
-  }
-  return lo < hi ? [lo, hi].map(x => [m[0] + u[0] * x, m[1] + u[1] * x]) : null;
+const caption = (s, say) => (say ? bare(t(say)) : t(s.flip ? 'Переверни' : s.open ? 'Расправь фигурку' : s.place ? 'Внутрь: угол уходит между слоями, к стрелке' : s.mountain ? 'Гора: сложи назад, кольцо к стрелке' : s.parts ? 'Сложи по линиям разом' : 'Сложи: кольцо к стрелке'));
+// Обозначения — как в книгах по оригами: пунктир — долина, штрих и две точки — гора; у горы стрелка уходит крючком за бумагу
+// и наконечник пустой в полстрелки; переворот — стрелка с петлёй. Под линиями светлый кант: видно на любой бумаге
+const INK = '#100b27', HAND = '#732d72', PAGE = '#fffaf5';
+const stroke = (g, path, color, w, dash = []) => { g.lineCap = g.lineJoin = 'round'; for (const [c, k, h] of [[PAGE, w + 5, []], [color, w, dash]]) { g.setLineDash(h); g.strokeStyle = c; g.lineWidth = k; g.lineCap = h.length ? 'butt' : 'round'; g.beginPath(); path(); g.stroke(); } g.setLineDash([]); };
+const foldLine = (g, a, b, mountain, hidden) => stroke(g, () => { g.moveTo(...a); g.lineTo(...b); }, INK, hidden ? 3 : 4, hidden ? [3, 9] : mountain ? [20, 7, 4, 6, 4, 7] : [14, 9]);   // hidden — сгиб под другим слоем, точками
+function head(g, [x, y], e, half, size = 24) {   // наконечник; half — пустая половинка, гора
+  const w = da => [x - size * Math.cos(e + da), y - size * Math.sin(e + da)];
+  g.beginPath(); g.moveTo(x, y); g.lineTo(...w(0.42)); g.lineTo(...(half ? [x - 17 * Math.cos(e), y - 17 * Math.sin(e)] : w(-0.42))); g.closePath();
+  g.fillStyle = half ? PAGE : HAND; g.fill(); g.strokeStyle = HAND; g.lineWidth = half ? 3.5 : 1; g.setLineDash([]); g.lineJoin = 'round'; g.stroke();
 }
-function marks(g, st, s, P) {
-  for (const p of s.parts ?? [s]) {
-    const c = crease(st, p);
-    if (c) { g.setLineDash(p.mountain ? [16, 7, 3, 7] : [14, 10]); g.strokeStyle = p.mountain ? '#a75b80' : '#2d535b'; g.lineWidth = 4; g.beginPath(); g.moveTo(...P(c[0])); g.lineTo(...P(c[1])); g.stroke(); g.setLineDash([]); }
-    const A = P(p.from), B = P(p.to), C = [(A[0] + B[0]) / 2 - (B[1] - A[1]) / 4, (A[1] + B[1]) / 2 + (B[0] - A[0]) / 4], e = Math.atan2(B[1] - C[1], B[0] - C[0]);
-    g.strokeStyle = g.fillStyle = '#732d72'; g.lineWidth = 4;
-    g.beginPath(); g.arc(...A, 11, 0, 7); g.stroke();
-    g.beginPath(); g.moveTo(...A); g.quadraticCurveTo(...C, ...B); g.stroke();
-    g.beginPath(); g.moveTo(...B); for (const da of [-0.4, 0.4]) g.lineTo(B[0] - 22 * Math.cos(e + da), B[1] - 22 * Math.sin(e + da)); g.fill();
+const ring = (g, A) => { for (const [c, w] of [[PAGE, 8], [HAND, 4]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(...A, 11, 0, 7); g.stroke(); } };
+function moveArrow(g, A, B, mountain, mid = null) {   // mid — середина фигурки: дуга выгибается от неё наружу, парные стрелки — зеркально
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-u[1], u[0]], c = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+  const lean = mid ? (c[0] - mid[0]) * n[0] + (c[1] - mid[1]) * n[1] : 0, k = lean < -4 ? -1 : 1, on = (a, b) => [A[0] + u[0] * a + n[0] * b * k, A[1] + u[1] * a + n[1] * b * k];
+  const h = Math.min(46, Math.max(16, L * 0.3)), d = Math.max(20, L * 0.36);   // гора — крючком: сперва прочь от сгиба, потом сбоку назад
+  const legs = mountain ? [[A, on(-h, d * 0.15), on(-h * 0.6, d * 1.25), on(L * 0.3, d)], [on(L * 0.3, d), on(L * 0.6, d * 0.87), on(L * 0.85, d * 0.45), B]] : [[A, on(L / 3, L / 6), on(L * 2 / 3, L / 6), B]];
+  const pts = legs.flatMap(([a, b, e, f]) => Array.from({ length: 25 }, (_, i) => { const t = i / 24, w = 1 - t; return [0, 1].map(x => w ** 3 * a[x] + 3 * w * w * t * b[x] + 3 * w * t * t * e[x] + t ** 3 * f[x]); }));
+  const from = pts.findIndex(p => Math.hypot(p[0] - A[0], p[1] - A[1]) > 12), line = pts.slice(Math.max(0, from));
+  stroke(g, () => line.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)), HAND, 4);
+  const z = legs.at(-1)[2]; head(g, B, Math.atan2(B[1] - z[1], B[0] - z[0]), mountain);
+  ring(g, A);
+}
+function turnOver(g, x, y, w = 130) {   // слева направо с петлёй — так же переворачивается лист в игре
+  const r = w * 0.17;
+  stroke(g, () => { g.moveTo(x - w / 2, y + r); g.quadraticCurveTo(x - w * 0.2, y - r * 0.9, x, y - r); g.arc(x, y, r, -Math.PI / 2, Math.PI * 1.5); g.quadraticCurveTo(x + w * 0.2, y - r * 0.9, x + w / 2, y + r); }, HAND, 4);
+  head(g, [x + w / 2, y + r], 0.72);
+}
+function turnBy(g, x, y, angle) {   // повернуть: кружок из двух стрелок и сколько градусов; angle > 0 — против часовой
+  const r = 30, dir = angle > 0 ? -1 : 1;
+  for (const a of [0.35, Math.PI + 0.35]) {
+    const b = a + dir * 2.3; stroke(g, () => g.arc(x, y, r, a, b, dir < 0), HAND, 4);
+    head(g, [x + r * Math.cos(b + dir * 0.22), y + r * Math.sin(b + dir * 0.22)], b + dir * (Math.PI / 2 + 0.2), false, 17);
   }
+  g.fillStyle = HAND; g.font = '800 20px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText(`${Math.round(Math.abs(angle) * 180 / Math.PI)}°`, x + 2, y + 7); g.textAlign = 'left';
+}
+const partsOf = s => s.parts ?? [s];
+// стрелки шага: несколько сгибов ведут один и тот же угол в одно место — стрелка одна
+const handsOf = s => partsOf(s).filter((p, i, all) => { const same = q => [0, 1].every(x => Math.abs(q.from[x] - p.from[x]) + Math.abs(q.to[x] - p.to[x]) < 1e-6), twins = all.filter(same); return p === (twins.find(q => !q.mountain) ?? twins[0]); });
+function marks(g, st, next, s, P) {
+  const v = st.facets.flatMap(f => f.poly.map(p => P(ap(f.m, p)))), mid = [0, 1].map(i => (Math.min(...v.map(p => p[i])) + Math.max(...v.map(p => p[i]))) / 2);
+  for (const p of partsOf(s)) for (const l of foldLines(st, next, p)) foldLine(g, P(l.a), P(l.b), p.mountain, l.hidden);
+  for (const p of handsOf(s)) moveArrow(g, P(p.from), P(p.to), p.mountain, mid);
+}
+// Масштаб один на всю схему, поэтому мелкий сгиб (клюв) показываем ещё и под лупой: кружок на фигурке и он же крупно в свободном углу
+const LOUPE = 105;
+function zoomIn(g, st, next, s, { k, ox, oy, P }, [x, y, w, h], opts) {
+  const short = partsOf(s).every(p => Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]) * k < 32);   // сама стрелка короче своего кольца: под лупу — её, даже если линия длинная
+  const pts = partsOf(s).flatMap(p => [p.from, p.to, ...(short ? [] : foldLines(st, next, p).flatMap(l => [l.a, l.b]))]).map(P), lo = [0, 1].map(i => Math.min(...pts.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...pts.map(p => p[i])));
+  const size = Math.max(hi[0] - lo[0], hi[1] - lo[1]); if (size > 78) return false;
+  const c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2], z = Math.min(4, Math.max(2, LOUPE * 1.25 / size)), r = LOUPE / z, fig = st.facets.map(f => f.poly.map(p => P(ap(f.m, p))));
+  const inFig = q => fig.some(f => { let up = 0, dn = 0; f.forEach((a, i) => { const b = f[(i + 1) % f.length], t = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]); t > 0 ? up++ : dn++; }); return !(up && dn); });
+  const spots = [x + LOUPE, x + w - LOUPE].flatMap(X => [y + LOUPE, y + h / 2, y + h - LOUPE].map(Y => [X, Y])), load = ([X, Y]) => {
+    let hit = Math.hypot(X - c[0], Y - c[1]) < LOUPE + r + 12 ? 99 : 0; for (let a = 0; a < 6.28; a += 0.4) for (const q of [0.4, 1]) if (inFig([X + LOUPE * q * Math.cos(a), Y + LOUPE * q * Math.sin(a)])) hit++;
+    return hit * 1000 + Math.hypot(X - c[0], Y - c[1]);
+  };
+  const [X, Y] = spots.sort((a, b) => load(a) - load(b))[0], e = Math.atan2(Y - c[1], X - c[0]), circle = (q, rad) => stroke(g, () => g.arc(...q, rad, 0, 7), INK, 3);
+  stroke(g, () => { g.moveTo(c[0] + r * Math.cos(e), c[1] + r * Math.sin(e)); g.lineTo(X - LOUPE * Math.cos(e), Y - LOUPE * Math.sin(e)); }, INK, 2);
+  circle(c, r);
+  g.save(); g.beginPath(); g.arc(X, Y, LOUPE, 0, 7); g.fillStyle = PAGE; g.fill(); g.clip();
+  const big = drawState(g, st, [0, 0, w, h], { ...opts, at: [k * z, X + (ox - c[0]) * z, Y + (oy - c[1]) * z] }); marks(g, st, next, s, big.P);
+  g.restore(); circle([X, Y], LOUPE);
+  return true;
+}
+// Сложение по нескольким линиям сразу — двумя клетками: «а» — наметить линии и разогнуть, «б» — бумага на полпути, в объёме,
+// и по одной стрелке на угол. Гора и долина по одним и тем же линиям — это просто оба слоя: сгиб спереди и такой же сзади
+const bothSides = s => s.parts?.some(p => p.mountain) && s.parts.every(p => s.parts.some(q => q !== p && !q.mountain !== !p.mountain && [0, 1].every(x => Math.abs(q.from[x] - p.from[x]) + Math.abs(q.to[x] - p.to[x]) < 1e-6)));
+const TILT = 0.85, flat3 = ([x, y, z = 0]) => [x, y * Math.cos(TILT) + z * Math.sin(TILT), z * Math.cos(TILT) - y * Math.sin(TILT)];   // смотрим сверху-спереди: вправо, вверх, к глазу
+function drawHalf(g, st, next, s, [bx, by, bw, bh], { pp, axis, scale }) {
+  const { m, x, lv } = halfway(st, next), v = m.verts.map((_, i) => flat3([x[i * 3], x[i * 3 + 1], x[i * 3 + 2]]));
+  const go = netMoves(st, next, s).map(({ q, fi, to }) => {   // где этот угол сейчас: вес вершин его треугольника
+    for (const [a, b, c, f] of m.tris) if (f === fi) {
+      const [A, B, C] = [a, b, c].map(k => m.verts[k]), d = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]), wb = ((q[0] - A[0]) * (C[1] - A[1]) - (q[1] - A[1]) * (C[0] - A[0])) / d, wc = ((B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0])) / d;
+      if (Math.min(wb, wc, 1 - wb - wc) > -1e-6) return [[0, 1].map(i => v[a][i] * (1 - wb - wc) + v[b][i] * wb + v[c][i] * wc), flat3(to).slice(0, 2)];
+    }
+  }).filter(Boolean);
+  const all = [...v, ...go.flat()], lo = [0, 1].map(i => Math.min(...all.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...all.map(p => p[i]))), k = Math.min(scale, bw / (hi[0] - lo[0]), bh / (hi[1] - lo[1]));
+  const ox = bx + bw / 2 - (lo[0] + hi[0]) / 2 * k, oy = by + bh / 2 + (lo[1] + hi[1]) / 2 * k, P = q => [ox + q[0] * k, oy - q[1] * k];
+  // лист в развёртке — откуда брать узор; потом треугольники с буфером глубины: слои лежат вплотную, им помогает номер в стопке
+  const T = 512, R = Math.max(...m.verts.flat().map(Math.abs)) * 1.01, tex = document.createElement('canvas'); tex.width = tex.height = T;
+  const tg = tex.getContext('2d'); tg.setTransform(T / 2 / R, 0, 0, -T / 2 / R, T / 2, T / 2); tg.fillStyle = patternIn(tg, pp, UVK, axis); tg.fillRect(-R, -R, 2 * R, 2 * R); const ink = tg.getImageData(0, 0, T, T).data;
+  tg.setTransform(1, 0, 0, 1, 0, 0); tg.fillStyle = pp.solid; tg.fillRect(0, 0, 1, 1); const back = tg.getImageData(0, 0, 1, 1).data;
+  const Q = 2, W = (bw + 20) * Q, H = (bh + 20) * Q, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cg = cv.getContext('2d'), im = cg.createImageData(W, H), Z = new Float32Array(W * H).fill(-1e9);
+  const V = v.map(p => { const [X, Y] = P(p); return [(X - bx + 10) * Q, (Y - by + 10) * Q, p[2]]; }), side = [], put = (i, r, gr, b) => { im.data[i * 4] = r; im.data[i * 4 + 1] = gr; im.data[i * 4 + 2] = b; im.data[i * 4 + 3] = 255; };
+  m.tris.forEach(([a, b, c, f], ti) => {
+    const A = V[a], B = V[b], C = V[c], d = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]); side[ti] = d < 0 ? 0 : 1; if (Math.abs(d) < 1e-6) return;
+    const p = [a, b, c].map(i => [x[i * 3], x[i * 3 + 1], x[i * 3 + 2]]), e = p[1].map((q, i) => q - p[0][i]), h = p[2].map((q, i) => q - p[0][i]), n = [e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]], N = Math.hypot(...n), lit = 0.72 + 0.28 * Math.abs((n[2] * 0.8 - n[1] * 0.35 + n[0] * 0.3) / N) / 0.92, up = (lv[f]?.[side[ti]] ?? 0) * 0.004;
+    for (let y = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))); y <= Math.min(H - 1, Math.ceil(Math.max(A[1], B[1], C[1]))); y++) for (let X = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))); X <= Math.min(W - 1, Math.ceil(Math.max(A[0], B[0], C[0]))); X++) {
+      const wb = ((X - A[0]) * (C[1] - A[1]) - (y - A[1]) * (C[0] - A[0])) / d, wc = ((B[0] - A[0]) * (y - A[1]) - (B[1] - A[1]) * (X - A[0])) / d, wa = 1 - wb - wc; if (Math.min(wa, wb, wc) < -1e-3) continue;
+      const z = A[2] * wa + B[2] * wb + C[2] * wc + up, i = y * W + X; if (z <= Z[i]) continue; Z[i] = z;
+      if (!side[ti]) { put(i, back[0] * lit, back[1] * lit, back[2] * lit); continue; }
+      const [px, py] = [0, 1].map(j => m.verts[a][j] * wa + m.verts[b][j] * wb + m.verts[c][j] * wc), t = (Math.min(T - 1, Math.max(0, Math.floor((1 - py / R) * T / 2))) * T + Math.min(T - 1, Math.max(0, Math.floor((1 + px / R) * T / 2)))) * 4;
+      put(i, ink[t] * lit, ink[t + 1] * lit, ink[t + 2] * lit);
+    }
+  });
+  const face = new Map(); m.tris.forEach(([a, b, c, f], ti) => { for (const [p, q] of [[a, b], [b, c], [c, a]]) face.set(p + ',' + q, [f, ti]); });
+  for (const [key, [f, ti]] of face) {   // край листа и складки — линией, но только там, где их не закрыло
+    const [a, b] = key.split(',').map(Number), o = face.get(b + ',' + a); if (o && o[0] === f) continue;
+    const A = V[a], B = V[b], n = Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1])) + 1, up = (lv[f]?.[side[ti]] ?? 0) * 0.004;
+    for (let i = 0; i <= n; i++) { const t = i / n, X = Math.round(A[0] + (B[0] - A[0]) * t), Y = Math.round(A[1] + (B[1] - A[1]) * t), z = A[2] + (B[2] - A[2]) * t + up; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const c = (Y + dy) * W + X + dx; if (X + dx >= 0 && X + dx < W && Y + dy >= 0 && Y + dy < H && z > Z[c] - 0.012) put(c, 51, 21, 65); } }
+  }
+  cg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(cv, bx - 10, by - 10, bw + 20, bh + 20);
+  const mid = P([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]); for (const [a, b] of go) if (Math.hypot(a[0] - b[0], a[1] - b[1]) * k > 34) moveArrow(g, P(a), P(b), false, mid);
+}
+function symbolKey(g, y) {   // внизу обложки: что значат линии и стрелки
+  const w = (PW - 120) / 4;
+  g.textAlign = 'center';
+  [[t('Долина: на себя'), x => foldLine(g, [x - 70, y], [x + 70, y])], [t('Гора: от себя'), x => foldLine(g, [x - 70, y], [x + 70, y], true)],
+    [t('Сложи назад'), x => moveArrow(g, [x - 45, y + 14], [x + 55, y + 14], true)], [t('Переверни'), x => turnOver(g, x, y)]].forEach(([s, draw], i) => {
+    const x = 60 + w * (i + 0.5); draw(x); g.fillStyle = '#331541'; g.font = '600 24px Nunito, sans-serif'; textIn(g, s, x, y + 72, w - 20, 28);
+  });
 }
 function textIn(g, s, x, y, w, lh) {   // по словам в ширину w; по-японски — по знакам, запятая и точка строку не начинают
   const ja = lang === 'ja'; let line = '';
@@ -1169,31 +1256,43 @@ function textIn(g, s, x, y, w, lh) {   // по словам в ширину w; �
 }
 async function makePdf(data) {
   await Promise.all([`${WEIGHT()}72px ${TITLE()}`, '600 26px Nunito', '800 34px Nunito'].map(f => document.fonts.load(f)));
-  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet(piecesOf(data))]), axis = !!data.sheet, n = steps.length, pp = paperById(data.paper), folds = par(data), pages = [];
+  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet(piecesOf(data))]), axis = !!data.sheet, n = steps.length, pp = paperById(data.paper), folds = par(data), says = saysOf(data), spin = MODELS[ownOf(data)]?.rot ?? 0, pages = [];
+  const moves = s => s && !s.open && (s.parts || s.from), hands = s => (moves(s) ? partsOf(s).flatMap(p => [p.from, p.to]) : []);   // стрелка лепестка уходит выше фигурки — тоже в клетку
+  // один масштаб на все шаги: бумага на схеме не растёт и не сжимается сама по себе
+  const scale = Math.min(...sts.map((st, j) => { const q = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...hands(steps[j])], side = i => Math.max(...q.map(p => p[i])) - Math.min(...q.map(p => p[i])); return Math.min(460 / side(0), 390 / side(1)); }));
   const page = () => { const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.fillStyle = '#fffaf5'; g.fillRect(0, 0, PW, PH); pages.push(cv); return g; };
   let g = page();
   g.textAlign = 'center'; g.fillStyle = '#331541'; g.font = `${WEIGHT()}${smooth ? 60 : 72}px ${TITLE()}`; g.fillText(data.name, PW / 2, 170);
   g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Slorigami · оригами'), PW / 2, 228);
-  drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
+  drawState(g, sts[n], [170, 300, 900, 900], { pp, axis, angle: spin });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(sheetName(data.sheet)).toLowerCase()), PW / 2, 1320);
   g.fillStyle = '#a75b80'; g.fillText(t('Этот PDF открывается в игре:'), PW / 2, 1420);
   textIn(g, t('Поставить на полку — «Полка» → «Добавить» → «Из PDF или по коду»'), PW / 2, 1470, 1040, 40);
   textIn(g, t('Сложить уровнем — «Играть» → «Открыть из PDF или по коду»'), PW / 2, 1522, 1040, 40);
-  for (let i = 0; i <= n; i += 6) {
-    g = page(); g.fillStyle = '#331541';
-    g.textAlign = 'left'; g.font = `${WEIGHT()}${smooth ? 34 : 40}px ${TITLE()}`; g.fillText(data.name, 60, 80);
-    g.textAlign = 'right'; g.font = '600 24px Nunito, sans-serif'; g.fillText(`${pages.length - 1} / ${Math.ceil((n + 1) / 6)}`, PW - 60, 80);
-    g.textAlign = 'left';
-    for (let j = i; j < Math.min(i + 6, n + 1); j++) {
-      const x = 60 + ((j - i) % 2) * 580, y = 130 + Math.floor((j - i) / 2) * 540, s = steps[j];
-      g.fillStyle = '#331541'; g.font = '800 34px Nunito, sans-serif'; g.fillText(s ? `${j + 1}` : '✓', x, y + 36);
-      g.font = '600 26px Nunito, sans-serif'; textIn(g, s ? caption(s) : t('Готово!'), x + 56, y + 34, 460, 32);
-      const hand = s?.from ? (s.parts ?? [s]).flatMap(p => [p.from, p.to]) : [];   // стрелка лепестка уходит выше фигурки — тоже в клетку
-      const { P } = drawState(g, sts[j], [x + 40, y + 110, 460, 390], { pp, axis, more: hand });
-      if (hand.length) marks(g, sts[j], s, P);
+  symbolKey(g, 1618);
+  const cells = steps.flatMap((s, j) => (s.parts && !bothSides(s) ? [{ s, j, no: `${j + 1}a`, half: 0 }, { s, j, no: `${j + 1}b`, half: 1 }] : [{ s, j, no: `${j + 1}` }]));
+  cells.push({ j: n, no: '✓' });
+  const turned = Math.abs(spin) > 0.1, look = { pp, axis, scale };
+  cells.forEach(({ s, j, no, half }, i) => {
+    if (i % 6 === 0) {
+      g = page(); g.fillStyle = '#331541';
+      g.textAlign = 'left'; g.font = `${WEIGHT()}${smooth ? 34 : 40}px ${TITLE()}`; g.fillText(data.name, 60, 80);
+      g.textAlign = 'right'; g.font = '600 24px Nunito, sans-serif'; g.fillText(`${pages.length - 1} / ${Math.ceil(cells.length / 6)}`, PW - 60, 80);
+      g.textAlign = 'left';
     }
-  }
+    const x = 60 + (i % 2) * 580, y = 130 + Math.floor(i % 6 / 2) * 540, box = [x + 40, y + 110, 460, 390];
+    const text = !s ? t('Готово!') : half === 0 ? t('Согни по каждой линии и разогни') : caption(s, says?.[j]) + (bothSides(s) ? '. ' + t('Сзади — так же') : '') + (j === n - 1 && turned ? '. ' + t('Поверни') : '');
+    g.fillStyle = '#331541'; g.font = '800 34px Nunito, sans-serif'; g.fillText(no, x, y + 36);
+    g.font = '600 26px Nunito, sans-serif'; textIn(g, text, x + (half == null ? 56 : 70), y + 34, 450, 32);
+    if (half === 1) return drawHalf(g, sts[j], sts[j + 1], s, box, look);
+    const one = s && bothSides(s) ? { ...s, parts: s.parts.filter(p => !p.mountain) } : s;
+    const at = drawState(g, sts[j], box, { ...look, more: half === 0 ? [] : hands(s), angle: s ? 0 : spin });
+    if (half === 0) for (const p of s.parts) for (const l of foldLines(sts[j], sts[j + 1], p)) foldLine(g, at.P(l.a), at.P(l.b), false, l.hidden);
+    else if (moves(s) && !zoomIn(g, sts[j], sts[j + 1], one, at, [x, y + 100, 540, 410], { pp, axis })) marks(g, sts[j], sts[j + 1], one, at.P);
+    if (s?.flip) turnOver(g, x + 465, y + 465, 130);
+    if (j === n - 1 && turned) turnBy(g, x + 490, y + 150, spin);
+  });
   const jpeg = cv => new Promise(r => cv.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.9));
   return pdf(await Promise.all(pages.map(async cv => ({ jpeg: await jpeg(cv), w: PW, h: PH }))), levelCode(data));
 }

@@ -160,7 +160,7 @@ const EN = {
   'Код скопирован': 'Code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Slorigami': 'That’s not a Slorigami level',
   'Этот уровень не складывается': 'This level doesn’t fold', '«{0}» — в меню, последним уровнем': '“{0}” is in the menu, as the last level',
   'Свой уровень: сложи так же, как в «Песочнице»': 'Your level: fold it the way it was folded in Free fold',
-  'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
+  'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Расправь фигурку': 'Open it out into shape', 'Согни по каждой линии и разогни': 'Crease along each line, then unfold', 'Сзади — так же': 'Same on the back', 'Долина: на себя': 'Valley: toward you', 'Гора: от себя': 'Mountain: away from you', 'Сложи назад': 'Fold behind', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
   'Slorigami · оригами': 'Slorigami · origami', '{0} {1} · лист: {2}, ровной стороной вверх': '{0} {1} · sheet: {2}, plain side up',
   'Форма листа': 'Sheet shape', 'Выбери лист': 'Pick a sheet', 'Квадрат': 'Square', 'Лист A4': 'A4 sheet', 'Лента': 'Strip', 'Шестиугольник': 'Hexagon', 'Восьмиугольник': 'Octagon',

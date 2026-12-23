@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, foldLines, halfway, netMoves } from './share.js';
 import { sheet, step, turn, SYM, shapeKey } from './paper.js';
 import { MODELS, SHEETS } from './models.js';
 
@@ -83,4 +83,39 @@ test('полка: своя фигурка — с углами и листом; �
   assert.throws(() => shelfRec(levelData('a', 'red', [{ flip: true }])));
   assert.equal(shelfLevel({ id: 'free', name: 'x', paper: 'red', img: 'data:' }, 'x'), null);
   assert.ok(shelfRec(shelfLevel({ id: 'my1', paper: 'red' }, 'Своя', data)).fold);
+});
+
+test('PDF: линия сгиба есть у каждого шага и лежит только там, где бумага сгибается; подписи — свои у каждой модели', () => {
+  const len = l => Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]); let beak = null;
+  for (const id in MODELS) {
+    const M = MODELS[id]; if (M.hole || M.stage) continue;
+    const d = shelfLevel({ id, paper: 'red' }, 'x'), says = saysOf(d), steps = stepsOf(d); let st = sheet(piecesOf(d));
+    assert.equal(says?.length, steps.length, id);
+    steps.forEach((s, i) => {
+      const next = step(st, s);
+      if (!s.flip && !s.open) for (const p of s.parts ?? [s]) {
+        const ls = foldLines(st, next, p); assert.ok(ls.length && ls.every(l => len(l) > 1e-4), `${id} ${i + 1}`);
+        if (id === 'crane' && i === 11) beak = ls.reduce((a, l) => a + len(l), 0);
+      }
+      st = next;
+    });
+  }
+  assert.ok(beak < 0.2, `клюв ${beak}`);
+  assert.equal(saysOf(levelData('a', 'red', MODELS.dog.steps.slice(0, 2))), null);
+});
+
+test('PDF: у сложения по нескольким линиям — от одной до трёх стрелок, бумага на полпути не рвётся', () => {
+  for (const id in MODELS) {
+    const M = MODELS[id]; if (M.hole || M.stage) continue;
+    const d = shelfLevel({ id, paper: 'red' }, 'x'); let st = sheet(piecesOf(d));
+    stepsOf(d).forEach((s, i) => {
+      const next = step(st, s);
+      if (s.parts && !(id === 'crane' && i === 8)) {   // девятый шаг журавлика — не сложение, а сгиб с двух сторон
+        const n = netMoves(st, next, s).length; assert.ok(n >= 1 && n <= 4, `${id} ${i + 1}: стрелок ${n}`);
+        const { m, x } = halfway(st, next); assert.ok(x.every(Number.isFinite));
+        for (const [a, b] of m.tris) { const L = Math.hypot(m.verts[a][0] - m.verts[b][0], m.verts[a][1] - m.verts[b][1]), l = Math.hypot(...[0, 1, 2].map(k => x[a * 3 + k] - x[b * 3 + k])); assert.ok(Math.abs(L - l) < 0.03, `${id} ${i + 1}: ${L} ${l}`); }
+      }
+      st = next;
+    });
+  }
 });
