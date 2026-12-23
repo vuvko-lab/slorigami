@@ -105,6 +105,23 @@ for (let i = 0; i < LEVELS.length; i++) {
   const v = await p.ev(BOARD_PX); if (!(v.pit < 450 && v.rim > 500)) offBoard.push(`${LEVELS[i]} ${v.pit}/${v.rim}`);
 }
 ok('уровни подряд: доска на экране — та же дырка, что считает игра', !offBoard.length, offBoard.join(', '));
+// подсказка доводит до конца и не ходит по кругу: «переверни» с обеих сторон листа — вечный цикл (лягушка, 23.12).
+// На каждом шаге лист ещё и переворачивают; w = 1 — складывают не по порядку, последним из годных шагов.
+const HINTS = `(async (w) => {
+  const { step } = await import('./paper.js'), { MODELS } = await import('./models.js'), D = ori.desk, M = MODELS[D.id], bad = []; D.hint = 2;
+  const at = st => { D.st = st; return ori.hintAt()?.s; }, end = M.steps.filter(s => !s.open).length;
+  for (let k = 0; k < 40; k++) {
+    const X = D.st, a = at(X), F = step(X, { flip: true }), b = at(F); D.st = X;
+    if (a?.flip && b?.flip) return D.id + ': круг на шаге ' + (ori.posOn(D.id) + 1);
+    if (!a) break;
+    const s = (w && !a.flip && ori.nexts().filter(s => s.from && !s.mountain && step(X, s)).at(-1)) || a, n = step(X, s);
+    if (!n) return D.id + ': шаг ' + (ori.posOn(D.id) + 1) + ' не складывается'; D.st = n;
+  }
+  return ori.posOn(D.id) >= end ? '' : D.id + ': остановился на ' + ori.posOn(D.id) + ' из ' + end;
+})`;
+const stuck = [];
+for (const w of [0, 1]) for (let i = 0; i < LEVELS.length; i++) { await p.ev(`ori.go('play', ${i})`); await tick(p, 3); const r = await p.ev(HINTS + `(${w})`); if (r) stuck.push(r); }
+ok('подсказка доводит до конца каждый уровень, без круга переворотов', !stuck.length, stuck.join(', '));
 // 22.12: после победы на модели фигурка стоит в показе; «Дальше» влетал камерой в позу показа — стол сбоку, у горизонта
 {
   await p.ev(`ori.go('play', ${LEVELS.indexOf('dog')}, true)`); await takeSheet(p); await tick(p, 30);

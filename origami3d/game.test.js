@@ -127,14 +127,29 @@ test('слой под рукой: половинки, лежащие рядом,
 });
 
 
-test('уровни: цель — силуэт модели; раньше времени он не складывается, кроме расправленных крыльев', () => {
+test('уровни: цель — силуэт модели; раньше времени он не складывается, кроме расправленных крыльев и последнего переворота', () => {
   for (const id of LEVELS) {
     const steps = MODELS[id].steps, path = pathOf(MODELS[id]), fin = path.at(-1);
     assert.ok(shapeMatch(fin, fin) > 0.999, id);
     path.slice(0, -1).forEach((st, i) => {
-      if (!MODELS[id].exact && !steps.slice(i).every(s => s.open)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
+      if (!MODELS[id].exact && !steps.slice(i).every(s => s.open || s.flip)) assert.ok(shapeMatch(st, fin) < 0.92, `${id}: силуэт совпал уже после ${i} шагов`);
     });
   }
+});
+
+// Лист переворачивали по дороге — сгибы позы всё равно находятся: иначе крылья в финале остались бы прижатыми (23.12)
+test('поза ложится и на лист, который с любого шага складывали с изнанки', () => {
+  const m = q => q && [-q[0], q[1]], back = s => ({ ...s, from: m(s.from), to: m(s.to), at: m(s.at), mountain: !s.mountain }), bad = []; let n = 0;
+  for (const id of LEVELS) {
+    const M = MODELS[id], S = M.steps.filter(s => !s.open), pose = M.steps.filter(s => s.open), path = pathOf(M);
+    if (!pose.length) continue;
+    S.forEach((_, k) => {
+      if (!k || S.slice(k).some(s => s.parts || s.place || s.via || s.flip)) return;
+      const st = S.slice(k).reduce((a, s) => a && step(a, back(s)), step(path[k], { flip: true })); if (!st) return;
+      for (const x of [st, step(st, { flip: true })]) { const t = onPath(path, x); if (!t || t.i < S.length) continue; n++; if (!pose.reduce((a, s) => a && openAs(a, path[S.length], s, t.g), x)) bad.push(`${id} с шага ${k + 1}`); }
+    });
+  }
+  assert.ok(n > 20, `проверено всего ${n}`); assert.deepEqual(bad, []);
 });
 
 test('силуэт не зависит от места и поворота, а отпечаток различает выворот и сгиб долиной', () => {

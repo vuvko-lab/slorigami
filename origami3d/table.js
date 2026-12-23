@@ -726,7 +726,7 @@ export function makeTable(canvas) {
     loosen(st);
     if (!frame || !fly) return;
     for (let i = 0; i < x.length; i += 3) r = Math.max(r, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
-    const uy = st.folds.at(-1)?.puff?.uy, el = uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.45;   // камера сверху: видно, что тело раскрыто; раскрыта вверх (стакан) — ещё выше, видно внутрь
+    const uy = st.folds.at(-1)?.puff?.uy, el = frame > 0 && frame !== true ? frame : uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.45;   // камера сверху: видно, что тело раскрыто; раскрыта вверх (стакан) — ещё выше, видно внутрь
     aimZ = (hi - foot) / 2 - 0.55 * r;
     const D = Math.max(0.35, r) / Math.tan(17.5 * Math.PI / 180) * 1.6;
     const flat = Math.sqrt(1 - el * el) * D; goal = new THREE.Vector3(PT.x + h[0] * flat, PT.y + h[1] * flat, aimZ + el * D);

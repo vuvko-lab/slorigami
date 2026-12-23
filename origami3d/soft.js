@@ -6,8 +6,8 @@ import { mesh, guide, creaseAngles } from './paper.js';
 // h — длина ребра сетки; subs — шагов за кадр; bend, crease — жёсткость листа и складки; open — складка, которую сейчас раскрывают; yield — насколько складка пружинит,
 // прежде чем запомнит новый угол; near — с какого расстояния слои следят друг за другом; gap — зазор между ними;
 // rim — упор работает и чуть за краем грани, hold — докуда за краем помнится сторона; slip — на сколько слои можно продавить,
-// пока рука не ослабнет.
-export const SOFT = { h: 0.15, subs: 10, bend: 0.2, crease: 0.02, yield: 0.05, old: 6, open: 1, near: 0.05, gap: 0.0004, rim: 0.004, hold: 0.03, slip: 0.003, damp: 0.9, pull: 0.004, finger: 0.3 };
+// пока рука не ослабнет; shove — на сколько за раз слои расталкивают друг друга, speed — потолок скорости за шаг: рванул — зажатые слои не выстреливают.
+export const SOFT = { h: 0.15, subs: 10, bend: 0.2, crease: 0.02, yield: 0.05, old: 6, open: 1, near: 0.05, gap: 0.0004, rim: 0.004, hold: 0.03, slip: 0.003, damp: 0.9, pull: 0.004, finger: 0.3, shove: 0.002, speed: 0.01 };
 
 // Сетка мельче: самое длинное ребро делится пополам, пока все не короче h; внутри грани рёбра переворачиваются по Делоне.
 const fine = new WeakMap();
@@ -226,9 +226,9 @@ export function tick(S) {
     for (let it = 0; it < 2 && (!it || bad > o.gap + o.slip); it++) {   // второй проход — когда слои продавлены
       for (let i = 0; i < P.length; i += 6) {
         const q = P[i] * 3, h = P[i + 5] * 3; if (!bary(x, x[q], x[q + 1], x[q + 2], P[i + 1], P[i + 2], P[i + 3])) continue;
-        const sg = P[i + 4], d = o.gap - sg * B[3]; if (d <= 0) continue;
+        const sg = P[i + 4]; let d = o.gap - sg * B[3]; if (d <= 0) continue;
         let wa = B[0], wb = B[1], wc = B[2]; if (wa * high[h] < -o.rim || wb * high[h + 1] < -o.rim || wc * high[h + 2] < -o.rim) continue;
-        if (it === 0 && d > bad && wa > 0.02 && wb > 0.02 && wc > 0.02) bad = d;
+        if (it === 0 && d > bad && wa > 0.02 && wb > 0.02 && wc > 0.02) bad = d; d = Math.min(d, o.shove);
         if (wa < 0 || wb < 0 || wc < 0) { wa = Math.max(0, wa); wb = Math.max(0, wb); wc = Math.max(0, wc); const g = wa + wb + wc; wa /= g; wb /= g; wc /= g; }
         const k = sg * d / (1 + wa * wa + wb * wb + wc * wc), nx = B[4] * k, ny = B[5] * k, nz = B[6] * k, a = P[i + 1] * 3, b = P[i + 2] * 3, c = P[i + 3] * 3;
         x[q] += nx; x[q + 1] += ny; x[q + 2] += nz; x[a] -= wa * nx; x[a + 1] -= wa * ny; x[a + 2] -= wa * nz; x[b] -= wb * nx; x[b + 1] -= wb * ny; x[b + 2] -= wb * nz; x[c] -= wc * nx; x[c + 1] -= wc * ny; x[c + 2] -= wc * nz;
@@ -238,7 +238,7 @@ export function tick(S) {
         const u = R[0], t = R[1], n0 = R[3], n1 = R[4], n2 = R[5]; if (Q[i + 4] * n0 + Q[i + 5] * n1 + Q[i + 6] * n2 < 0) Q[i + 7] = -Q[i + 7];
         Q[i + 4] = n0; Q[i + 5] = n1; Q[i + 6] = n2;
         if (u < 0 || u > 1 || t < 0 || t > 1) { if ((u < -0.1 || u > 1.1 || t < -0.1 || t > 1.1) && Math.abs(R[2]) > 4e-3) Q[i + 7] = Math.sign(R[2]); continue; }
-        const d = o.gap - Q[i + 7] * R[2]; if (d <= 0) continue; if (it === 0 && d > bad) bad = d;
+        let d = o.gap - Q[i + 7] * R[2]; if (d <= 0) continue; if (it === 0 && d > bad) bad = d; d = Math.min(d, o.shove);
         const k = Q[i + 7] * d / ((1 - u) ** 2 + u * u + (1 - t) ** 2 + t * t);
         push3(x, Q[i] * 3, k * (1 - u), n0, n1, n2); push3(x, Q[i + 1] * 3, k * u, n0, n1, n2); push3(x, Q[i + 2] * 3, k * (t - 1), n0, n1, n2); push3(x, Q[i + 3] * 3, -k * t, n0, n1, n2);
       }
@@ -246,7 +246,10 @@ export function tick(S) {
     // рука чувствует упор: пока слои продавлены, тянет слабее — иначе она проталкивает бумагу сквозь бумагу
     const h = S.hand; if (h) { h.base ??= S.bad; h.k = bad > Math.max(o.gap, h.base) + o.slip ? h.k * 0.6 : Math.min(1, h.k * 1.2 + 0.02); }   // base — что было продавлено до руки
     S.bad = bad;
-    for (let i = 0; i < x.length; i++) v[i] = x[i] - prev[i];
+    for (let i = 0; i < x.length; i += 3) {
+      const a = x[i] - prev[i], b = x[i + 1] - prev[i + 1], c = x[i + 2] - prev[i + 2], k = Math.min(1, o.speed / (Math.sqrt(a * a + b * b + c * c) || 1));
+      v[i] = a * k; v[i + 1] = b * k; v[i + 2] = c * k;
+    }
   }
   keepStill(S, was);
 }

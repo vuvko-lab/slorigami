@@ -46,3 +46,25 @@ for (const id of opens) test(`${id}: рукой сквозь себя не пр�
     const deep = deepest(S); assert.ok(deep < 0.012, `вершина ${v} по ${dir}: сквозь себя на ${deep.toFixed(4)}`);
   } assert.ok(gone > 0.05, `вершину ${v} рука не сдвинула никуда`); }   // в одну из сторон бумага может упереться, но не в обе
 });
+// Рванул со всей силы — бумага упирается, а не сминается в комок (Кирилл, 23.12: чайка и кабуто разлетались иглами)
+const bent = (S, h) => { const [a, b, p, q] = [h.a, h.b, h.p, h.q].map(v => at(S, v)), e = sub(b, a); return dot(cross(e, sub(p, a)), cross(sub(q, a), e)) < 0; };   // согнуто больше чем на 90°
+for (const id of ['gull', 'kabuto', 'frog', 'dart']) test(`${id}: рывками не смять`, () => {
+  const S = soften(MODELS[id].steps.reduce(step, sheet(MODELS[id].paper))); for (let i = 0; i < 110; i++) tick(S);
+  let seed = 1; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, unit = a => a.map(v => v / Math.hypot(...a));
+  for (let g = 0; g < 4; g++) {   // как мышью: глаз над столом, луч мечется в стороны
+    const z = rnd() * 6.283, eye = [3 * Math.cos(z), 3 * Math.sin(z), 1.2 + rnd() * 2], t = S.m.tris[Math.floor(rnd() * S.m.tris.length)].slice(0, 3), a = at(S, t[0]), side = unit(cross(sub(a, eye), [0, 0, 1])), up = unit(cross(side, sub(a, eye)));
+    grab(S, t, [1 / 3, 1 / 3, 1 / 3]); let x = 0, y = 0, X = 0, Y = 0;
+    for (let i = 0; i < 70; i++) {
+      if (i % 14 === 0) { const w = rnd() * 6.283, r = 0.3 + rnd() * 1.4; X = r * Math.cos(w); Y = r * Math.sin(w); } x += (X - x) * 0.35; y += (Y - y) * 0.35;
+      S.hand.o = eye; S.hand.d = unit(sub(a.map((q, k) => q + side[k] * x + up[k] * y), eye)); tick(S); assert.ok(S.x.every(q => Math.abs(q) < 4), `рывок ${g + 1}: разлетелась`);
+    }
+    S.hand = null; for (let i = 0; i < 30; i++) tick(S);
+  }
+  for (let i = 0; i < 60; i++) tick(S);
+  const n = S.hinges.filter(h => !h.seam && bent(S, h)).length; assert.ok(n < 4, `смято рёбер ${n}`); assert.ok(strain(S) < 0.02, `растянута на ${strain(S)}`);
+});
+// Крылья расправляются у сжатого корпуса, а не он распластывается под ними (Кирилл, 23.12: «дарт разложился не в дарт»)
+for (const [id, k] of [['dart', 4], ['glider', 5], ['fighter', 4]]) test(`${id}: корпус остаётся сложен`, () => {
+  const S = soften(MODELS[id].steps.reduce(step, sheet(MODELS[id].paper))); for (let i = 0; i < 160; i++) tick(S);
+  const h = S.hinges.filter(h => h.seam && h.fold === k); assert.ok(h.length && h.every(h => bent(S, h)), 'корпус распластался');
+});

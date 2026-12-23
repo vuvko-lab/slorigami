@@ -217,13 +217,13 @@ function spinPiece(dir) {
 }
 // Переворот — вокруг вертикали экрана через середину поделки: лист отражается движком (paper.flip — вокруг x = 0 листа),
 // а сдвиг и поворот подбираются так, чтобы поделка осталась на месте. back — отмена переворота: лист из истории.
-function flipPiece(back = null) {
+function flipPiece(back = null, then = rest) {
   const st = back ? back[0] : step(desk.st, { flip: true });
   if (!back) desk.hist.push([desk.st, desk.n, 'flip']);
   const b = boxOf(polysOf(desk.st)), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], T1 = { a: -desk.T.a, x: 2 * c[0] - desk.T.x, y: desk.T.y }, L = (b[2] - b[0]) / 2 + 0.05;   // в полёте край не задевает стол
   desk.st = st; desk.T = T1; desk.msg = ''; desk.armed = false;
   table.model(st, colors(), st); table.pose(st, st, 1); hideMarks(); sfx.flip();   // без pose сетка в первом же кадре уходит в старый лист
-  desk.move = { t: 0, dur: 0.5, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => { table.place(T1); sfx.crease(); rest(); } };
+  desk.move = { t: 0, dur: 0.5, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => { table.place(T1); sfx.crease(); then(); } };
 }
 const hideMarks = () => { table.hint(null); table.ghost(null); table.dots(null); table.marker(null); table.over(null); $('#fill').hidden = true; };
 // Мордочка пса и кота — на самой бумаге (table.face), как только модель сложена: и в показе, и на снимке для полки.
@@ -245,7 +245,7 @@ function posed(st, id) {
   const t = track(id, st), rest = !t || t.via || t.flip ? [] : restOf(id, t);
   if (!rest.length || rest.some(s => !s.open)) return st;
   const R = pathOf(id)[t.i];   // сложил не по порядку — сгибы позы ищутся по граням (paper.openAs)
-  return rest.reduce((a, s) => a && openAs(a, R, s, t.g), st) ?? rest.reduce(step, st);
+  return rest.reduce((a, s) => a && openAs(a, R, s, t.g), st) ?? st;
 }
 
 // ---------- стол ----------
@@ -833,8 +833,14 @@ function startLevel(n, intro = false) {
   start(id, intro && !ask);
   if (ask) askPaper(own);
 }
+// Сложена, но лежит лицом вниз (силуэт с изнанки тот же) или остался один переворот: в финале перевернётся сама.
+function faceDown(id) {
+  const t = track(id), r = t && !t.via ? restOf(id, t) : [];
+  return !!t && (t.flip || !!r.shift()?.flip) && r.every(s => s.open);
+}
 // Звёзды: влезло; заполнено на 100 %; сгибов не больше нормы. Подсказка снимает одну.
 function finishLevel(f) {
+  if (!model().hole && !model().stage && faceDown(desk.id)) return flipPiece(null, () => finishLevel(f));
   const id = desk.id, m = model(), st = posed(desk.st, id), n = Math.max(1, 1 + (f.fill >= 0.98 ? 1 : 0) + (desk.n <= par(m) ? 1 : 0) - (desk.help ? 1 : 0));
   desk.done = true; sfx.crease(); table.flashAll();
   if ((stars[id] || 0) < n) { stars[id] = n; store.set('origami.stars', stars); }
@@ -842,7 +848,7 @@ function finishLevel(f) {
   const win = () => { if (mode === 'play' && desk.st === st) { showWin(n); confetti(); sfx.win(); } };   // успели уйти или начать заново — молчим
   if (m.hole || m.stage) return setTimeout(win, 450);   // лист лёг в дырку; ступенька — ещё не модель
   const show = () => {
-    table.face(faceOf(st)); table.showcase(st, m.rot - spin(id, st), true); say();   // фигурка встаёт, раскрывается и крутится; дальше её расправляет игрок
+    table.face(faceOf(st)); table.showcase(st, m.rot - spin(id, st), m.high ?? true); say();   // фигурка встаёт, раскрывается и крутится; дальше её расправляет игрок
     setTimeout(() => { if (mode === 'play' && desk.st === st) { desk.rec = putOnShelf(m.of ?? id, MODELS[m.of ?? id].name); win(); } }, 2200);
   };
   if (st.folds === desk.st.folds) { desk.st = st; table.model(st, colors()); return show(); }

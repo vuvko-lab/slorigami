@@ -305,7 +305,8 @@ export function openAs(st, R, s, g = SYM[0]) {
   const moved = (S, k) => S.facets.filter(f => f.hinges.includes(k));
   const ks = s.open.map(rel => {
     const want = new Set(moved(R, R.folds.length + rel));
-    return st.folds.findIndex((fd, k) => { const m = moved(st, k); return !fd.flip && m.length === want.size && m.every(f => want.has(twin.get(f))); });
+    return st.folds.findIndex((fd, k) => { const m = moved(st, k); const n = m.filter(f => want.has(twin.get(f))).length;
+      return !fd.flip && ((m.length === want.size && n === want.size) || (!n && m.length === st.facets.length - want.size)); });   // или вся остальная бумага: лист переворачивали, и тот же сгиб сделала другая половина
   });
   if (ks.includes(-1)) return null;
   return s.puff ? puff({ facets: st.facets, folds: st.folds }, turn(s, g).puff) : { facets: st.facets, folds: st.folds, soft: ks.map((k, i) => [k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };

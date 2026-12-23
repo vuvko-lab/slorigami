@@ -226,7 +226,7 @@ const EN = {
   'Сузь левое нижнее крыло': 'Narrow the left bottom wing', 'Сузь правое нижнее крыло': 'Narrow the right bottom wing',
   'Голова: верх вниз, бока внутрь': 'Head: top down, sides inside', 'Приоткрой половинки': 'Open the halves a bit', 'Раскрой тело': 'Open the body', 'Раскрой шлем': 'Open the helmet', 'Раскрой хлопушку': 'Open the popper',
   'Левая лапа вверх': 'Left leg up', 'Правая лапа вверх': 'Right leg up', 'Левый угол вниз': 'Left corner down', 'Правый угол вниз': 'Right corner down',
-  'Левая задняя лапа вбок': 'Left hind leg to the side', 'Правая задняя лапа вбок': 'Right hind leg to the side', 'Низ назад и вверх': 'Bottom behind and up', 'И обратно вниз — пружина': 'And back down: the spring', 'Отпусти пружину': 'Let the spring go',
+  'Левая задняя лапа вбок': 'Left hind leg to the side', 'Правая задняя лапа вбок': 'Right hind leg to the side', 'Низ вверх': 'Bottom up', 'И обратно вниз — пружина': 'And back down: the spring', 'Отпусти пружину': 'Let the spring go',
   'Правая лапа вбок': 'Right arm to the side', 'Левая лапа вбок': 'Left arm to the side', 'Согни правую лапу вниз': 'Bend the right arm down', 'Согни левую лапу вниз': 'Bend the left arm down',
   'Шея: переднее крыло вниз': 'Neck: front wing down', 'Голова: кончик внутрь': 'Head: the tip inside',
   'Настоящая прыгает: нажми на спинку у края и отпусти': 'A real one jumps: press the back edge and let go',
