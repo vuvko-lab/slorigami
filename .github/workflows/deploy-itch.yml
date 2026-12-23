@@ -3,7 +3,7 @@
 # Can also be started by hand from the Actions tab ("dry run" builds and lists the files without uploading).
 #
 # Setup, once: repository secret BUTLER_API_KEY (itch.io > Settings > API keys).
-# Optional repository variables: ITCH_TARGET as user/game:channel; GALLERY_URL, the address the game is served from
+# Optional repository variables (GALLERY_URL may be a secret too): ITCH_TARGET as user/game:channel; GALLERY_URL, the address the game is served from
 # together with the gallery, ending in a slash. Without GALLERY_URL the itch build has no online gallery.
 name: Deploy to itch.io
 
@@ -46,7 +46,7 @@ jobs:
 
       - name: Build
         env:
-          GALLERY_URL: ${{ vars.GALLERY_URL }}
+          GALLERY_URL: ${{ vars.GALLERY_URL || secrets.GALLERY_URL }}
         run: |
           echo "VERSION=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           sh origami3d/build.sh dist
