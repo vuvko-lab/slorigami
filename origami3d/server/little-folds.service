@@ -7,7 +7,7 @@ Type=simple
 User=little-folds
 Group=little-folds
 WorkingDirectory=/opt/little-folds
-Environment=ADDR=127.0.0.1:18096 DATA=/opt/little-folds/data GOMEMLIMIT=100MiB
+Environment=ADDR=127.0.0.1:18096 MOD=127.0.0.1:18099 DATA=/opt/little-folds/data GOMEMLIMIT=100MiB
 ExecStart=/opt/little-folds/bin/little-folds
 Restart=always
 RestartSec=5

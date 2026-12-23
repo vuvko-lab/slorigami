@@ -7,5 +7,6 @@
     # обновить
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /tmp/little-folds . && scp /tmp/little-folds "$SITE":/opt/little-folds/bin/little-folds.new
     ssh "$SITE" 'mv /opt/little-folds/bin/little-folds.new /opt/little-folds/bin/little-folds && systemctl restart little-folds'
-    # убрать схему по id (он в ссылке #scheme=…)
-    ssh "$SITE" 'cd /opt/little-folds/data && systemctl stop little-folds && jq --arg id ID "map(select(.id != \$id))" schemes.json > s && chown little-folds: s && mv s schemes.json; systemctl start little-folds'
+
+Net отдаёт вперемешку любимые и новые; сильно заминусованные (−3 и ниже) уходят в конец. Голос один с браузера, выкладывать можно 30 фигурок в час и 100 в сутки с адреса.
+Модерация — `/little-folds/mod/` под паролем (второй порт сервера, `MOD=127.0.0.1:18099`): «Убрать» прячет фигурку ото всех и не даёт выложить её же снова, «Вернуть» возвращает.
