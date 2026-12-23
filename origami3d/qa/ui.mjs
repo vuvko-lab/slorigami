@@ -113,7 +113,7 @@ ok('уровни подряд: доска на экране — та же дыр
 }
 
 // уровень 1: повернуть и перенести, без сгибов
-await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 20);
+await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 90);   // экран разворачивается, потом листы
 {
   const names = await p.ev("[...document.querySelectorAll('#choose .three button')].map(b => b.textContent)"), open = await shown(p, '#choose');
   await new Promise(r => setTimeout(r, 400)); await shot(p, 'choose', 1280, 800);
