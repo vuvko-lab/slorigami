@@ -107,8 +107,8 @@
   #winStars i:nth-child(2) { transform: translateY(-10px); }
   #winStars i.on { background: #ffd36b; transform: scale(1.15); }
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
-  #ioCv { width: 180px; height: 110px; } #ioCv[hidden] { display: none; } details { width: 100%; max-width: 380px; text-align: center; } summary { list-style: none; cursor: pointer; padding: 12px 0; color: var(--orchid); font-size: 15px; text-decoration: underline; } summary::-webkit-details-marker { display: none; }
-  #io input, #io textarea, #netScr textarea, #shelf textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
+  .card2 .or { margin: 14px 0 -4px; } #ioCv { width: 180px; height: 110px; } #ioCv[hidden] { display: none; } details { width: 100%; max-width: 380px; text-align: center; } summary { list-style: none; cursor: pointer; padding: 12px 0; color: var(--orchid); font-size: 15px; text-decoration: underline; } summary::-webkit-details-marker { display: none; }
+  #io input, #io textarea, #netScr textarea, #shelf textarea, #shelf input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
   #papers .card2 { width: min(800px, 100%); } #paperGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 4px 20px; } #papers h3 { margin: 10px 0 6px; font-size: 15px; color: var(--orchid); font-weight: 800; text-align: left; }
   .sws { display: flex; flex-wrap: wrap; gap: 6px; }
   .sw { border: 0; padding: 3px; background: var(--night); line-height: 0; } .sw canvas { width: 40px; height: 40px; } .sw:hover { background: var(--mauve); } .sw.on { background: var(--mint); }
@@ -159,6 +159,11 @@
   #shelf.held .bar { opacity: 0; } #shelf.held .bar button { pointer-events: none; }
   #wish { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(620px, 90vw); box-sizing: border-box; margin: 0; padding: 12px 18px; background: var(--cream); color: var(--night); text-align: center; } #wish[hidden], #shelf.held #wish { display: none; } #wish a, #winFact a { color: #b3324f; }
   #shelfCard { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; text-align: center; width: max-content; max-width: 94vw; } #shelfCard[hidden] { display: none; }
+  #shelf .card2 p { max-width: none; margin-inline: auto; } #bringNet:not(:has(#bringList > *)) > p:first-child { display: none; }   /* нечего нажимать — и не просим */
+  body:has(#shelf.held:not([hidden])) #toast.over { bottom: auto; top: 72px; }   /* внизу кнопки фигурки */
+  #bring .card2 { width: min(560px, 100%); } #bringOwn { margin: 0 auto; } #bring .lv { --plum: var(--night); } #bringNote[hidden] { display: none; }
+  #bringList { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: min(44vh, 400px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--grape) transparent; } #bringList:empty { display: none; } #bringMore { margin: 10px auto 0; }
+  #bringList .open { cursor: pointer; } #bringList .on { cursor: default; } #bringList .on small { color: var(--mint); }
   #shelfCard b { font: 400 34px/1 Tiny5, Nunito, sans-serif; } #shelfCard small { color: var(--peach); font-size: 15px; margin-bottom: 8px; }
 
   #nogl { position: fixed; z-index: 50; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(420px, 86vw); padding: 16px 20px; background: var(--cream); color: var(--night); font-weight: 800; text-align: center; } #nogl[hidden] { display: none; }
@@ -206,6 +211,8 @@
   .opt input { position: absolute; opacity: 0; pointer-events: none; } .opt:hover { background: var(--grape); } .opt:has(:checked) { background: var(--rose); color: var(--night); } .opt:has(:focus-visible) { outline: 3px solid var(--mint); outline-offset: -4px; }
   .soundrow { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .soundrow input { width: 22px; height: 22px; margin: 0; accent-color: var(--rose); }
   .xclose { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border: 0; background: none; color: var(--peach); font-size: 26px; line-height: 1; } .xclose:hover { color: var(--cream); }
+  :is(#io, #papers, #take, #bring, #post) .card2 { position: relative; } :is(#io, #papers, #take, #bring, #post) h2 { padding: 0 40px; }
+  #papers .xclose { display: block; position: sticky; right: auto; top: 0; z-index: 1; margin: -12px -14px -32px auto; background: var(--plum); }   /* список бумаги длинный: крестик остаётся на виду */
   #settings .btn { flex: none; }
   #about dl { display: grid; grid-template-columns: minmax(88px, 30%) 1fr; gap: 6px 12px; margin: 0; font-size: 15px; line-height: 1.5; } #about dt { font-weight: 700; } #about dd { margin: 0; min-width: 0; color: var(--cream); } #about h3:not(:first-child) { margin: 12px 0 2px; }
   #about a { color: var(--peach); font-weight: 700; text-underline-offset: 3px; } #about a:hover { color: var(--cream); } #about dd small { display: block; color: var(--orchid); font-size: 14px; } #about small a { color: inherit; font-weight: inherit; } #about a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
@@ -273,18 +280,17 @@
     <div id="goal"><canvas id="goalCv" width="200" height="200"></canvas><span>Цель</span></div>
     <div id="fill" hidden><span></span><b><i></i></b></div>
     <div id="io" class="pop" hidden><div class="card2">
-      <h2>Выложить в интернет</h2>
+      <h2>Выложить в интернет</h2><button class="xclose" data-act="ioClose" aria-label="Закрыть">×</button>
       <canvas id="ioCv" width="360" height="220"></canvas>
       <p id="ioNote"></p>
       <input id="ioName" class="out" maxlength="40" aria-label="Название" autocomplete="off">
       <div class="row"><button class="btn primary out" data-act="publish">Выложить</button></div>
-      <details><summary>Забрать себе</summary><div class="row"><button class="btn out" data-act="pdf" title="Схема по шагам для настоящей бумаги, в ней же уровень">PDF</button><button class="btn out" data-act="json" title="Файл уровня (.json)">Файл</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div><textarea id="ioOut" rows="2" readonly hidden aria-label="Код уровня"></textarea></details>
-      <button class="link" data-act="ioClose">Закрыть</button>
+      <p class="or">или забери себе</p>
+      <div class="row"><button class="btn out" data-act="pdf" title="Схема по шагам для настоящей бумаги, в ней же уровень">PDF</button><button class="btn out" data-act="code" title="Скопировать код уровня">Код</button></div><textarea id="ioOut" rows="2" readonly hidden aria-label="Код уровня"></textarea>
     </div></div>
     <div id="papers" class="pop" hidden><div class="card2">
-      <h2>Бумага</h2>
+      <button class="xclose" data-act="papersClose" aria-label="Закрыть">×</button><h2>Бумага</h2>
       <div id="paperGrid"></div>
-      <button class="link" data-act="papersClose">Закрыть</button>
     </div></div>
     <div id="choose" class="pop" hidden><div class="card2"><h2>Выбери лист</h2><div class="three"></div></div></div>
     <div id="toast" role="status"></div>
@@ -309,7 +315,7 @@
     <button class="btn" data-act="hint" title="Следующий шаг рецепта (H): кольцо — где взять, стрелка — куда положить"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Подсказка</button>
     <button class="btn" data-act="papers" title="Бумага: рисунок снаружи, ровный цвет внутри"><canvas id="paperBtn" width="48" height="48"></canvas>Бумага</button>
     <button class="btn free-only" data-act="toShelf" title="Готово: фигурка встаёт, её можно расправить, поставить на полку и выложить"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20v-3M19 20v-3"/><path d="m12 4-5 9h10z"/></svg><span class="fin">Готово</span><span class="put">На полку</span></button>
-    <button class="btn primary free-only" data-act="share" title="Выложить фигурку в интернет, забрать PDF или файл"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg>Выложить свою</button>
+    <button class="btn primary free-only" data-act="share" title="Выложить фигурку в интернет, забрать PDF или код"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v7h14v-7"/></svg>Выложить свою</button>
   </div>
 </div>
 <div id="menu" class="overlay"><div class="title">
@@ -362,28 +368,33 @@
   <div id="net"></div>
   <p id="netNote"></p>
   <div class="row"><button id="netMore" hidden>Ещё</button></div>
-  <details><summary>Открыть из файла или по коду</summary><textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea><div class="row"><button data-act="openFile">PDF или файл</button><button data-act="paste">По коду</button></div></details>
+  <details><summary>Открыть из PDF или по коду</summary><textarea id="ioCode" rows="2" aria-label="Код уровня" spellcheck="false"></textarea><div class="row"><button data-act="openFile">Выбрать PDF</button><button data-act="paste">По коду</button></div></details>
   <input type="file" id="ioFile" accept=".pdf,.json,application/pdf,application/json" hidden>
 </div></div>
 <div id="shelf" class="overlay" hidden>
   <canvas id="shelfCv" tabindex="0" aria-label="Полка"></canvas>
-  <div class="bar"><button class="btn back" data-go="menu" aria-label="Меню" title="Меню"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><h1>Полка</h1><button class="btn" data-act="bring" title="Поставить фигурку из файла или по коду">Добавить</button><p id="shelfNote"></p></div>
+  <div class="bar"><button class="btn back" data-go="menu" aria-label="Меню" title="Меню"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><h1>Полка</h1><button class="btn" data-act="bring" title="Поставить фигурку из галереи, PDF или по коду">Добавить</button><p id="shelfNote"></p></div>
   <p id="wish" hidden></p>
-  <div id="shelfCard" hidden><b></b><small></small><div class="row"><button data-act="putBack">На место</button><button class="primary" data-act="refold">Сложить ещё раз</button><button data-act="take">Забрать себе</button></div></div>
+  <div id="shelfCard" hidden><b></b><small></small><div class="row"><button data-act="putBack">На место</button><button class="primary" data-act="refold">Сложить ещё раз</button><button data-act="take">Забрать себе</button><button data-act="post" title="Показать всем в галерее">Выложить</button></div></div>
+  <div id="post" class="pop" hidden><div class="card2">
+    <h2>Выложить в интернет</h2><button class="xclose" data-act="shelfClose" aria-label="Закрыть">×</button>
+    <p>Её увидят все: смогут сложить и поставить сердечко</p>
+    <input id="postName" maxlength="40" aria-label="Название" autocomplete="off">
+    <div class="row"><button class="btn primary" data-act="postSend">Выложить</button></div>
+  </div></div>
   <div id="take" class="pop" hidden><div class="card2">
-    <h2>Забрать себе</h2>
-    <p>Файл или код — чтобы поставить на другую полку, PDF — чтобы сложить из настоящей бумаги</p>
-    <div class="row"><button class="btn" data-act="takePdf" title="Схема по шагам для настоящей бумаги, в ней же фигурка">PDF</button><button class="btn" data-act="takeJson">Файл</button><button class="btn" data-act="takeCode">Код</button></div>
+    <h2>Забрать себе</h2><button class="xclose" data-act="shelfClose" aria-label="Закрыть">×</button>
+    <p>PDF — схема по шагам для настоящей бумаги. И PDF, и код можно поставить на другую полку</p>
+    <div class="row"><button class="btn" data-act="takePdf" title="Схема по шагам для настоящей бумаги, в ней же фигурка">PDF</button><button class="btn" data-act="takeCode">Код</button></div>
     <textarea id="takeOut" rows="3" readonly hidden aria-label="Код фигурки"></textarea>
-    <button class="link" data-act="shelfClose">Закрыть</button>
   </div></div>
   <div id="bring" class="pop" hidden><div class="card2">
-    <h2>Поставить на полку</h2>
-    <p>Фигурка из файла, PDF или по коду</p>
-    <div class="row"><button class="btn primary" data-act="bringOpen">PDF или файл</button></div>
+    <h2>Поставить на полку</h2><button class="xclose" data-act="shelfClose" aria-label="Закрыть">×</button>
+    <div id="bringNet"><p>Нажми на фигурку из галереи — встанет копия</p><div id="bringList"></div><p id="bringNote"></p><button id="bringMore" class="btn" hidden>Ещё</button></div>
+    <details id="bringOwn"><summary>Из PDF или по коду</summary>
+    <div class="row"><button class="btn primary" data-act="bringOpen">Выбрать PDF</button></div>
     <textarea id="bringCode" rows="2" aria-label="Код фигурки" spellcheck="false"></textarea>
-    <div class="row"><button class="btn" data-act="bringPaste">По коду</button></div>
-    <button class="link" data-act="shelfClose">Закрыть</button>
+    <div class="row"><button class="btn" data-act="bringPaste">По коду</button></div></details>
     <input type="file" id="bringFile" accept=".pdf,.json,application/pdf,application/json" multiple hidden>
   </div></div>
 </div>

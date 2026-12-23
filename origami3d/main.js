@@ -33,7 +33,7 @@ const store = {   // хранилище бывает закрыто или ис�
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const stars = store.get('origami.stars', {}), shelf = [].concat(store.get('origami.shelf', [])).filter(x => typeof x?.id === 'string');
-// Свои уровни — открытые из файла или по коду (галерея): лежат в localStorage, в меню идут после основных
+// Свои уровни — открытые из PDF или по коду (галерея): лежат в localStorage, в меню идут после основных
 const custom = [].concat(store.get('origami.custom', []));
 function register(data, id) {
   MODELS[id] = { name: String(data.name).replace(/[<>&"]/g, '') || 'Origami', rot: 0, eyes: [], nose: null, steps: stepsOf(data), paper: piecesOf(data), tip: 'Свой уровень: сложи так же, как в «Песочнице»' };
@@ -721,7 +721,7 @@ tc.addEventListener('pointerup', ev => {
   redraw();
 });
 addEventListener('keydown', ev => {
-  if (mode === 'shelf' && !($('#take').hidden && $('#bring').hidden)) { if (ev.key === 'Escape') closeShelfPops(); return; }   // открыто окно — полка не слушает
+  if (mode === 'shelf' && shelfPops.some(p => !$(p).hidden)) { if (ev.key === 'Escape') closeShelfPops(); return; }   // открыто окно — полка не слушает
   if (/^(SELECT|INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
   const k = ev.key.toLowerCase();
   if (mode === 'shelf' && (k === 'escape' ? shelf3d.put() : !(ev.target.closest?.('button') && k === 'enter') && shelf3d.key(k))) return ev.preventDefault();
@@ -889,15 +889,16 @@ function figureOf(x) {
 const nameOf = x => t(MODELS[x.id]?.name ?? x.name), cranes = () => shelf.filter(x => x.id === 'crane').length;
 // Тысяча журавликов (просьба Кирилла, 22.12): сложившему открывается почта
 const wish = () => (cranes() < 1000 ? '' : `${t('Раз уж ты сложил 1000 журавликов — напиши, бро. Вдруг смогу чем-нибудь помочь с желанием')}: <a href="mailto:contact@ratphoon.com">contact@ratphoon.com</a>`);
-function buildShelf() {
-  closeShelfPops(); $('#bringCode').placeholder = t('Код фигурки');
+function buildShelf(keep = false) {   // keep — окно «Добавить» остаётся открытым
+  if (!keep) closeShelfPops();
+  $('#bringCode').placeholder = t('Код фигурки');
   $('#shelfNote').textContent = shelf.length ? t('Сложено: {0} · журавликов {1} из 1000', shelf.length, cranes()) : t('Пока пусто: сложи первую фигурку, и она встанет сюда');
   $('#wish').innerHTML = wish(); $('#wish').hidden = !wish();
   $('#shelfNote').title = t('Кто сложит тысячу журавликов, тому сбудется желание');
   shelf3d ??= makeShelf($('#shelfCv'), { figure: figureOf, name: nameOf, pad: () => $('#shelf .bar').offsetHeight, grabbed: () => sfx.grab(), posed: keepPose, pick: x => {
     sfx[x ? 'tap' : 'flip'](); $('#shelfCard').hidden = !x; $('#shelf').classList.toggle('held', !!x);
     if (!x) return;
-    inHand = x; $('#shelfCard b').textContent = nameOf(x); $('#shelfCard small').textContent = t('Бумага «{0}»', t(paperById(x.paper).name));
+    inHand = x; $('#shelfCard b').textContent = nameOf(x); $('#shelfCard small').textContent = t('Бумага «{0}»', t(paperById(x.paper).name)); markPost();
   } });
   $('#shelfCard').hidden = true; $('#shelf').classList.remove('held');
   shelf3d.show(shelf);
@@ -930,15 +931,15 @@ function endSpread() {
   desk.spread = null; desk.done = false;
   table.resetView(TOP); table.model(desk.st, colors()); redraw();
 }
-// ---------- «Выложить»: в галерею; себе — PDF-инструкция, файл или код уровня (freestyle Андрея) ----------
+// ---------- «Выложить»: в галерею; себе — PDF-инструкция или код уровня (freestyle Андрея) ----------
 const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
 const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe(), desk.sheet);
 function openShare() {
   if (busy()) return;
   const can = mode === 'free' && desk.n > 0 && !!recipe();
   for (const b of document.querySelectorAll('#io .out')) b.disabled = !can;
-  $('#ioName').placeholder = t('Название'); $('#ioOut').hidden = true; $('#io details').open = false;
-  $('#ioNote').textContent = t(can ? 'Её увидят все: смогут сложить и поставить сердечко' : desk.n ? 'Эту фигурку выложить не получится' : 'Сначала сложи что-нибудь');
+  $('#ioName').placeholder = t('Название'); $('#ioOut').hidden = true;
+  $('#ioNote').textContent = t(can ? (net.online ? 'Её увидят все: смогут сложить и поставить сердечко' : '') : desk.n ? 'Эту фигурку выложить не получится' : 'Сначала сложи что-нибудь');
   $('#ioCv').hidden = !can; const g = $('#ioCv').getContext('2d'); g.clearRect(0, 0, 360, 220); if (can) drawState(g, desk.st, [20, 10, 320, 200], { pp: paper, axis: desk.sheet !== 'square' });
   $('#io').hidden = false;
 }
@@ -948,8 +949,7 @@ function save(name, blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const fileName = (d, ext) => `${d.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'origami'}.${ext}`;
-async function exportAs(kind, d = shareData(), b = $('#io [data-act=pdf]')) {
-  if (kind === 'json') return save(fileName(d, 'json'), new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
+async function exportPdf(d = shareData(), b = $('#io [data-act=pdf]')) {
   const was = b.textContent;
   b.disabled = true; b.textContent = t('Делаю PDF…');
   try { save(fileName(d, 'pdf'), new Blob([await makePdf(d)], { type: 'application/pdf' })); } finally { b.disabled = false; b.textContent = was; }
@@ -969,27 +969,66 @@ function importText(text) {
   go('play', LEVELS.indexOf(id));
   toast(t('«{0}» — в меню, последним уровнем', MODELS[id].name));
 }
-// ---------- полка: фигурку — файлом, кодом или PDF, и обратно ----------
+// ---------- полка: фигурку — в PDF или кодом, и обратно ----------
 const heldLevel = () => shelfLevel(inHand, nameOf(inHand), inHand.id.startsWith('my') ? custom[inHand.id.slice(2) - 1] : null);
 function openTake() {
   let d = null; try { d = heldLevel(); } catch { /* рецепта больше нет */ }
   if (!d) return toast(t('От этой фигурки осталась только картинка'));
   $('#takeOut').hidden = true; $('#take').hidden = false;
 }
-const closeShelfPops = () => { $('#take').hidden = $('#bring').hidden = true; };
-function toShelfFrom(texts) {
-  const ok = [];
-  for (const text of texts) try {
-    const x = { ...shelfRec(readLevel(text)), t: Math.max(Date.now(), (shelf[0]?.t ?? 0) + 1) };
+// «Выложить» с полки: с позой и углами. Уже в галерее (выложена или взята оттуда) — кнопка только говорит об этом
+const postBtn = () => $('#shelfCard [data-act=post]');
+function markPost() { const b = postBtn(); b.hidden = !net.online || !(inHand.fold || MODELS[inHand.id]); b.disabled = !!inHand.net; b.textContent = t(inHand.net ? 'В галерее' : 'Выложить'); }
+function openPost() { $('#postName').value = nameOf(inHand).slice(0, 40); $('#post').hidden = false; }
+async function sendPost() {
+  const x = inHand, b = $('#post [data-act=postSend]'); let d = null;
+  try { d = heldLevel(); } catch { /* рецепта больше нет */ }
+  if (!d) return toast(t('От этой фигурки осталась только картинка'));
+  d.name = plain($('#postName').value).trim() || nameOf(x); b.disabled = true;
+  try { x.net = (await net.add(d)).id; saveShelf(); } catch (e) { return toast(why(e)); } finally { b.disabled = false; }
+  if (inHand === x) { closeShelfPops(); markPost(); }
+  sfx.win(); toast(t('«{0}» теперь видят все', d.name));
+}
+const shelfPops = ['#take', '#bring', '#post'], closeShelfPops = () => { for (const p of shelfPops) $(p).hidden = true; };
+// чужой уровень → запись на полке или null, если не встаёт
+function toRec(data, more = {}) {
+  try {
+    const x = { ...shelfRec(data), ...more, t: Math.max(Date.now(), (shelf[0]?.t ?? 0) + 1) };
     x.name ||= t('Моя фигурка');
-    const f = figureOf(x); if (!f?.st) continue;
+    const f = figureOf(x); if (!f?.st) return null;
     let fits = false; try { fits = x.pose && !!unpackPose(f.st, x.pose); } catch { /* поза битая — встанет в обычной */ }
     if (!fits) delete x.pose;
-    shelf.unshift(x); ok.push(x);
-  } catch { /* не уровень или не складывается */ }
+    shelf.unshift(x); return x;
+  } catch { return null; }   // не уровень или не складывается
+}
+function toShelfFrom(texts) {
+  const ok = texts.map(s => { try { return toRec(readLevel(s)); } catch { return null; } }).filter(Boolean);
   if (!ok.length) return toast(`<span class="bad">${t('Это не фигурка Slorigami')}</span>`);
   saveShelf(); closeShelfPops(); $('#bringCode').value = ''; buildShelf(); sfx.win();
   toast(ok.length === 1 ? t('«{0}» на полке', nameOf(ok[0])) : t('На полке новых: {0}', ok.length));
+}
+// «Добавить»: фигурки из галереи (net.js), копия встаёт на полку, окно остаётся — можно взять ещё. Нет галереи — сразу PDF и код
+function openBring() {
+  $('#bringNet').hidden = !net.online; $('#bringOwn').open = !net.online; $('#bring').hidden = false;
+  if (net.online) listBring();
+}
+let bringAsk = 0;
+async function listBring(from = 0) {
+  const n = ++bringAsk, box = $('#bringList'), note = $('#bringNote'), say = s => { note.textContent = s && t(s); note.hidden = !s; };
+  if (!from) box.replaceChildren();
+  say('Загружаю…'); $('#bringMore').hidden = true;
+  let r; try { r = await net.list('top', from); } catch { if (n === bringAsk) { say('Нет связи с галереей'); $('#bringOwn').open = true; } return; }
+  if (n !== bringAsk) return;
+  for (const x of r.list) try {
+    const el = netCard(x), open = el.querySelector('.open'), had = () => { if (!shelf.some(s => s.net === x.id)) return; open.classList.add('on'); open.disabled = true; open.querySelector('small').textContent = t('На полке'); };
+    open.onclick = () => {
+      const rec = toRec(x.data, { net: x.id }); if (!rec) { sfx.tap(); return toast(`<span class="bad">${t('Это не фигурка Slorigami')}</span>`); }
+      saveShelf(); buildShelf(true); had(); sfx.win(); toast(t('«{0}» на полке', nameOf(rec)));
+    };
+    had(); box.append(el);
+  } catch { /* не складывается этой версией игры — не показываем */ }
+  say(box.children.length ? '' : 'В галерее пока пусто'); if (!box.children.length) $('#bringOwn').open = true;
+  $('#bringMore').hidden = !r.more; $('#bringMore').onclick = () => { sfx.tap(); listBring(from + r.list.length); };
 }
 const readFiles = fs => Promise.all([...fs].map(f => f.text()));   // UTF-8: в .json русские подписи; метка в PDF — ASCII и так найдётся
 $('#bringFile').onchange = async ev => { const texts = await readFiles(ev.target.files); ev.target.value = ''; if (texts.length) toShelfFrom(texts); };
@@ -1022,6 +1061,14 @@ function copyLink(id) {
   const url = `${net.SITE}#scheme=${id}`, fail = () => toast(url);
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast(t('Ссылка скопирована')), fail); else fail();
 }
+function netCard(x) {   // карточка схемы: картинка, имя, сгибы
+  const st = stepsOf(x.data).reduce(step0, sheet(piecesOf(x.data))), k = par(x.data), el = document.createElement('div');
+  el.className = 'lv net';
+  el.innerHTML = `<button class="open"><canvas width="240" height="200"></canvas><span></span><small>${k} ${plural(k, 'сгиб', 'сгиба', 'сгибов')}</small></button>`;
+  drawState(el.querySelector('canvas').getContext('2d'), st, [20, 16, 200, 168], { pp: paperById(x.data.paper), axis: !!x.data.sheet });
+  el.querySelector('span').textContent = x.data.name;
+  return el;
+}
 async function buildNet(from = 0) {
   const n = ++netAsk, box = $('#net'), note = $('#netNote'), say = s => { note.textContent = s && t(s); note.hidden = !s; };
   for (const b of document.querySelectorAll('[data-sort]')) b.classList.toggle('on', b.dataset.sort === netSort);
@@ -1030,12 +1077,10 @@ async function buildNet(from = 0) {
   let r; try { r = await net.list(netSort, from); } catch { return n === netAsk && say('Нет связи'); }
   if (n !== netAsk) return;   // уже попросили другой список
   for (const x of r.list) try {
-    const st = stepsOf(x.data).reduce(step0, sheet(piecesOf(x.data))), k = par(x.data), el = document.createElement('div');
-    el.className = 'lv net';
+    const el = netCard(x);
     const link = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>';
-    el.innerHTML = `<button class="open"><canvas width="240" height="200"></canvas><span></span><small>${k} ${plural(k, 'сгиб', 'сгиба', 'сгибов')}</small></button><div><button class="btn open2">${t('Сложить')}</button><button class="like" data-like="${x.id}" aria-label="${t('Нравится')}">${$('#winLike svg').outerHTML}<b></b></button></div><button class="ln" data-link="${x.id}" aria-label="${t('Скопировать ссылку')}" title="${t('Скопировать ссылку')}">${link}</button>`;
-    drawState(el.querySelector('canvas').getContext('2d'), st, [20, 16, 200, 168], { pp: paperById(x.data.paper), axis: !!x.data.sheet });
-    el.querySelector('span').textContent = x.data.name; for (const b of el.querySelectorAll('.open, .open2')) b.onclick = () => { sfx.tap(); openNet(x); };
+    el.insertAdjacentHTML('beforeend', `<div><button class="btn open2">${t('Сложить')}</button><button class="like" data-like="${x.id}" aria-label="${t('Нравится')}">${$('#winLike svg').outerHTML}<b></b></button></div><button class="ln" data-link="${x.id}" aria-label="${t('Скопировать ссылку')}" title="${t('Скопировать ссылку')}">${link}</button>`);
+    for (const b of el.querySelectorAll('.open, .open2')) b.onclick = () => { sfx.tap(); openNet(x); };
     box.append(el); markLike(x.id, x.likes);
   } catch { /* не складывается этой версией игры — не показываем */ }
   say(box.children.length ? '' : 'Пока пусто. Будь первым');
@@ -1087,7 +1132,7 @@ async function makePdf(data) {
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(sheetName(data.sheet)).toLowerCase()), PW / 2, 1320);
-  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Slorigami → «Интернет» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Slorigami → «Интернет» → «Открыть из PDF», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
     g.textAlign = 'left'; g.font = `${WEIGHT()}${smooth ? 34 : 40}px ${TITLE()}`; g.fillText(data.name, 60, 80);
@@ -1111,10 +1156,10 @@ const act = {
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), settings: () => settings.open(), lang: () => { setLang(lang === 'en' ? 'ru' : 'en'); relang(); }, doFold: foldPicked,
-  share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Готово»')); }, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
+  share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Готово»')); }, pdf: () => exportPdf(), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, putBack: () => shelf3d.put(),
-  take: openTake, takePdf: () => exportAs('pdf', heldLevel(), $('#take [data-act=takePdf]')), takeJson: () => exportAs('json', heldLevel()), takeCode: () => copyCode(heldLevel(), $('#takeOut')),
-  bring: () => { $('#bring').hidden = false; }, bringOpen: () => $('#bringFile').click(), bringPaste: () => toShelfFrom([$('#bringCode').value]), shelfClose: closeShelfPops,
+  take: openTake, takePdf: () => exportPdf(heldLevel(), $('#take [data-act=takePdf]')), takeCode: () => copyCode(heldLevel(), $('#takeOut')),
+  post: openPost, postSend: sendPost, bring: openBring, bringOpen: () => $('#bringFile').click(), bringPaste: () => toShelfFrom([$('#bringCode').value]), shelfClose: closeShelfPops,
 };
 const markSound = () => { for (const b of document.querySelectorAll('[data-act="sound"]')) { b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); } };
 markSound();
@@ -1174,6 +1219,10 @@ tc.addEventListener('pointerup', ev => {
   if (k === 'stack') newSheet('square', bright[Math.random() * bright.length | 0]);
   else if (k !== null) newSheet(loose[k].sheet, loose[k].pp, k);
 });
+if (!net.online) {   // без галереи окно — только «Забрать себе»; до перевода страницы, поэтому по-русски
+  $('#io [data-act=publish]').closest('.row').hidden = $('#io .or').hidden = true; $('#io h2').textContent = 'Забрать себе';
+  const b = $('#dock [data-act=share]'); b.lastChild.textContent = b.title = 'Забрать себе';
+}
 translate(document.body);
 // Язык сменили на ходу: статику переводит i18n, здесь — надписи, которые пишет игра. Сгибы и поза не трогаются
 const langButton = () => { $('[data-act="lang"]').textContent = lang === 'en' ? 'RU' : 'EN'; };   // кнопка — на другой язык
@@ -1192,7 +1241,7 @@ function relang() {
 }
 const settings = makeSettings($('#settings'), { relang, relook: () => { table.relook(); if (mode === 'shelf') buildShelf(); }, sound: () => { sfx.toggle(); markSound(); } });
 langButton();
-$('#menu [data-go="net"]').hidden ||= !net.online; if (!net.online) $('#io [data-act=publish]').closest('.row').hidden = true;
+$('#menu [data-go="net"]').hidden ||= !net.online;
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
 new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || mode === 'free') table.render(performance.now() / 1000); }).observe($('#stage'));
