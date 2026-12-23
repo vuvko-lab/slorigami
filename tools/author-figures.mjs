@@ -21,17 +21,17 @@ const TRI_DOWN = [['fold', [0, 2], [2, 0]], ['turn', -45], ['frame']];
 const TRI_UP = [['fold', [2, 2], [0, 0]], ['turn', -135], ['frame']];
 // ['angle', from, through, degrees]: fold `from` across the line through `through` at that angle.
 const FIGURES = [
-  { name: 'Cup', slack: 1, print: { front: 'ffddcb', back: '569082', pattern: { back: 'stripes' }, marks: [{ k: 'patch', at: { u: 0.5, v: 0.93 }, col: 'ffddcb' }] }, hint: 'A triangle, point up. Fold each bottom corner across so it just touches the far side, then fold the top down along the flaps.',
+  { name: 'Cup', slack: 1, print: { front: 'ffddcb', back: '569082', pattern: { front: 'waves', back: 'stripes' }, marks: [{ k: 'patch', at: { u: 0.5, v: 0.93 }, col: 'ffddcb' }] }, hint: 'A triangle, point up. Fold each bottom corner across so it just touches the far side, then fold the top down along the flaps.',
     steps: [...TRI_UP, ['fold', { u: 1, v: 0 }, { u: (2 - Math.SQRT2) / 2, v: 2 - Math.SQRT2 }], ['fold', { u: 0, v: 0 }, { u: 1 - (2 - Math.SQRT2) / 2, v: 2 - Math.SQRT2 }],
       ['fold', { u: 0.5, v: 1 }, { u: 0.5, v: 2 * (2 - Math.SQRT2) - 1 }]] },
-  { name: 'Tulip', slack: 1, print: { front: '86c1a3', back: '732d72', pattern: { back: 'dots' } }, hint: 'A triangle, point down, on the hole. Fold each side corner up across the middle so the petals cross at the top.',
+  { name: 'Tulip', slack: 1, print: { front: '86c1a3', back: '732d72', pattern: { front: 'waves', back: 'dots' } }, hint: 'A triangle, point down, on the hole. Fold each side corner up across the middle so the petals cross at the top.',
     steps: [...TRI_DOWN, ['angle', { u: 0, v: 1 }, { u: 0.5, v: 0 }, 116], ['angle', { u: 1, v: 1 }, { u: 0.5, v: 0 }, 64]] },
-  { name: 'Cat', slack: 1, print: { front: 'ffddcb', back: '53315a', marks: [
+  { name: 'Cat', slack: 1, print: { front: 'ffddcb', back: '53315a', pattern: { front: 'waves' }, marks: [
       { k: 'dot', at: { u: 0.41, v: 0.5 }, r: 0.085, col: '86c1a3' }, { k: 'dot', at: { u: 0.59, v: 0.5 }, r: 0.085, col: '86c1a3' },
       { k: 'dot', at: { u: 0.41, v: 0.5 }, r: 0.04, col: '100b27' }, { k: 'dot', at: { u: 0.59, v: 0.5 }, r: 0.04, col: '100b27' },
       { k: 'tri', pts: [{ u: 0.46, v: 0.4 }, { u: 0.54, v: 0.4 }, { u: 0.5, v: 0.35 }], col: 'f3b5a8' }] }, hint: 'A triangle, point up. Fold the top point down to the middle. Move it onto the hole, then fold each bottom corner up for an ear.',
     steps: [...TRI_UP, ['fold', { u: 0.5, v: 1 }, { u: 0.5, v: 0.5 }], ['angle', { u: 0, v: 0 }, { u: 0.5, v: 0 }, 147.5], ['angle', { u: 1, v: 0 }, { u: 0.5, v: 0 }, 32.5]] },
-  { name: 'Dog', slack: 1, print: { front: '53315a', back: 'ffddcb', marks: [
+  { name: 'Dog', slack: 1, print: { front: '53315a', back: 'ffddcb', pattern: { front: 'waves' }, marks: [
       { k: 'patch', at: { u: 0.06, v: 0.45 }, col: '8d5489' }, { k: 'patch', at: { u: 0.94, v: 0.45 }, col: '8d5489' },
       { k: 'dot', at: { u: 0.39, v: 0.62 }, r: 0.08, col: '100b27' }, { k: 'dot', at: { u: 0.61, v: 0.62 }, r: 0.08, col: '100b27' },
       { k: 'dot', at: { u: 0.5, v: 0.22 }, r: 0.1, col: '100b27' }] }, hint: 'Fold the square into a triangle, point down, and move it onto the hole. Fold the top corners down so the ears hang past the sides, then turn the nose up.',

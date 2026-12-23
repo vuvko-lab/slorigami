@@ -1,17 +1,16 @@
 // The tool panel: drag it by its grip and it latches to an edge.
-// Modes: 'right' / 'left' (a vertical rail that keeps the height it was dropped at), 'bottom' (the full-width
-// dock), 'mini-r' / 'mini-l' (a small puck in a top corner showing the current tool). Released anywhere else it
-// springs to the nearest of these, so it never floats over the paper. The choice is kept per orientation.
+// Modes: 'right' / 'left' (a vertical rail that keeps the height it was dropped at) and 'bottom' (the full-width
+// dock). Released anywhere else it springs to the nearest of these, so it never floats over the paper. The choice is kept per orientation.
 // After each layout change onLayout gets the space the panel takes from each side of the stage.
 const KEY = 'fold-dock', DEFAULT = { mode: 'right', ry: 0.62 };
-const EDGE = 84, BOTTOM = 120, TOP = 140;     // drop zone sizes, px
+const EDGE = 84, BOTTOM = 120;     // drop zone sizes, px
 
 export function initDock(stage, dock, { onLayout, onLatch }) {
   const grip = dock.querySelector('#grip'), zones = stage.querySelector('#zones');
   let saved = {}, cur = { ...DEFAULT }, drag = null, mode = null;
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* storage may be blocked */ }
   const orient = () => (stage.clientWidth > stage.clientHeight ? 'land' : 'port');
-  const load = () => { cur = { ...DEFAULT, ...(saved[orient()] || {}) }; };
+  const load = () => { cur = { ...DEFAULT, ...(saved[orient()] || {}) }; if (!['left', 'right', 'bottom'].includes(cur.mode)) cur = { ...DEFAULT }; };
   const store = () => { saved[orient()] = cur; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ } };
 
   // A rail needs the stage to be tall enough. Too short (a phone in landscape): try the compact three-column
@@ -40,15 +39,12 @@ export function initDock(stage, dock, { onLayout, onLatch }) {
     if (mode === 'bottom') ins.b = s.bottom - d.top;
     else if (mode === 'right') ins.r = s.right - d.left;
     else if (mode === 'left') ins.l = d.right - s.left;
-    else ins.t = d.bottom - s.top;          // mini: keep the hint card below it
     for (const k in ins) stage.style.setProperty('--i' + k, Math.max(0, Math.round(ins[k])) + 'px');
     onLayout?.(ins, mode);
   }
   // Which zone a point (relative to the stage) falls in; elsewhere, the nearest edge.
   function zoneAt(x, y, W, H) {
     if (y > H - BOTTOM) return 'bottom';
-    if (y < TOP && x < W * 0.3) return 'mini-l';
-    if (y < TOP && x > W * 0.7) return 'mini-r';
     if (x < EDGE) return 'left';
     if (x > W - EDGE) return 'right';
     const d = { left: x, right: W - x, bottom: H - y };
@@ -95,10 +91,6 @@ export function initDock(stage, dock, { onLayout, onLatch }) {
   };
   grip.addEventListener('pointerup', end);
   grip.addEventListener('pointercancel', end);
-  dock.querySelector('#dockOpen').addEventListener('click', () => {
-    const r0 = dock.getBoundingClientRect();
-    cur = { mode: mode === 'mini-l' ? 'left' : 'right', ry: 0.1 }; place(cur.mode, cur.ry); store(); animateFrom(r0);
-  });
 
   load();
   return {

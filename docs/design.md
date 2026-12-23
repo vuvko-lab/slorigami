@@ -77,7 +77,7 @@ Single puzzles whose hole is the outline of a simple origami figure (cup, tulip,
 
 ## Layout and learning (December 2026)
 
-- **Status on top, tools on a movable panel.** The status sits under the top bar. The tool panel latches to the right by default, or to the left, the bottom, or a top corner as a small panel. You drag it by its dots, and drop zones show while you drag (after Concepts, the Material 3 floating toolbar and Procreate). The board keeps clear of the panel; the hint floats over the board and never changes its size.
+- **Status on top, tools on a movable panel.** The status sits under the top bar. The tool panel latches to the right by default, or to the left or the bottom. You drag it by its dots, and drop zones show while you drag (after Concepts, the Material 3 floating toolbar and Procreate). The board keeps clear of the panel; the hint floats over the board and never changes its size.
 - **45° turns by default**, since most origami starts from a triangle on its point.
 - **Atkinson Hyperlegible** is the default typeface.
 - **Teaching by highlighting.** On a first play, early levels pulse the button they need until it's pressed. Anywhere, Move pulses once the shape matches the hole but sits outside it, and running out of folds switches to Move.

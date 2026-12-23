@@ -30,7 +30,8 @@ function fibres(size) {
 // Patterns printed on a paper side, drawn in paper units (one tile = half a unit).
 function printTile(kind, rgb) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const x = c.getContext('2d'), ink = `rgba(${rgb.map(v => Math.round(v * 0.72)).join(',')},.55)`, hi = 'rgba(255,255,255,.28)';
+  const x = c.getContext('2d'), ink = `rgba(${rgb.map(v => Math.round(v * 0.72)).join(',')},.55)`, light = rgb[0] + rgb[1] + rgb[2] > 540;
+  const hi = light ? `rgba(${rgb.map(v => Math.round(v * 0.8)).join(',')},.7)` : 'rgba(255,255,255,.28)';
   if (kind === 'dots') { [[16, 16, 5], [48, 48, 5], [48, 16, 2.4], [16, 48, 2.4]].forEach(([px, py, r], i) => { x.fillStyle = i < 2 ? hi : ink; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }); }
   else if (kind === 'stripes') { x.fillStyle = hi; for (let i = -64; i < 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 12, 0); x.lineTo(i + 12 + 64, 64); x.lineTo(i + 64, 64); x.fill(); } }
   else if (kind === 'waves') { x.strokeStyle = hi; x.lineWidth = 4; for (let y = 8; y < 64; y += 21) { x.beginPath(); for (let px = 0; px <= 64; px += 4) x.lineTo(px, y + 5 * Math.sin(px / 64 * 2 * Math.PI)); x.stroke(); } }
@@ -88,14 +89,28 @@ export class Renderer {
     this.cv.width = Math.round(this.W * this.dpr); this.cv.height = Math.round(this.H * this.dpr); this.fit();
   }
   // Fit the world box into the canvas; `top` keeps a band clear for the hint bubble.
-  // Fit the box into the stage minus the space the tool panel takes (ins: {t, r, b, l} in px).
+  // Fit the box into the stage minus the space the tool panel takes (ins: {t, r, b, l} in px), then apply the
+  // player's camera on top: zoom k about the fitted view, and a pan (tx, ty) in px.
   fit(box, ins) {
     if (box) this.box = box; if (ins) this.ins = ins; if (!this.box || !this.W) return;
     const pad = 18, b = this.box, n = this.ins || { t: 0, r: 0, b: 0, l: 0 };
     const w = this.W - n.l - n.r, h = this.H - n.t - n.b;
-    this.view.sc = Math.min((w - 2 * pad) / b.w, (h - 2 * pad) / b.h);
-    this.view.ox = n.l + w / 2 - b.cx * this.view.sc; this.view.oy = n.t + h / 2 + b.cy * this.view.sc;
+    const sc = Math.min((w - 2 * pad) / b.w, (h - 2 * pad) / b.h), ox = n.l + w / 2 - b.cx * sc, oy = n.t + h / 2 + b.cy * sc;
+    this.base = { sc, ox, oy }; this.applyCam();
   }
+  applyCam() {
+    const c = this.cam || (this.cam = { k: 1, tx: 0, ty: 0 }), B = this.base; if (!B) return;
+    this.view.sc = B.sc * c.k; this.view.ox = B.ox * c.k + c.tx; this.view.oy = B.oy * c.k + c.ty;
+  }
+  resetCam() { this.cam = { k: 1, tx: 0, ty: 0 }; this.applyCam(); }
+  // Zoom by f keeping the screen point (px, py) still; the zoom stays between 0.4x and 8x of the fitted view.
+  zoomAt(px, py, f) {
+    const c = this.cam || (this.cam = { k: 1, tx: 0, ty: 0 }), B = this.base; if (!B) return;
+    const k = Math.min(8, Math.max(0.4, c.k * f)); f = k / c.k;
+    const ox = px - (px - this.view.ox) * f, oy = py - (py - this.view.oy) * f;
+    c.k = k; c.tx = ox - B.ox * k; c.ty = oy - B.oy * k; this.applyCam();
+  }
+  pan(dx, dy) { const c = this.cam || (this.cam = { k: 1, tx: 0, ty: 0 }); c.tx += dx; c.ty += dy; this.applyCam(); }
   toS(p) { return [this.view.ox + p[0] * this.view.sc, this.view.oy - p[1] * this.view.sc]; }
   toW(x, y) { return [(x - this.view.ox) / this.view.sc, (this.view.oy - y) / this.view.sc]; }
   begin() { const c = this.ctx; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, this.W, this.H); }
@@ -108,6 +123,7 @@ export class Renderer {
     c.fillStyle = this.foam; c.fillRect(0, 0, W, H);
     const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
     v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(1, 'rgba(115,45,114,.30)'); c.fillStyle = v; c.fillRect(0, 0, W, H);
+    if (!holes.length) return;              // freestyle: a wall with no hole
     const hp = holes.map(h => h.map(p => this.toS(p)));
     const b = F.bbox(hp.flat());
     // backstage: dark with a spotlight

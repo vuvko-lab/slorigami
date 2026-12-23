@@ -25,6 +25,11 @@ button:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 .f4::before{background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to bottom left,transparent 50%,var(--flap) 50%) 100% 0/var(--c) var(--c) no-repeat,linear-gradient(to top right,transparent 50%,var(--flap) 50%) 0 100%/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--flap) 50%) 100% 100%/var(--c) var(--c) no-repeat,var(--bg);clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
 .f2::before{background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--flap) 50%) 100% 100%/var(--c) var(--c) no-repeat,var(--bg);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
 .big{--c:12px}
+.f2.fb::before{background:linear-gradient(to bottom right,transparent 50%,var(--k) 50%,var(--k) calc(50% + 2px),transparent calc(50% + 2px)) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--k) 50%,var(--k) calc(50% + 2px),transparent calc(50% + 2px)) 100% 100%/var(--c) var(--c) no-repeat,var(--bg)}
+#hint.fb::before{--k:var(--wine)}
+#hint{filter:drop-shadow(0 3px 0 rgba(115,45,114,.55))}
+#dockReset{--bg:var(--grape);--flap:var(--mauve)}
+.fb::before{--k:var(--night);background:linear-gradient(to bottom right,transparent 50%,var(--k) 50%,var(--k) calc(50% + 1.5px),transparent calc(50% + 1.5px)) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to bottom left,transparent 50%,var(--k) 50%,var(--k) calc(50% + 1.5px),transparent calc(50% + 1.5px)) 100% 0/var(--c) var(--c) no-repeat,linear-gradient(to top right,transparent 50%,var(--k) 50%,var(--k) calc(50% + 1.5px),transparent calc(50% + 1.5px)) 0 100%/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--k) 50%,var(--k) calc(50% + 1.5px),transparent calc(50% + 1.5px)) 100% 100%/var(--c) var(--c) no-repeat,var(--bg)}
 .f4.sq{--c:0px} /* icon-only buttons are square; buttons with words keep four folds */
 .lift{filter:drop-shadow(0 4px 0 rgba(0,0,0,.55))}
 .btn{height:48px;min-width:48px;padding:0 14px;border:0;color:var(--cream);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
@@ -48,9 +53,10 @@ body[data-screen=menu] #play,body[data-screen=play] #menu{display:none}
 .wrap{max-width:720px;margin:0 auto;padding:28px 18px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
 .demo{width:min(86vw,340px);display:flex;flex-direction:column;align-items:center;gap:6px}
 #menu #demo{position:static;width:100%;height:190px;display:block}
-#demoCap{--c:6px;--bg:var(--night);--flap:var(--grape);font-size:calc(14px*var(--ts));color:var(--peach);padding:3px 12px;min-height:26px}
+
 #menu h1{font:700 calc(clamp(44px,12vw,68px)*var(--ts))/.95 var(--font);margin:0;color:var(--cream);letter-spacing:-.01em;text-shadow:0 5px 0 var(--wine)}
 #menu p{margin:0;color:var(--peach);max-width:34ch;font-size:calc(17px*var(--ts))}
+#freeBtn{height:48px;padding:0 30px;margin-top:10px;font-size:calc(18px*var(--ts));--bg:var(--grape);--flap:var(--mauve)}
 #playBtn{--bg:var(--rose);--flap:var(--peach);height:60px;padding:0 44px;font-size:calc(22px*var(--ts));color:var(--night)}
 #levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;width:100%}
 .lv{--c:12px;border:0;padding:10px 12px 9px;text-align:left;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;justify-content:start;height:auto}
@@ -70,12 +76,12 @@ body[data-screen=menu] #play,body[data-screen=play] #menu{display:none}
 <main id="menu">
   <div class="menutop lift"><button class="btn f4 sq" id="setBtn2" aria-label="Settings: font, text size and sound"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><path d="M15 5v4M9 15v4"/></svg></button></div>
   <div class="wrap">
-    <div class="demo" aria-hidden="true"><canvas id="demo"></canvas><span id="demoCap" class="f2"></span></div>
+    <div class="demo" aria-hidden="true"><canvas id="demo"></canvas></div>
     <h1>Fold to fit</h1>
     <p>Fold, turn and flip the paper until it slips through the hole in the wall.</p>
     <span class="lift"><button class="btn f4 big" id="playBtn">Play</button></span>
+    <span class="lift"><button class="btn f4" id="freeBtn">Freestyle</button></span>
     <div id="levels" class="lift"></div>
-    <p class="credit">Inspired by the ICFP Programming Contest 2016 (Origami) and 2021 (Brain Wall). Colours: Wisteric 17 palette from Lospec.</p>
   </div>
 </main>
 
@@ -129,12 +135,19 @@ canvas.move{cursor:grab}
     <div class="f2"><span>Area / hole</span><b id="area">0</b></div>
     <div class="f2"><div class="fillhead"><span>Fills hole</span><b id="fillPct">0%</b></div><div class="bar"><div id="fillBar"></div></div><div id="fillNote"></div></div>
   </div>
+  <div id="freebar">
+    <input id="freeName" maxlength="40" value="My fold" aria-label="Name your fold" autocomplete="off">
+    <span id="freeCount">0 folds</span>
+    <span class="lift fbtns"><button class="btn f4" id="paperBtn">Paper</button><button class="btn f4" id="exportBtn">Export</button><button class="btn f4" id="importBtn">Import</button></span>
+    <input type="file" id="importFile" accept=".pdf,.json,application/pdf,application/json" hidden>
+  </div>
   <div id="stage">
+    <div id="freePanel" class="f2 fb" hidden></div>
     <canvas id="cv" aria-label="Puzzle board: a sheet of paper and a hole in a foam wall"></canvas>
-    <div id="hint" class="f2"><span id="hintText"></span><button id="hintClose" aria-label="Hide hint">&times;</button></div>
+    <div id="hint" class="f2 fb"><span id="hintText"></span><button id="hintClose" aria-label="Hide hint">&times;</button></div>
     <div id="confirm" hidden><button class="btn f4 sq" id="cNo" aria-label="Cancel fold"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="btn f4" id="cOk">Fold here</button></div>
     <div id="toast" class="f2" role="status"></div>
-    <div id="zones" hidden aria-hidden="true"><i data-z="bottom">Dock</i><i data-z="left">Rail</i><i data-z="right">Rail</i><i data-z="mini-l">Mini</i><i data-z="mini-r">Mini</i></div>
+    <div id="zones" hidden aria-hidden="true"><i data-z="bottom">Dock</i><i data-z="left">Rail</i><i data-z="right">Rail</i></div>
   <div id="dock" class="f2 lift" data-mode="right" role="toolbar" aria-label="Tools">
     <button class="grip" id="grip" aria-label="Move the tool panel: drag it to an edge" title="Drag to move the tools"><svg viewBox="0 0 10 22" aria-hidden="true"><circle cx="2" cy="3" r="1.7"/><circle cx="8" cy="3" r="1.7"/><circle cx="2" cy="11" r="1.7"/><circle cx="8" cy="11" r="1.7"/><circle cx="2" cy="19" r="1.7"/><circle cx="8" cy="19" r="1.7"/></svg></button>
     <div class="grp" role="group" aria-label="Tool">
@@ -143,16 +156,16 @@ canvas.move{cursor:grab}
     </div>
     <div class="grp" role="group" aria-label="Turn">
       <button class="btn f4 sq" id="rL" aria-label="Turn left" title="Turn left (Q)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 1 7"/><path d="M4 4v5h5"/></svg></button>
-      <button class="btn f4" id="step" title="Turn step (S)">45°</button>
+      <span class="stepwrap"><button class="btn f4" id="step" data-dir="left" aria-haspopup="true" aria-expanded="false" title="Turn step (S)">45°</button>
+        <span id="stepPick" data-dir="left" role="group" aria-label="Turn step"><span class="pk l1"><button data-s="15" tabindex="-1">15°</button><span class="pk l2"><button data-s="45" tabindex="-1">45°</button><span class="pk l3"><button data-s="90" tabindex="-1">90°</button></span></span></span></span></span>
       <button class="btn f4 sq" id="rR" aria-label="Turn right" title="Turn right (E)"><svg class="i" viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1 7"/><path d="M20 4v5h-5"/></svg></button>
     </div>
     <div class="grp" role="group" aria-label="Flip">
       <button class="btn f4 sq" id="fH" aria-label="Flip over" title="Flip over (H; V flips top–bottom)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L4 12l5 5z"/><path d="M15 7l5 5-5 5z"/></svg><span class="lbl">Flip</span></button>
     </div>
     <button class="btn f4 sq" id="undo" aria-label="Undo" title="Undo (Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="lbl">Undo</span></button>
-    <button class="btn sq" id="dockOpen" aria-label="Show all tools"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
   </div>
-    <div id="win" hidden><div class="cardwrap"><div class="card f4" role="dialog" aria-labelledby="winTitle">
+    <div id="win" hidden><div class="cardwrap"><div class="card f4 fb" role="dialog" aria-labelledby="winTitle">
       <div id="winStars"></div><div id="winTitle">It fits!</div><div id="winStats"></div>
       <div class="row"><button class="btn f4 sq" id="winAgain" aria-label="Play this level again"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button><button class="btn f4" id="winNext">Next level</button></div>
       <button class="btn" id="winStay">Keep looking</button>
@@ -160,6 +173,25 @@ canvas.move{cursor:grab}
   </div>
 
 <style>
+#freebar{display:none;align-items:center;gap:8px;padding:2px 12px 8px;max-width:1100px;width:100%;margin:0 auto;flex-wrap:wrap}
+body[data-free] #freebar{display:flex}body[data-free] #meter{display:none}
+#freeName{flex:1 1 120px;min-width:0;height:44px;padding:0 12px;border:0;background:var(--night);color:var(--cream);font:600 calc(16px*var(--ts)) var(--font);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+#freeName:focus-visible{outline:3px solid var(--mint);outline-offset:-3px}
+#freeCount{color:var(--orchid);font-size:calc(14px*var(--ts))}
+.fbtns{display:flex;gap:6px}.fbtns .btn{height:44px;padding:0 14px;font-size:calc(15px*var(--ts))}
+#freePanel{--c:12px;--bg:var(--plum);position:absolute;z-index:6;top:8px;left:calc(10px + var(--il,0px));right:calc(10px + var(--ir,0px));max-width:440px;margin:0 auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;color:var(--cream)}
+#freePanel b{font-size:calc(18px*var(--ts))}#freePanel small{color:var(--orchid);font-size:calc(13px*var(--ts))}
+/* A close cross in the top corner of every card that floats over the game, like the hint's */
+.xclose{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;color:var(--peach);font-size:calc(26px*var(--ts));line-height:1;cursor:pointer}
+.xclose:hover{color:var(--cream)}.xclose:focus-visible{outline:3px solid var(--mint);outline-offset:-6px}
+#settings .card{position:relative}#freePanel b{padding-right:40px}
+#freePanel .btn{height:44px;padding:0 14px;--bg:var(--grape);--flap:var(--mauve)}
+#freePanel .btn:disabled{opacity:.7}
+#freePanel textarea{width:100%;min-height:64px;border:0;padding:8px;background:var(--night);color:var(--cream);font:calc(13px*var(--ts)) monospace;resize:vertical}
+#freePanel label{font-size:calc(14px*var(--ts))}
+.papers{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sw{width:48px;height:48px;border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;cursor:pointer;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+.sw:focus-visible{outline:3px solid var(--mint);outline-offset:2px}.sw:hover{transform:translateY(-2px)}
 #meter{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;padding:2px 12px 8px;max-width:1100px;width:100%;margin:0 auto;font-size:calc(13px*var(--ts));color:var(--orchid)}
 #meter>div{--c:10px;padding:6px 12px}
 #meter b{display:block;color:var(--cream);font-size:calc(18px*var(--ts));font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -182,15 +214,9 @@ canvas.move{cursor:grab}
 #dock[data-mode=right],#dock[data-mode=left]{flex-direction:column;padding:2px 8px 10px}
 #dock[data-mode=right]{right:6px}#dock[data-mode=left]{left:6px}
 #dock[data-mode=right] .grp,#dock[data-mode=left] .grp{flex-direction:column}
-#dock[data-mode=right] .lbl,#dock[data-mode=left] .lbl,#dock[data-mode^=mini] .lbl{display:none}
+#dock[data-mode=right] .lbl,#dock[data-mode=left] .lbl{display:none}
+#dock[data-mode=right] #step,#dock[data-mode=left] #step{min-width:46px;width:46px}
 #dock[data-mode=right] .btn,#dock[data-mode=left] .btn{min-width:46px;padding:0}
-#dock[data-mode^=mini]{top:calc(8px);padding:6px 6px 6px 2px}
-#dock[data-mode=mini-r]{right:8px}#dock[data-mode=mini-l]{left:8px}
-#dock[data-mode^=mini] .btn:not(.cur):not(.due):not(.teach):not(#dockOpen){display:none}
-#dock[data-mode^=mini] .grp:not(:has(.cur,.due,.teach)){display:none}
-#dock:not([data-mode^=mini]) #dockOpen{display:none}
-#dockOpen{min-width:36px;width:36px;padding:0;--bg:transparent;background:none}
-#dock[data-mode=mini-l] #dockOpen svg{transform:scaleX(-1)}
 .grip{border:0;background:none;padding:0;width:26px;height:44px;display:grid;place-items:center;cursor:grab;touch-action:none;flex:none}
 .grip svg{width:10px;height:22px;fill:var(--orchid)}
 #dock[data-mode=right] .grip,#dock[data-mode=left] .grip{width:44px;height:26px}
@@ -205,12 +231,40 @@ canvas.move{cursor:grab}
 #zones i[data-z=bottom]{left:6px;right:6px;bottom:6px;height:108px}
 #zones i[data-z=left]{left:6px;top:146px;bottom:124px;width:72px}
 #zones i[data-z=right]{right:6px;top:146px;bottom:124px;width:72px}
-#zones i[data-z=mini-l]{left:6px;top:6px;width:30%;height:128px}
-#zones i[data-z=mini-r]{right:6px;top:6px;width:30%;height:128px}
-#zones[data-on=bottom] [data-z=bottom],#zones[data-on=left] [data-z=left],#zones[data-on=right] [data-z=right],#zones[data-on=mini-l] [data-z=mini-l],#zones[data-on=mini-r] [data-z=mini-r]{background:rgba(134,193,163,.55);outline-style:solid;outline-width:3px}
+#zones[data-on=bottom] [data-z=bottom],#zones[data-on=left] [data-z=left],#zones[data-on=right] [data-z=right]{background:rgba(134,193,163,.55);outline-style:solid;outline-width:3px}
 .grp{display:flex;gap:6px}
 .lbl{font-size:calc(15px*var(--ts))}
-#step{min-width:54px;font-size:calc(15px*var(--ts));--bg:var(--grape);--flap:var(--mauve)}
+#step{min-width:54px;font-size:calc(15px*var(--ts));--bg:var(--grape);--flap:var(--mauve);--c:12px}
+/* The turn step is folded paper: its two corners on the side it opens to are folded in. Tap it and a strip of
+   choices unfolds panel by panel from that side; pick one and it folds back. */
+#step[data-dir=left]::before{clip-path:polygon(var(--c) 0,100% 0,100% 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c));background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to top right,transparent 50%,var(--flap) 50%) 0 100%/var(--c) var(--c) no-repeat,var(--bg)}
+#step[data-dir=right]::before{clip-path:polygon(0 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%);background:linear-gradient(to bottom left,transparent 50%,var(--flap) 50%) 100% 0/var(--c) var(--c) no-repeat,linear-gradient(to top left,transparent 50%,var(--flap) 50%) 100% 100%/var(--c) var(--c) no-repeat,var(--bg)}
+#step[data-dir=up]::before{clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,0 100%,0 var(--c));background:linear-gradient(to bottom right,transparent 50%,var(--flap) 50%) 0 0/var(--c) var(--c) no-repeat,linear-gradient(to bottom left,transparent 50%,var(--flap) 50%) 100% 0/var(--c) var(--c) no-repeat,var(--bg)}
+#step[aria-expanded=true]{--c:0px}
+.stepwrap{position:relative;display:inline-flex}
+/* folded away, the strip would lie on the button (nested panels turn a full 360°): hide it once folded */
+#stepPick{display:block;position:absolute;top:0;z-index:8;perspective:500px;pointer-events:none;visibility:hidden;transition:visibility 0s .42s}
+#stepPick.open{pointer-events:auto;visibility:visible;transition-delay:0s}
+#stepPick[data-dir=left]{right:100%}#stepPick[data-dir=right]{left:100%}#stepPick[data-dir=up]{top:auto;bottom:100%;left:0}
+.pk{display:block;position:absolute;top:0;width:48px;height:48px;transform-style:preserve-3d;transition:transform .2s cubic-bezier(.35,1.25,.5,1)}
+#stepPick>.pk{position:relative}
+#stepPick[data-dir=left] .pk{transform-origin:right center}#stepPick[data-dir=left] .pk .pk{right:100%}
+#stepPick[data-dir=right] .pk{transform-origin:left center}#stepPick[data-dir=right] .pk .pk{left:100%}
+#stepPick[data-dir=up] .pk{transform-origin:center bottom}#stepPick[data-dir=up] .pk .pk{top:auto;bottom:100%}
+#stepPick[data-dir=left]:not(.open) .pk{transform:rotateY(-180deg)}
+#stepPick[data-dir=right]:not(.open) .pk{transform:rotateY(180deg)}
+#stepPick[data-dir=up]:not(.open) .pk{transform:rotateX(-180deg)}
+#stepPick.open .l2{transition-delay:.08s}#stepPick.open .l3{transition-delay:.16s}
+#stepPick:not(.open) .l1{transition-delay:.16s}#stepPick:not(.open) .l2{transition-delay:.08s}
+.pk button{position:absolute;inset:0;border:0;padding:0;background:var(--grape);color:var(--cream);font:600 calc(15px*var(--ts)) var(--font);backface-visibility:hidden;box-shadow:inset 0 0 0 1px rgba(16,11,39,.35)}
+#stepPick[data-dir=left] .pk button{box-shadow:inset -2px 0 0 rgba(16,11,39,.45)}
+#stepPick[data-dir=right] .pk button{box-shadow:inset 2px 0 0 rgba(16,11,39,.45)}
+#stepPick[data-dir=up] .pk button{box-shadow:inset 0 -2px 0 rgba(16,11,39,.45)}
+.pk button.cur{background:var(--rose);color:var(--night)}
+.pk button{transition:background-color .12s,color .12s}
+@media (hover:hover){.pk button:not(.cur):hover{background:var(--mauve);color:var(--cream)}.pk button.cur:hover{background:var(--peach)}}
+.pk button:not(.cur):active{background:var(--mauve)}
+.pk button:focus-visible{outline:3px solid var(--mint);outline-offset:-4px}
 @media(max-width:430px){.lbl{display:none}#meter{gap:6px;padding:6px 10px 0}#meter>div{padding:5px 9px}#meter b{font-size:calc(16px*var(--ts))}.hud .title strong{font-size:calc(19px*var(--ts))}#dock[data-mode=bottom]{gap:5px;padding:8px 6px calc(10px + env(safe-area-inset-bottom))}#dock[data-mode=bottom] .grip{width:20px}#dock[data-mode=bottom] .grp{gap:5px}.grp{gap:5px}.btn{min-width:44px;padding:0 8px}#step{min-width:48px}}
 </style>
 </section>
@@ -220,7 +274,8 @@ canvas.move{cursor:grab}
 #settings{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(16,11,39,.7);padding:14px;overflow-y:auto}
 #settings .card{width:min(440px,100%);text-align:left;display:flex;flex-direction:column;gap:14px}
 #settings h2{margin:0;font-size:calc(26px*var(--ts));font-weight:700}
-#settings fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#settings fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#fontPreview{padding:10px 14px;margin-bottom:2px;background:var(--night);font-family:var(--font);font-size:calc(26px*var(--ts));font-weight:600;line-height:1.2;color:var(--cream)}
 #settings legend{font-size:calc(15px*var(--ts));color:var(--orchid);margin-bottom:6px;padding:0}
 .opts{display:flex;flex-direction:column;gap:6px}
 .opts.row{flex-direction:row}
@@ -235,15 +290,49 @@ canvas.move{cursor:grab}
 .sz b{font-family:inherit}
 .soundrow{display:flex;align-items:center;gap:10px;font-size:calc(16px*var(--ts));cursor:pointer}
 .soundrow input{width:22px;height:22px;accent-color:var(--rose)}
+#about{display:flex;flex-direction:column;gap:6px;font-size:calc(15px*var(--ts));line-height:1.45;max-height:62vh;overflow:auto}
+#about[hidden],#setMain[hidden]{display:none}
+#setMain{display:flex;flex-direction:column;gap:inherit}
+#about h3{margin:10px 0 0;font-size:calc(16px*var(--ts));color:var(--peach)}
+#about ul{margin:0;padding-left:20px}
+#about p{margin:0}
+#aboutBack,#aboutBtn{--bg:var(--grape);--flap:var(--mauve)}#aboutBack{margin-top:10px;flex:none}
 #setDone{--bg:var(--rose);--flap:var(--peach);color:var(--night);align-self:stretch}
 </style>
-<div id="settings" hidden><div class="cardwrap"><div class="card f4" role="dialog" aria-modal="true" aria-labelledby="setTitle">
-  <h2 id="setTitle">Settings</h2>
-  <fieldset><legend>Font</legend><div class="opts" id="fontOpts"></div></fieldset>
+<div id="settings" hidden><div class="cardwrap"><div class="card f4 fb" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <h2 id="setTitle">Settings</h2><button class="xclose" id="setClose" aria-label="Close settings">&times;</button>
+  <div id="setMain">
+  <fieldset><legend>Font</legend><div id="fontPreview">Fold, turn 45°, flip.</div><div class="opts" id="fontOpts"></div></fieldset>
   <fieldset><legend>Text size</legend><div class="opts row" id="sizeOpts"></div></fieldset>
   <label class="soundrow"><input type="checkbox" id="soundChk"> Sound effects</label>
   <button class="btn f4" id="dockReset">Put the tools back on the right</button>
+  <button class="btn f4" id="aboutBtn">About and credits</button>
   <button class="btn f4" id="setDone">Done</button>
+  </div>
+  <div id="about" hidden>
+    <p>Fold to fit: fold, turn and flip a sheet of paper until it fits the hole in the wall.</p>
+    <h3>Inspired by</h3>
+    <ul>
+      <li>ICFP Programming Contest 2016: Origami</li>
+      <li>ICFP Programming Contest 2021: Brain Wall</li>
+      <li>The traditional paper crane, tulip and other folds in the figure chapters</li>
+    </ul>
+    <h3>Colours</h3>
+    <ul><li>Wisteric 17 palette, from Lospec</li></ul>
+    <h3>Fonts</h3>
+    <ul>
+      <li>Atkinson Hyperlegible, by the Braille Institute</li>
+      <li>Fredoka, Chakra Petch, Nunito and Pixelify Sans</li>
+      <li>All served by Google Fonts under the SIL Open Font License</li>
+    </ul>
+    <h3>Code libraries</h3>
+    <ul>
+      <li>Clipper by Angus Johnson (JavaScript port clipper-lib): paper areas and outlines</li>
+      <li>canvas-confetti: the win celebration</li>
+      <li>jsPDF: freestyle PDF export</li>
+    </ul>
+    <button class="btn f4" id="aboutBack">Back to settings</button>
+  </div>
 </div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.min.js"></script>

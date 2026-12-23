@@ -8,6 +8,7 @@ Two chapters:
 
 - **Learning to fold:** eleven short puzzles about turning, flipping and folding, on sheets of different shapes. There's no text to read: the first time through, the game points at what to do next. The corner to fold and its landing spot pulse on the board, the button you need pulses, and an arrow shows the way into the hole. The "?" button still opens a written hint.
 - **Stepping stones:** five levels that each teach one origami move on its own: a triangle on its point, a flat top, an ear, a petal, corners folded across.
+- **Freestyle:** from the menu, a square with no hole and no fold limit. Choose a paper (or shuffle one), fold, then Export: a PDF whose first page is a postcard of your fold and whose next pages are step-by-step instructions, or a `.json` level file. The PDF carries the level inside it. Import either one (or paste a level code) to get a new level under "Your levels": the hole is your finished outline, and the fold limit is 10% over the folds you used, at least one more than zero.
 - **Folded figures:** single puzzles whose hole is the outline of a simple origami figure: a tulip, a dog, a cup and a cat. Fold a triangle, line it up over the hole, then fold the corners onto the hole's points. Each figure is printed like real origami paper, with a colour and pattern per side plus details such as eyes and a nose, so the finished fold looks like the animal or flower. The hole shows the finished figure faintly.
 - **The crane:** seven levels that follow the traditional paper crane: square base, kite folds, petal folds, narrowing the legs, neck and tail, head, wings. Each level starts where the last one ended. The next step is drawn like an origami diagram, with a caption, and the model is turned over between front and back folds just as in paper. The hole is the outline of the stage you're folding towards.
 
@@ -38,11 +39,13 @@ The tests replay a reference solution for every level and check that it fits exa
 - **Move:** drag the sheet. Corners and edge midpoints snap to the hole.
 - **Turn** by 45° (or 15° or 90°: tap the step button), and **flip** the sheet over. These are unlimited.
 - **Undo** steps back; the reset button restarts the level.
-- **Tool panel:** drag its dots to move it. It latches to the right (the default), the left, the bottom, or a top corner as a small panel showing just the current tool. Released elsewhere, it springs to the nearest of these. Its place is remembered separately for portrait and landscape.
+- **Tool panel:** drag its dots to move it. It latches to the right (the default), the left or the bottom. Released elsewhere, it springs to the nearest of these. Its place is remembered separately for portrait and landscape.
 - When the folds run out, the tool switches to Move. When the shape already matches the hole, Move pulses.
 - **Settings** has typeface (Atkinson Hyperlegible by default), text size, sound, and a button that puts the tools back on the right.
 
 Keys: F fold, M move, Q / E turn, S switch turn step, H / V flip, Z undo, R restart, Enter confirm a tapped fold, Esc cancel.
+
+View: the wheel or a two-finger pinch zooms, dragging the empty board (or two fingers) pans, arrow keys pan, + / - zoom, 0 fits the view again. Double-click or double-tap the board to switch between Fold and Move.
 
 ## Code
 

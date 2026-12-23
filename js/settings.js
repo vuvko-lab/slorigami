@@ -2,7 +2,7 @@
 import { isMuted, setMuted } from './audio.js';
 
 export const FONTS = [
-  { id: 'atkinson', name: 'Atkinson Hyperlegible', note: 'Made for low vision (default)', family: "'Atkinson Hyperlegible'", q: 'Atkinson+Hyperlegible:wght@400;700' },
+  { id: 'atkinson', name: 'Atkinson Hyperlegible', note: 'Made for low vision', family: "'Atkinson Hyperlegible'", q: 'Atkinson+Hyperlegible:wght@400;700' },
   { id: 'fredoka', name: 'Fredoka', note: 'Rounded and friendly', family: "'Fredoka'", q: 'Fredoka:wght@500;600;700' },
   { id: 'chakra', name: 'Chakra Petch', note: 'Cut corners, like the paper', family: "'Chakra Petch'", q: 'Chakra+Petch:wght@500;600;700' },
   { id: 'nunito', name: 'Nunito', note: 'Soft and easy to read', family: "'Nunito'", q: 'Nunito:wght@500;600;700' },
@@ -39,7 +39,7 @@ export function apply(next, onChange) {
 // Fill the settings dialog and wire it up.
 export function initSettings(dialog, { onChange, onSound }) {
   const $ = s => dialog.querySelector(s);
-  $('#fontOpts').innerHTML = FONTS.map(f => `<label class="opt f2"><input type="radio" name="font" value="${f.id}"><b style="font-family:${f.family},system-ui,sans-serif">Fold to fit</b><span>${f.name} · ${f.note}</span></label>`).join('');
+  $('#fontOpts').innerHTML = FONTS.map(f => `<label class="opt f2"><input type="radio" name="font" value="${f.id}"><b style="font-family:${f.family},system-ui,sans-serif">${f.name}</b></label>`).join('');
   $('#sizeOpts').innerHTML = SIZES.map(s => `<label class="opt f2 sz"><input type="radio" name="size" value="${s.v}"><b style="font-size:${Math.round(16 * s.v)}px">Aa</b><span>${s.name}</span></label>`).join('');
   const sync = () => {
     dialog.querySelectorAll('input[name=font]').forEach(i => { i.checked = i.value === cur.font; });
