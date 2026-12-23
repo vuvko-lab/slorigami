@@ -12,7 +12,7 @@
 <!-- Макет страницы itch и её же текст: между text и /text лежит то, что стоит в описании на itch. Только то, что умеет её редактор: фон картинкой, баннер, цвета, картинки в тексте -->
 <style>
   body { margin: 0; background: #dd9b86 url(img/bg.jpg) 50% 0 / 1920px auto repeat-y; color: #331541; font: 600 17px/1.5 Nunito, system-ui, sans-serif; }
-  img { height: auto; max-width: 100%; } main { max-width: 960px; margin: 0 auto; background: #fff3e6; } .banner { display: block; width: 100%; } .in { padding: 26px 48px 48px; }
+  img { height: auto; max-width: 100%; } .text-center { text-align: center; } main { max-width: 960px; margin: 0 auto; background: #fff3e6; } .banner { display: block; width: 100%; } .in { padding: 26px 48px 48px; }
   #run { position: relative; aspect-ratio: 1100 / 700; background: #100b27 url(img/s-free.jpg) center / cover; display: grid; place-items: center; } #run::before { content: ''; position: absolute; inset: 0; background: rgba(16, 11, 39, .6); } #run iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #100b27; }
   #run button { position: relative; border: 0; background: #b3324f; color: #ffeedd; font: 700 28px/1 Fredoka, Nunito, sans-serif; padding: 18px 36px 20px; cursor: pointer; clip-path: polygon(1% 0, 30% 5%, 57% 0, 81% 4%, 99% 0, calc(100% - 4px) 22%, calc(100% - 9px) 48%, calc(100% - 2px) 71%, 99% 100%, 74% 95%, 49% 100%, 23% 96%, 0 100%, 9px 78%, 4px 55%, 8px 25%); } #run button:hover, #run button:focus-visible { background: #d1476a; }
   p { margin: 0 0 14px; max-width: 66ch; } h2 { margin: 34px 0 12px; line-height: 0; } p:has(img) { max-width: none; } p > img { display: block; } a { color: #b3324f; } ul { margin: 0 0 16px; padding-left: 20px; } li { margin-bottom: 5px; max-width: 66ch; }
@@ -26,7 +26,7 @@
   <div class="in">
 <!-- text -->
 <p>Origami in the browser. Pull a corner of the sheet and it folds where you let go.</p>
-<p><img src="img/crane.gif" width="720" height="400" alt="A red square folds itself into a crane"></p>
+<p class="text-center"><img src="img/crane.gif" width="720" alt="A red square folds itself into a crane"></p>
 <h2><img src="img/h-free.png" height="46" alt="Free fold"></h2>
 <ul>
 <li>Fold anything. Six sheet shapes, 28 papers.</li>
