@@ -652,6 +652,7 @@ export function makeTable(canvas) {
     camera.updateMatrixWorld();   // toScreen верен ещё до первого кадра
   }
   function zoom(z) {   // до hint, ghost и dots: значки рисуются в размер нового вида
+    if (z) z.k = Math.min(z.k, camH() / (LAYER.near * 1.4));   // ближе ближней плоскости камеры стол пропадает; запас — на поднятую бумагу
     u = 1 / (z?.k ?? 1);
     if (JSON.stringify(z) === JSON.stringify(zoomAt)) return;
     zoomAt = z; placeCam(true);
