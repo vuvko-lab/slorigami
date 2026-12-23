@@ -20,7 +20,7 @@
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
   .loading > * { visibility: hidden !important; } .loading::before { content: 'Slorigami'; position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(52px, 11vw, 112px)/1 Tiny5, Nunito, sans-serif; color: var(--cream); text-shadow: 0 7px 0 var(--wine); }   /* модули ещё едут: вместо голой разметки — название */
   html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }   /* игра: протянул мышью — складка, а не выделенный текст */
-  button { font: inherit; cursor: pointer; color: inherit; } .btn, .row button, .lv { position: relative; }
+  button { font: inherit; cursor: pointer; color: inherit; } .btn, .row button, .lv, #choose button { position: relative; }
   [hidden] { display: none !important; }
   /* лоу-поли: углы срезаны, а не скруглены; тень — скос внутри (снаружи её срезал бы clip-path) */
   .btn, .sw, #choose button, .overlay .row button, #toast, #bubble, #goal, .card2, .lv, .lv canvas, #table, #shelfNote {
@@ -43,7 +43,7 @@
   :root { --g: 10px; --full: 1; --loud: 1; --room: calc((1 + var(--full) + var(--loud)) * (44px + var(--g)) - var(--g)); }
   :root:has(#corner [data-act=full][hidden]) { --full: 0; }
   #corner { position: fixed; z-index: 30; top: 8px; right: 12px; display: flex; gap: var(--g); }
-  #hud { display: flex; align-items: center; gap: 10px; margin-inline: min(0px, 538px - 50vw); }   /* на широком экране — до самых краёв, как на остальных */
+  #hud { display: flex; align-items: center; gap: 10px; margin-inline: min(0px, 550px - 50vw); }   /* на широком экране — до самых краёв, как на остальных */
   #hud .room { flex: none; width: var(--room); }
   #levelsScr > .back { position: absolute; top: 8px; left: 12px; }
   #hud .title { flex: 1; min-width: 0; line-height: 1.05; }
@@ -231,25 +231,25 @@
   #settings .btn { flex: none; }
   #about dl { display: grid; grid-template-columns: minmax(88px, 30%) 1fr; gap: 6px 12px; margin: 0; font-size: 15px; line-height: 1.5; } #about dt { font-weight: 700; } #about dd { margin: 0; min-width: 0; color: var(--cream); } #about h3:not(:first-child) { margin: 12px 0 2px; }
   #about a { color: var(--peach); font-weight: 700; text-underline-offset: 3px; } #about a:hover { color: var(--cream); } #about dd small { display: block; color: var(--orchid); font-size: 14px; } #about small a { color: inherit; font-weight: inherit; } #about a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
-  /* гладкий вид: см. look.js. #_ в :is() — только вес селектора: общее правило кнопок содержит #choose. Кнопки — обрывки бумаги, как заголовки
-     на странице игры: рваные бока, верх и низ чуть гуляют; --j — глубина разрыва, по кромке — светлый срез. Три рисунка по кругу */
+  /* гладкий вид: см. look.js. #_ в :is() — только вес селектора: общее правило кнопок содержит #choose. Кнопки — ровные
+     полоски бумаги со светлым срезом по кромке. Рваные — только четыре большие в главном меню, как заголовки на странице игры: мелкие рваные
+     рябят в глазах. --j — глубина разрыва, три рисунка по кругу */
   @property --c { syntax: '<length>'; inherits: true; initial-value: 0px; } @property --bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
   :root[data-look=smooth] { --title: 'Chakra Petch', Nunito, sans-serif; }
   :root[data-look=smooth] body { font-family: var(--title); font-weight: 400; }
   :root[data-look=smooth] :is(h1, h2, #hud b, .lv span, .btn, .overlay .row button, #shelfNote, #choose button, #shelfCard b, #bubble b, input, textarea) { font-family: var(--title); font-weight: 700 !important; letter-spacing: 0; }
   :root[data-look=smooth] .loading::before { font-family: var(--title); font-weight: 700; }
   :root[data-look=smooth] :is(.btn, .overlay .row button, #choose button, .lv, .opt) {
-    --bg: #4a2358; --j: 5px; isolation: isolate; border-radius: 0; box-shadow: none; transition: --bg .15s, transform .15s, clip-path .2s; background: color-mix(in srgb, var(--bg) 62%, #ffeedd);
-    clip-path: var(--tear); --tear: polygon(0 5%, 24% 0, 52% 4%, 78% 0, 100% 3%, calc(100% - var(--j)) 27%, calc(100% - var(--j) * .3) 45%, calc(100% - var(--j) * .9) 68%, 100% 97%, 71% 100%, 45% 96%, 20% 100%, 1% 97%, calc(var(--j) * .9) 74%, calc(var(--j) * .2) 52%, var(--j) 29%);
+    --bg: #4a2358; isolation: isolate; border-radius: 0; box-shadow: none; clip-path: none; transition: --bg .15s, transform .15s; background: color-mix(in srgb, var(--bg) 62%, #ffeedd);
   }
-  :root[data-look=smooth] :is(.btn, .overlay .row button, #choose button, .lv, .opt):nth-child(3n) { --tear: polygon(1% 0, 30% 4%, 57% 0, 81% 3%, 99% 0, calc(100% - var(--j) * .4) 22%, calc(100% - var(--j)) 48%, calc(100% - var(--j) * .2) 71%, 99% 100%, 74% 96%, 49% 100%, 23% 97%, 0 100%, var(--j) 78%, calc(var(--j) * .4) 55%, calc(var(--j) * .9) 25%); }
-  :root[data-look=smooth] :is(.btn, .overlay .row button, #choose button, .lv, .opt):nth-child(3n + 1) { --tear: polygon(0 2%, 19% 4%, 44% 0, 73% 4%, 100% 0, calc(100% - var(--j) * .9) 31%, calc(100% - var(--j) * .1) 54%, calc(100% - var(--j)) 79%, 100% 100%, 80% 97%, 55% 100%, 28% 96%, 0 99%, calc(var(--j) * .5) 70%, var(--j) 47%, calc(var(--j) * .1) 24%); }
-  :root[data-look=smooth] :is(.btn, .overlay .row button, #choose button, .lv, .opt)::before { content: ''; position: absolute; z-index: -1; inset: 1.5px 2px; background: var(--bg); clip-path: var(--tear); }
+  :root[data-look=smooth] #menu nav .btn, :root[data-look=smooth] #menu nav .btn::before { clip-path: var(--tear); } :root[data-look=smooth] #menu nav .btn { --tear: polygon(0 5%, 24% 0, 52% 4%, 78% 0, 100% 3%, calc(100% - var(--j)) 27%, calc(100% - var(--j) * .3) 45%, calc(100% - var(--j) * .9) 68%, 100% 97%, 71% 100%, 45% 96%, 20% 100%, 1% 97%, calc(var(--j) * .9) 74%, calc(var(--j) * .2) 52%, var(--j) 29%); }
+  :root[data-look=smooth] #menu nav .btn:nth-child(3n) { --tear: polygon(1% 0, 30% 4%, 57% 0, 81% 3%, 99% 0, calc(100% - var(--j) * .4) 22%, calc(100% - var(--j)) 48%, calc(100% - var(--j) * .2) 71%, 99% 100%, 74% 96%, 49% 100%, 23% 97%, 0 100%, var(--j) 78%, calc(var(--j) * .4) 55%, calc(var(--j) * .9) 25%); }
+  :root[data-look=smooth] #menu nav .btn:nth-child(3n + 1) { --tear: polygon(0 2%, 19% 4%, 44% 0, 73% 4%, 100% 0, calc(100% - var(--j) * .9) 31%, calc(100% - var(--j) * .1) 54%, calc(100% - var(--j)) 79%, 100% 100%, 80% 97%, 55% 100%, 28% 96%, 0 99%, calc(var(--j) * .5) 70%, var(--j) 47%, calc(var(--j) * .1) 24%); }
+  :root[data-look=smooth] :is(.btn, .overlay .row button, #choose button, .lv, .opt)::before { content: ''; position: absolute; z-index: -1; inset: 2px; background: var(--bg); }
   :root[data-look=smooth] :is(.card2 .btn, .pop .lv, #_ #_) { --bg: var(--grape); }
   :root[data-look=smooth] :is(.btn.primary, .overlay .row button.primary, .card2 .btn.primary, #_ #_) { --bg: #b3324f; color: #ffeedd; }
   :root[data-look=smooth] #dock .btn.on { --bg: var(--mint); color: var(--night); }
   :root[data-look=smooth] :is(#choose button, .opt) { --bg: var(--night); } :root[data-look=smooth] .opt:is(:has(:checked), #_) { --bg: #b3324f; color: #ffeedd; }
-  :root[data-look=smooth] :is(#hud .btn, #corner .btn, #dock [data-act=left], #dock [data-act=right], .btn.back, .btn.lang) { --j: 3px; }
   /* титул: четыре обрывка разного цвета, чуть вкривь */
   :root[data-look=smooth] #menu nav .btn { --j: 8px; color: #ffeedd; transform: rotate(var(--r)); } #menu nav .btn { --r: -1.4deg; } #menu nav .btn:nth-child(2) { --r: .9deg; } #menu nav .btn:nth-child(3) { --r: -.6deg; } #menu nav .btn:nth-child(4) { --r: 1.5deg; }
   :root[data-look=smooth] #menu nav [data-go=free] { --bg: #2e6b5e; } :root[data-look=smooth] #menu nav [data-go=net] { --bg: #2d4f7a; } :root[data-look=smooth] #menu nav [data-go=shelf] { --bg: #5b2c6f; }

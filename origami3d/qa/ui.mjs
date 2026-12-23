@@ -81,6 +81,7 @@ await shot(p, 'title', 1280, 800);
 await click(p, '[data-go=levels]'); await tick(p, 5);
 ok(`«Играть» — список: ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);
 ok('вещи на столе стоят, а не висят', await p.ev(`(async () => { const THREE = await import('three'), { deskOrigami } = await import('./desk.js'); return deskOrigami().every(g => g.children.every(o => Math.abs(new THREE.Box3().setFromObject(o, true).min.z) < 1e-3)); })()`));
+  ok('подложка кнопки не шире самой кнопки', await p.ev(`[...document.querySelectorAll('.btn, .row button, #choose button, .lv, .opt')].every(b => getComputedStyle(b).position !== 'static')`));
 ok('боя и лишних кнопок нет', await p.ev("!document.querySelector('[data-go=battle], #tools, #cards, #judge, #intro')"));
 await shot(p, 'menu', 1280, 800);
 
