@@ -3,7 +3,7 @@
 // "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --mute-audio --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &   # без звука: игра шуршит и щёлкает, а Кирилл рядом
 import { parallel } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS } from '../models.js';
 // проверки читают русские слова; английский — отдельно, в конце
-const U = 'http://127.0.0.1:8765/index.html?lang=ru'; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
+const U = `http://127.0.0.1:${process.env.PORT ?? 8765}/index.html?lang=ru`; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
 const tick = async (p, n = 30) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
 const mouse = (p, type, x, y, buttons = 0) => p.send('Input.dispatchMouseEvent', { type, x, y, button: buttons || type !== 'mouseMoved' ? 'left' : 'none', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
 const key = async (p, k) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k }); await tick(p, 2); };
@@ -76,7 +76,7 @@ let p;
 // меню: уровни Андрея и оригами, боя нет; звёзды с прошлых прогонов стёрты — «Играть» ведёт на первый уровень
 p = await open(U, 1280, 800); await p.ev("localStorage.removeItem('origami.stars')"); await p.close();
 p = await open(U, 1280, 800); await tick(p, 10);
-ok('титул: название и четыре кнопки — «Играть», «Свободно», «Интернет», «Полка»; журавлик складывается сам', (await p.ev("[...document.querySelectorAll('#menu nav .btn')].map(b => b.textContent).join()")) === 'Играть,Свободно,Интернет,Полка' && await p.ev("!!document.querySelector('#menu h1')?.textContent.trim()"));
+ok('титул: название и четыре кнопки — «Играть», «Песочница», Net, «Полка»; журавлик складывается сам', (await p.ev("[...document.querySelectorAll('#menu nav .btn')].map(b => b.textContent).join()")) === 'Играть,Песочница,Net,Полка' && await p.ev("!!document.querySelector('#menu h1')?.textContent.trim()"));
 await shot(p, 'title', 1280, 800);
 await click(p, '[data-go=levels]'); await tick(p, 5);
 ok(`«Играть» — список: ${LEVELS.length} уровней, первым — «Поверни»`, (await p.ev("[document.querySelectorAll('#levels .lv').length, document.querySelector('#levels .lv span').textContent].join()")) === `${LEVELS.length},Поверни`);

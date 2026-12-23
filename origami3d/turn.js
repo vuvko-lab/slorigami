@@ -6,7 +6,7 @@ import { smooth } from './look.js';
 const STRIP = 160, DEPTH = 1700;          // ширина полосы, перспектива (px)
 const time = n => 240 + n * 60;           // мс на весь ход: телефон (4 полосы) — 0,5 с, широкий экран (9) — 0,8 с
 const LEVEL = { menu: 0, levels: 1, net: 1, shelf: 1, free: 1, play: 2 };
-const PARTS = { menu: ['#app', '#menu'], levels: ['#levelsScr'], net: ['#netScr'], shelf: ['#shelf'], free: ['#app'], play: ['#app'] };
+const PARTS = { menu: ['#app', '#menu'], levels: ['#levelsScr'], net: ['#shelf'], shelf: ['#shelf'], free: ['#app'], play: ['#app'] };
 const $ = s => document.querySelector(s);
 let stop = null, after = [];
 

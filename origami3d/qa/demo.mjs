@@ -7,7 +7,7 @@
 import { open } from './cdp.mjs'; import { LEVELS } from '../models.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const OUT = process.argv[2]; mkdirSync(OUT, { recursive: true });
-const U = 'http://127.0.0.1:8765/index.html';
+const U = `http://127.0.0.1:${process.env.PORT ?? 8765}/index.html`;
 let p = await open(U, 1280, 720, 1.5);
 await p.ev("localStorage.clear(); localStorage.setItem('origami.paper', JSON.stringify('red'))"); await p.close();
 p = await open(U, 1280, 720, 1.5);

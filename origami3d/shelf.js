@@ -151,6 +151,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
     scrollTo = Math.min(scrollTo, maxScroll()); dirty = true;
   }
   const maxScroll = () => Math.max(0, (Math.ceil(items.length / cols) - 1) * ROW + top + 0.55 - H);
+  const fits = () => Math.min(24, cols * Math.max(1, Math.floor((H - top - 0.55) / ROW) + 1));   // сколько встаёт без прокрутки
   function fill() {   // фигурки видимых досок — на места, остальные — долой
     const a = Math.max(0, Math.floor((scroll - top) / ROW)) * cols, b = Math.min(items.length, (Math.floor((scroll + H) / ROW) + 2) * cols);
     for (const [i, { o, tag }] of live) if ((i < a || i >= b) && i !== held?.i) { figs.remove(o); tags.remove(tag); live.delete(i); }
@@ -240,9 +241,9 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
 
   return {
     show(list) { items = list; held = null; sel = -1; scroll = scrollTo = 0; paint(); paperT.needsUpdate = true; plates.clear(); layout(); fonts(); },   // вид, шрифт и язык могли смениться
-    resize: layout, tick, put, key, take, redraw: () => { dirty = true; },
+    fits, resize: layout, tick, put, key, take, redraw: () => { dirty = true; },
     geo: x => shape(figure(x)),
-    state: () => ({ held: held?.i ?? null, k: held?.k ?? 0, q: held?.q.toArray(), live: live.size, scroll, max: maxScroll(), cols }),
+    state: () => ({ held: held?.i ?? null, k: held?.k ?? 0, q: held?.q.toArray(), live: live.size, names: items.map(name), scroll, max: maxScroll(), cols }),
     screen(i) { const [x, z] = home(i), r = canvas.getBoundingClientRect(), v = new THREE.Vector3(x, 0, z + 0.35).project(camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
   };
 }

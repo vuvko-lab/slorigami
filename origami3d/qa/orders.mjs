@@ -4,7 +4,7 @@
 import { parallel } from './cdp.mjs';
 import { MODELS, LEVELS } from '../models.js';
 import { sheet, step, recipeGraph } from '../paper.js';
-const U = 'http://127.0.0.1:8765/index.html?lang=ru';
+const U = `http://127.0.0.1:${process.env.PORT ?? 8765}/index.html?lang=ru`;
 const tick = async (p, n = 30) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
 const mouse = (p, type, x, y, buttons = 0) => p.send('Input.dispatchMouseEvent', { type, x, y, button: buttons || type !== 'mouseMoved' ? 'left' : 'none', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
 const key = async (p, k) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k }); await tick(p, 2); };

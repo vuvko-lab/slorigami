@@ -1,7 +1,7 @@
 // Картинки для страницы джема — всё из самой игры: node page/shots.mjs (нужны сервер :8765 и Chrome :9333, как для qa/ui.mjs).
 // page/img/f-*.png — фигурки пиксельными вырезками, p-*.png — листы бумаги, s-*.png — снимки игры.
 import { parallel } from '../qa/cdp.mjs'; import { writeFileSync, mkdtempSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; import { MODELS } from '../models.js'; import { tmpdir } from 'node:os';
-const OUT = import.meta.dirname + '/img/', U = 'http://127.0.0.1:8765/index.html?lang=en';
+const OUT = import.meta.dirname + '/img/', U = `http://127.0.0.1:${process.env.PORT ?? 8765}/index.html?lang=en`;
 const tick = async (p, n) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
 const save = (f, url) => writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
 const shot = async (p, name) => { await new Promise(r => setTimeout(r, 450)); const s = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(OUT + name + '.png', Buffer.from(s.result.data, 'base64')); };

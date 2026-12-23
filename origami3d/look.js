@@ -70,13 +70,13 @@ export const settle = pop => running.get(pop)?.();   // оборвать на п
 
 // Шрифты гладкого вида — те же пять, что в «Fold to fit». Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito
 export const FONTS = [
-  { id: 'atkinson', name: 'Atkinson Hyperlegible' },   // этот и Nunito уже подключены в index.html
-  { id: 'fredoka', name: 'Fredoka', q: 'Fredoka:wght@400;700' },
+  { id: 'fredoka', name: 'Fredoka' },   // первый — по умолчанию; он и Nunito уже подключены в index.html
+  { id: 'atkinson', name: 'Atkinson Hyperlegible', q: 'Atkinson+Hyperlegible:wght@400;700' },
   { id: 'chakra', name: 'Chakra Petch', q: 'Chakra+Petch:wght@400;700' },
   { id: 'nunito', name: 'Nunito' },
   { id: 'pixel', name: 'Pixelify Sans', q: 'Pixelify+Sans:wght@400;700' },
 ];
-let cur = FONTS.find(f => f.id === read('origami.font')) ?? FONTS[0];
+let cur = FONTS.find(f => f.id === read('origami.face')) ?? FONTS[0];   // не origami.font: туда прошлые сборки сами записали Atkinson, выбора в нём не видно
 export const font = () => cur.id;
 export const familyOf = f => `'${f.name}', Nunito, sans-serif`;
 // для холста: подписи на полке и PDF
@@ -88,7 +88,7 @@ export function loadFont(f) {
   loaded.add(f.id); document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?family=${f.q}&display=swap` }));
 }
 export function setFont(id) {
-  cur = FONTS.find(f => f.id === id) ?? FONTS[0]; write('origami.font', cur.id);
+  if (id !== cur.id) { cur = FONTS.find(f => f.id === id) ?? FONTS[0]; write('origami.face', cur.id); }   // только выбор, не запуск
   if (smooth) loadFont(cur);
   root.style.setProperty('--title', familyOf(cur));
 }

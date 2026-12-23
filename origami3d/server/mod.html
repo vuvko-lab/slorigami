@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Net · модерация</title>
+<!-- Сервер — main.go, modRoutes; рисует фигурки модулями самой игры, поэтому открывается рядом с ней: /little-folds/mod/ -->
+<style>
+  body { margin: 0; padding: 16px; background: #100b27; color: #ffddcb; font: 16px/1.4 Nunito, system-ui, sans-serif; }
+  h1 { margin: 0 0 14px; font-size: 24px; } h1 small { font-weight: 400; font-size: 16px; color: #b37fa1; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  article { background: #331541; padding: 10px; } article.off { opacity: .45; } canvas { width: 100%; display: block; background: #53315a; } b, small { display: block; overflow-wrap: anywhere; } small { color: #b37fa1; }
+  button { width: 100%; min-height: 44px; margin-top: 8px; border: 0; background: #cd7a87; color: #100b27; font: inherit; font-weight: 700; cursor: pointer; } .off button { background: #86c1a3; } #more { max-width: 300px; }
+</style></head><body><h1>Net <small id="sum">загружаю…</small></h1><div id="list"></div><button id="more" hidden>Ещё</button>
+<script type="module">
+  import { stepsOf, piecesOf } from '../share.js'; import { sheet, step, ap } from '../paper.js'; import { paperById } from '../papers.js';
+  const $ = s => document.querySelector(s); let all = [], shown = 0;
+  function draw(c, d) {
+    const g = c.getContext('2d'), pp = paperById(d.paper), P = stepsOf(d).reduce(step, sheet(piecesOf(d))).facets.map(f => ({ l: f.layer, up: f.m[0] * f.m[3] - f.m[1] * f.m[2] > 0, q: f.poly.map(p => ap(f.m, p)) })).sort((a, b) => a.l - b.l);
+    const x = P.flatMap(f => f.q.map(p => p[0])), y = P.flatMap(f => f.q.map(p => p[1])), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), k = 200 / Math.max(x1 - x0, y1 - y0);
+    for (const f of P) { g.beginPath(); for (const p of f.q) g.lineTo(120 + (p[0] - (x0 + x1) / 2) * k, 120 - (p[1] - (y0 + y1) / 2) * k); g.closePath(); g.fillStyle = f.up ? pp.solid : pp.color; g.fill(); g.strokeStyle = 'rgba(16,11,39,.4)'; g.stroke(); }
+  }
+  function card(x) {
+    const el = document.createElement('article'), c = Object.assign(document.createElement('canvas'), { width: 240, height: 240 }), b = document.createElement('b'), s = document.createElement('small'), go = document.createElement('button');
+    b.textContent = x.data.name; s.textContent = `за ${x.likes}, против ${x.dis} · ${new Date(x.at).toLocaleString('ru', { dateStyle: 'short', timeStyle: 'short' })}`;
+    try { draw(c, x.data); } catch { s.textContent += ' · не складывается, в игре не видна'; }
+    const mark = () => { el.className = x.off ? 'off' : ''; go.textContent = x.off ? 'Вернуть' : 'Убрать'; }; mark();
+    go.onclick = async () => { go.disabled = true; try { const r = await fetch(x.id, { method: 'POST', body: JSON.stringify({ off: !x.off }) }); if (!r.ok) throw 0; x.off = !x.off; mark(); sum(); } catch { go.textContent = 'Не вышло, ещё раз'; } go.disabled = false; };
+    el.append(c, b, s, go); return el;
+  }
+  const sum = () => { $('#sum').textContent = `${all.length}, убрано ${all.filter(x => x.off).length}`; };
+  const more = () => { $('#list').append(...all.slice(shown, shown += 100).map(card)); $('#more').hidden = shown >= all.length; };
+  all = await (await fetch('list')).json(); all.sort((a, b) => (a.off ?? 0) - (b.off ?? 0) || b.dis - a.dis || b.at - a.at); sum(); more(); $('#more').onclick = more;   // спорные сверху, потом новые, убранные в конце
+</script></body></html>
