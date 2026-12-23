@@ -12,7 +12,8 @@ import { smooth, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
 import { turn as turnScreen, turned } from './turn.js';
 import * as net from './net.js';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName } from './share.js';
+import { unpack as unpackPose } from './soft.js';
 
 const $ = s => document.querySelector(s);
 // Каким шагом получен лист: из истории «Свободно» собирается рецепт, которым делятся (share.js)
@@ -720,6 +721,7 @@ tc.addEventListener('pointerup', ev => {
   redraw();
 });
 addEventListener('keydown', ev => {
+  if (mode === 'shelf' && !($('#take').hidden && $('#bring').hidden)) { if (ev.key === 'Escape') closeShelfPops(); return; }   // открыто окно — полка не слушает
   if (/^(SELECT|INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
   const k = ev.key.toLowerCase();
   if (mode === 'shelf' && (k === 'escape' ? shelf3d.put() : !(ev.target.closest?.('button') && k === 'enter') && shelf3d.key(k))) return ev.preventDefault();
@@ -777,7 +779,8 @@ const size = st => { const q = st.facets.flatMap(f => f.poly.map(p => ap(f.m, p)
 const rot = (R, p) => [R[0] * p[0] + R[1] * p[1], R[2] * p[0] + R[3] * p[1]];
 const mul = (R, m) => [R[0] * m[0] + R[1] * m[2], R[0] * m[1] + R[1] * m[3], R[2] * m[0] + R[3] * m[2], R[2] * m[1] + R[3] * m[3], ...rot(R, [m[4], m[5]])];   // поворот после аффинной грани
 function toast(html) {
-  const t = $('#toast'); t.innerHTML = html; t.classList.add('show'); t.classList.toggle('bad', html.includes('bad'));
+  const t = $('#toast'), over = !['play', 'free'].includes(mode), home = over ? document.body : $('#stage'); if (t.parentNode !== home) home.append(t);   // на столе — внизу стола, на других экранах — поверх них
+  t.classList.toggle('over', over); t.innerHTML = html; t.classList.add('show'); t.classList.toggle('bad', html.includes('bad'));
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
 }
 // Свой лист у каждого уровня (Кирилл, 22.12): бумага меняется от уровня к уровню, у моделей — под стать. Свои уровни — в
@@ -887,6 +890,7 @@ const nameOf = x => t(MODELS[x.id]?.name ?? x.name), cranes = () => shelf.filter
 // Тысяча журавликов (просьба Кирилла, 22.12): сложившему открывается почта
 const wish = () => (cranes() < 1000 ? '' : `${t('Раз уж ты сложил 1000 журавликов — напиши, бро. Вдруг смогу чем-нибудь помочь с желанием')}: <a href="mailto:contact@ratphoon.com">contact@ratphoon.com</a>`);
 function buildShelf() {
+  closeShelfPops(); $('#bringCode').placeholder = t('Код фигурки');
   $('#shelfNote').textContent = shelf.length ? t('Сложено: {0} · журавликов {1} из 1000', shelf.length, cranes()) : t('Пока пусто: сложи первую фигурку, и она встанет сюда');
   $('#wish').innerHTML = wish(); $('#wish').hidden = !wish();
   $('#shelfNote').title = t('Кто сложит тысячу журавликов, тому сбудется желание');
@@ -944,17 +948,16 @@ function save(name, blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const fileName = (d, ext) => `${d.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'origami'}.${ext}`;
-async function exportAs(kind) {
-  const d = shareData();
+async function exportAs(kind, d = shareData(), b = $('#io [data-act=pdf]')) {
   if (kind === 'json') return save(fileName(d, 'json'), new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
-  const b = $('#io [data-act=pdf]'), was = b.textContent;
+  const was = b.textContent;
   b.disabled = true; b.textContent = t('Делаю PDF…');
   try { save(fileName(d, 'pdf'), new Blob([await makePdf(d)], { type: 'application/pdf' })); } finally { b.disabled = false; b.textContent = was; }
 }
-function copyCode() {
-  const code = levelCode(shareData()), box = $('#ioOut'), fail = () => { box.hidden = false; box.value = code; box.select(); toast(t('Скопируй код из поля')); };
+function copyCode(d = shareData(), box = $('#ioOut')) {
+  const code = levelCode(d), fail = () => { box.hidden = false; box.value = code; box.select(); toast(t('Скопируй код из поля')); };
   if (!navigator.clipboard) return fail();
-  navigator.clipboard.writeText(code).then(() => toast(t('Код уровня скопирован')), fail);
+  navigator.clipboard.writeText(code).then(() => toast(t('Код скопирован')), fail);
 }
 // чужой уровень: шаги должны сложиться с листа, хоть один сгиб; ложится в меню последним и сразу открывается
 function importText(text) {
@@ -966,6 +969,30 @@ function importText(text) {
   go('play', LEVELS.indexOf(id));
   toast(t('«{0}» — в меню, последним уровнем', MODELS[id].name));
 }
+// ---------- полка: фигурку — файлом, кодом или PDF, и обратно ----------
+const heldLevel = () => shelfLevel(inHand, nameOf(inHand), inHand.id.startsWith('my') ? custom[inHand.id.slice(2) - 1] : null);
+function openTake() {
+  let d = null; try { d = heldLevel(); } catch { /* рецепта больше нет */ }
+  if (!d) return toast(t('От этой фигурки осталась только картинка'));
+  $('#takeOut').hidden = true; $('#take').hidden = false;
+}
+const closeShelfPops = () => { $('#take').hidden = $('#bring').hidden = true; };
+function toShelfFrom(texts) {
+  const ok = [];
+  for (const text of texts) try {
+    const x = { ...shelfRec(readLevel(text)), t: Math.max(Date.now(), (shelf[0]?.t ?? 0) + 1) };
+    x.name ||= t('Моя фигурка');
+    const f = figureOf(x); if (!f?.st) continue;
+    let fits = false; try { fits = x.pose && !!unpackPose(f.st, x.pose); } catch { /* поза битая — встанет в обычной */ }
+    if (!fits) delete x.pose;
+    shelf.unshift(x); ok.push(x);
+  } catch { /* не уровень или не складывается */ }
+  if (!ok.length) return toast(`<span class="bad">${t('Это не фигурка Slorigami')}</span>`);
+  saveShelf(); closeShelfPops(); $('#bringCode').value = ''; buildShelf(); sfx.win();
+  toast(ok.length === 1 ? t('«{0}» на полке', nameOf(ok[0])) : t('На полке новых: {0}', ok.length));
+}
+const readFiles = fs => Promise.all([...fs].map(f => f.text()));   // UTF-8: в .json русские подписи; метка в PDF — ASCII и так найдётся
+$('#bringFile').onchange = async ev => { const texts = await readFiles(ev.target.files); ev.target.value = ''; if (texts.length) toShelfFrom(texts); };
 // ---------- общие схемы (net.js): выложить своё, складывать чужое, «нравится» ----------
 const liked = new Set(store.get('origami.liked', [])), plain = s => String(s).replace(/[<>&"]/g, '');
 let netSort = 'top', netAsk = 0;
@@ -1015,7 +1042,7 @@ async function buildNet(from = 0) {
   $('#netMore').hidden = !r.more; $('#netMore').onclick = () => buildNet(from + r.list.length);
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-like], [data-link], [data-sort]'), d = b?.dataset; if (!d) return; sfx.tap(); if (d.like) like(d.like); else if (d.link) copyLink(d.link); else { netSort = d.sort; buildNet(); } });
-$('#ioFile').onchange = async () => { const f = $('#ioFile').files[0]; $('#ioFile').value = ''; if (f) importText(new TextDecoder('latin1').decode(await f.arrayBuffer())); };
+$('#ioFile').onchange = async () => { const f = $('#ioFile').files[0]; $('#ioFile').value = ''; if (f) importText(await f.text()); };
 // PDF-инструкция: обложка с готовой фигуркой, потом шаги по шесть на лист — лист до шага, линия сгиба (долина —
 // штрих, гора — штрих-пунктир), кольцо «где взять» и стрелка «куда положить». Уровень едет внутри (share.pdf).
 const PW = 1240, PH = 1754;   // A4 при 150 dpi
@@ -1059,7 +1086,7 @@ async function makePdf(data) {
   g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Slorigami · оригами'), PW / 2, 228);
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
-  g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(SHEETS[data.sheet ?? 'square'].name).toLowerCase()), PW / 2, 1320);
+  g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(sheetName(data.sheet)).toLowerCase()), PW / 2, 1320);
   g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Slorigami → «Интернет» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
@@ -1086,6 +1113,8 @@ const act = {
   sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), settings: () => settings.open(), lang: () => { setLang(lang === 'en' ? 'ru' : 'en'); relang(); }, doFold: foldPicked,
   share: openShare, publish, mine: () => { go('free'); if (desk.n) openShare(); else toast(t('Сложи фигурку и нажми «Готово»')); }, pdf: () => exportAs('pdf'), json: () => exportAs('json'), code: copyCode, openFile: () => $('#ioFile').click(),
   paste: () => importText($('#ioCode').value), ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, putBack: () => shelf3d.put(),
+  take: openTake, takePdf: () => exportAs('pdf', heldLevel(), $('#take [data-act=takePdf]')), takeJson: () => exportAs('json', heldLevel()), takeCode: () => copyCode(heldLevel(), $('#takeOut')),
+  bring: () => { $('#bring').hidden = false; }, bringOpen: () => $('#bringFile').click(), bringPaste: () => toShelfFrom([$('#bringCode').value]), shelfClose: closeShelfPops,
 };
 const markSound = () => { for (const b of document.querySelectorAll('[data-act="sound"]')) { b.classList.toggle('off', !sfx.on); b.setAttribute('aria-pressed', String(sfx.on)); } };
 markSound();

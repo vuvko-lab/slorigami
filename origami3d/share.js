@@ -3,7 +3,7 @@
 // Без DOM: проверяется в node (share.test.js).
 import { MODELS, SHEETS } from './models.js';
 import { turn, SYM, sheet, step, openings } from './paper.js';
-const FORMAT = 'shape-up-fold', MARK = 'SHAPE-UP-FOLD ';
+const FORMAT = 'shape-up-fold', MARK = 'SHAPE-UP-FOLD ', OWN = new Set(Object.keys(MODELS));   // OWN — модели игры; свои уровни (my1…) добавляются позже и у другого их нет
 
 // Составной шаг (расплющить, лепесток) выбирает куски бумаги функцией sel, в JSON она не едет. Такой шаг пишется
 // ссылкой на шаг рецепта и поворот { ref: [модель, шаг, g, gs] }: turn отдаёт его из кэша тем же объектом, поэтому
@@ -23,7 +23,8 @@ function unpack(s) {
   return turn(m, SYM[g], SYM[gs]);
 }
 // шаги уровня, которыми складывают (paper.step): ссылки — обратно в шаги рецептов
-export const piecesOf = ({ sheet: id = 'square' }) => { if (!Object.hasOwn(SHEETS, id)) throw new Error('not a level'); return SHEETS[id].pieces; };
+// sheet: '@шапка' — лист модели, которого нет среди SHEETS
+export const piecesOf = ({ sheet: id = 'square' }) => { if (String(id)[0] === '@' && OWN.has(id.slice(1))) return MODELS[id.slice(1)].paper; if (!Object.hasOwn(SHEETS, id)) throw new Error('not a level'); return SHEETS[id].pieces; };
 export function stepsOf(data) {
   let st = sheet(piecesOf(data));
   return data.steps.map(x => {
@@ -36,11 +37,35 @@ export function stepsOf(data) {
 // sheet — форма листа (SHEETS); квадрат не пишется
 export const levelData = (name, paper, steps, sheet = 'square') => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, ...(sheet !== 'square' && { sheet }), steps });
 
+// Фигурка с полки ⇄ тот же файл уровня плюс shelf: чья это модель, углы складок и поза. Запись без рецепта — модель
+// игры (шаги из MODELS) или свой уровень (own — его данные). Одна картинка (старые записи) — null.
+const modelLevel = (id, name, paper) => {
+  const M = MODELS[id], s = !M.paper ? 'square' : Object.keys(SHEETS).find(k => JSON.stringify(SHEETS[k].pieces) === JSON.stringify(M.paper)) ?? '@' + id;
+  return levelData(name, paper, [...(M.pre ?? []), ...M.steps].map(pack), s);
+};
+// имя листа для подписи в PDF
+const RECT = { hat: 'Прямоугольник 3 : 4', popper: 'Лист A4', frog: 'Прямоугольник 1 : 2' };
+export const sheetName = (s = 'square') => SHEETS[s]?.name ?? RECT[s.slice(1)] ?? 'Квадрат';
+export function shelfLevel(x, name, own) {
+  const known = OWN.has(x.id) && !MODELS[x.id].hole;
+  const data = x.fold ? levelData(name, x.paper, x.fold.steps, x.fold.sheet) : known ? modelLevel(x.id, name, x.paper) : own ? levelData(name, x.paper, own.steps, own.sheet) : null;
+  return data && { ...data, shelf: { ...(known && { id: x.id }), ...(x.fold && { ang: x.fold.ang }), ...(x.pose && { pose: x.pose }) } };
+}
+// обратно в запись; обычный уровень тоже встаёт. Файл чужой: имя модели берём, только если шаги и правда её
+export function shelfRec(data) {
+  const steps = stepsOf(data), n = steps.reduce(step, sheet(piecesOf(data))).folds.length, { id, ang, pose } = data.shelf ?? {};
+  if (!steps.some(s => !s.flip && !s.open)) throw new Error('not a level');
+  const known = typeof id === 'string' && OWN.has(id) && !MODELS[id].hole, whole = known && !ang && JSON.stringify(modelLevel(id, '', '').steps) === JSON.stringify(data.steps);
+  return { id: known && (whole || ang) ? id : 'free', name: String(data.name ?? '').replace(/[<>&"]/g, '').slice(0, 40), paper: String(data.paper),
+    ...(!whole && { fold: { ...(data.sheet && data.sheet !== 'square' && { sheet: data.sheet }), steps: data.steps, ang: Array.from({ length: n }, (_, i) => (Number.isFinite(ang?.[i]) ? ang[i] : null)) } }),
+    ...(typeof pose === 'string' && { pose }) };
+}
+
 const b64 = s => { const b = new TextEncoder().encode(s); let r = ''; for (const c of b) r += String.fromCharCode(c); return btoa(r); };
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
 export const levelCode = data => MARK + b64(JSON.stringify(data));
 
-// Уровень из текста: код, JSON-файл или PDF (прочитанный как latin1) — код ищется по метке, иначе весь текст — JSON
+// Уровень из текста: код, JSON-файл или PDF (прочитанный как текст) — код ищется по метке, иначе весь текст — JSON
 export function readLevel(text) {
   const k = text.lastIndexOf(MARK), m = k >= 0 && text.slice(k + MARK.length).match(/^[A-Za-z0-9+/=]+/);
   let data = null;

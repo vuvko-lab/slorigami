@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName } from './share.js';
 import { sheet, step, turn, SYM, shapeKey } from './paper.js';
 import { MODELS, SHEETS } from './models.js';
 
@@ -17,6 +17,7 @@ test('PDF: страницы по ссылкам xref на месте, урове
   const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), bytes = pdf([{ jpeg, w: 10, h: 14 }, { jpeg, w: 10, h: 14 }], levelCode(data));
   const text = new TextDecoder('latin1').decode(bytes);
   assert.match(text, /^%PDF-1\.4\n/);
+  assert.deepEqual(readLevel(new TextDecoder().decode(bytes)), data);   // так файл читает игра
   assert.match(text, /\/Count 2 /);
   const xref = +text.match(/startxref\n(\d+)/)[1];
   assert.equal(text.slice(xref, xref + 4), 'xref');
@@ -60,4 +61,26 @@ test('форма листа: у всех площадь 2, едет в уров�
     assert.deepEqual(piecesOf(data), s.pieces, id); assert.equal(stepsOf(data).length, 1);
   }
   assert.throws(() => piecesOf({ sheet: 'constructor' }));
+});
+
+test('полка: каждая модель игры уезжает файлом и встаёт обратно той же, и открывается уровнем', () => {
+  for (const id in MODELS) {
+    const M = MODELS[id]; if (M.hole || M.stage) continue;
+    const x = { id, name: M.name, paper: 'red', t: 1, pose: '1.AA==' }, d = readLevel(levelCode(shelfLevel(x, 'Моя')));
+    const { name, ...r } = shelfRec(d); assert.deepEqual(r, { id, paper: 'red', pose: '1.AA==' }, id);
+    const a = stepsOf(d).reduce(step, sheet(piecesOf(d))), b = [...(M.pre ?? []), ...M.steps].reduce(step, sheet(M.paper));
+    assert.equal(shapeKey(a), shapeKey(b), id); assert.ok(sheetName(d.sheet), id);
+  }
+});
+
+test('полка: своя фигурка — с углами и листом; обычный уровень встаёт тоже; чужому имени модели без её шагов не верим', () => {
+  const s = MODELS.dog.steps.slice(0, 2), n = s.reduce(step, sheet()).folds.length, fold = { steps: s, ang: Array.from({ length: n }, (_, i) => (i ? 1.2 : null)) };
+  const x = { id: 'free', name: 'Угол', paper: 'red', fold };
+  assert.deepEqual(shelfRec(readLevel(levelCode(shelfLevel(x, x.name)))), x);
+  assert.deepEqual(shelfRec(data).fold.ang.every(a => a === null), true);
+  const fake = { ...levelData('<b>Я</b>', 'red', s), shelf: { id: 'crane', pose: 5 } }, r = shelfRec(fake);
+  assert.equal(r.id, 'free'); assert.equal(r.name, 'bЯ/b'); assert.equal('pose' in r, false);
+  assert.throws(() => shelfRec(levelData('a', 'red', [{ flip: true }])));
+  assert.equal(shelfLevel({ id: 'free', name: 'x', paper: 'red', img: 'data:' }, 'x'), null);
+  assert.ok(shelfRec(shelfLevel({ id: 'my1', paper: 'red' }, 'Своя', data)).fold);
 });
