@@ -582,15 +582,15 @@ const SIDES = [[0, 1], [0, -1], [-1, 0], [1, 0]];   // верх, низ, лев�
 const FORMS = [['верхний', 'нижний', 'левый', 'правый'], ['верхнее', 'нижнее', 'левое', 'правое'], ['верхнему', 'нижнему', 'левому', 'правому'],
   ['вверх', 'вниз', 'влево', 'вправо'], ['верх', 'низ', 'левый край', 'правый край'], ['верху', 'низу', 'левому краю', 'правому краю'],
   ['top', 'bottom', 'left', 'right'], ['up', 'down', 'left', 'right'],
-  ['superior', 'inferior', 'izquierda', 'derecha'], ['superior', 'inferior', 'izquierdo', 'derecho'], ['arriba', 'abajo', 'a la izquierda', 'a la derecha']];   // английский (i18n): left/right — «какой», «куда» — up/down
+  ['superior', 'inferior', 'izquierda', 'derecha'], ['superior', 'inferior', 'izquierdo', 'derecho'], ['arriba', 'abajo', 'a la izquierda', 'a la derecha'], ['上', '下', '左', '右']];   // английский (i18n): left/right — «какой», «куда» — up/down
 export function sayTurned(text, k) {
-  return text.replace(/[A-Za-zА-Яа-яЁё]+/g, w => {
+  return text.replace(/[A-Za-zА-Яа-яЁё]+|[上下左右]/g, w => {
     const lw = w.toLowerCase(), row = FORMS.find(r => r.includes(lw));
     if (!row) return w;
     const d = SIDES[row.indexOf(lw)], v = [k[0] * d[0] + k[1] * d[1], k[2] * d[0] + k[3] * d[1]];
     const out = row[SIDES.findIndex(e => Math.abs(e[0] - v[0]) + Math.abs(e[1] - v[1]) < 1e-6)];
     return w[0] === w[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
-  });
+  }).replace(/([上下])([左右])/g, '$2$1');   // угол по-японски — 左上, а не 上左
 }
 
 // Гора с перевёрнутого листа — долина с этой стороны: «задний» становится «передним», «назад» — куда идёт угол (в

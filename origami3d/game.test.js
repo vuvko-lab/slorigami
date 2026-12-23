@@ -343,13 +343,17 @@ test('допуск: сложенное верно к соседней точке
   }
 });
 
-test('словари: испанский закрывает те же строки, подстановки целы, стороны после поворота согласованы', () => {
-  assert.deepEqual(Object.keys(DICT.es).sort(), Object.keys(DICT.en).sort());
-  for (const [k, v] of Object.entries(DICT.es)) assert.deepEqual((v.match(/\{\d\}/g) ?? []).sort(), (k.match(/\{\d\}/g) ?? []).sort(), k);
-  const bad = [], K = [[0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0]];
-  for (const m of Object.values(MODELS)) for (const s of m.steps) for (const ru of [s.say, s.mountain && sayFlipped(s)]) if (ru) {
-    if (!DICT.es[ru]) { bad.push('нет: ' + ru); continue; }
-    for (const k of K) { const v = sayTurned(DICT.es[ru], k); if (/hacia a la|\ba a la|a la (superior|inferior) (superior|inferior)|(esquina|orilla|punta|solapa|oreja|ala|pata|mitad|tira) (izquierdo|derecho)|(cuerno) (izquierda|derecha)/i.test(v)) bad.push(v); }
+test('словари: испанский и японский закрывают те же строки, подстановки целы, стороны после поворота согласованы', () => {
+  const K = [[0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0]], bad = [];
+  const wrong = { es: /hacia a la|\ba a la|a la (superior|inferior) (superior|inferior)|(esquina|orilla|punta|solapa|oreja|ala|pata|mitad|tira) (izquierdo|derecho)|(cuerno) (izquierda|derecha)/i, ja: /[上下][左右]|[上下左右](げ|が|手)|[А-Яа-яё]/ };
+  for (const l of ['es', 'ja']) {
+    assert.deepEqual(Object.keys(DICT[l]).sort(), Object.keys(DICT.en).sort());
+    for (const [k, v] of Object.entries(DICT[l])) assert.deepEqual((v.match(/\{\d\}/g) ?? []).sort(), (k.match(/\{\d\}/g) ?? []).sort(), k);
+    for (const m of Object.values(MODELS)) for (const s of m.steps) for (const ru of [s.say, s.mountain && sayFlipped(s)]) if (ru) {
+      if (!DICT[l][ru]) { bad.push(`нет ${l}: ${ru}`); continue; }
+      for (const k of K) { const v = sayTurned(DICT[l][ru], k); if (wrong[l].test(v)) bad.push(v); }
+    }
   }
   assert.deepEqual([...new Set(bad)], []);
+  assert.equal(sayTurned(DICT.ja['Левый верхний угол к середине'], [0, -1, 1, 0]), '左下の角を中央へ');
 });

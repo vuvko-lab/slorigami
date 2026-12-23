@@ -1,4 +1,4 @@
-MUSIC - "Origami Lo-Fi", background loop for Shape Up (music.mp3 / loop.mp3)
+MUSIC - "Origami Lo-Fi", background loop for Slorigami (music.mp3 / loop.mp3)
 
 Original melody, harmony and arrangement: made for this game with Claude (Anthropic), written and rendered as Python code.
 Final recording: generated with Suno (Pro plan) from that original track; stems re-edited into a seamless loop.

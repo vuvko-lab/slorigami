@@ -6,7 +6,7 @@ import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets,
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
-import { t, plural, next, setLang, translate } from './i18n.js';
+import { t, plural, lang, next, setLang, translate } from './i18n.js';
 import { makeShelf } from './shelf.js';
 import { smooth, hang, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
@@ -1162,9 +1162,9 @@ function marks(g, st, s, P) {
     g.beginPath(); g.moveTo(...B); for (const da of [-0.4, 0.4]) g.lineTo(B[0] - 22 * Math.cos(e + da), B[1] - 22 * Math.sin(e + da)); g.fill();
   }
 }
-function textIn(g, s, x, y, w, lh) {   // по словам в ширину w
-  let line = '';
-  for (const word of s.split(' ')) { const next = line ? `${line} ${word}` : word; if (line && g.measureText(next).width > w) { g.fillText(line, x, y); y += lh; line = word; } else line = next; }
+function textIn(g, s, x, y, w, lh) {   // по словам в ширину w; по-японски — по знакам, запятая и точка строку не начинают
+  const ja = lang === 'ja'; let line = '';
+  for (const word of ja ? s.match(/.[、。：」）]*/gu) : s.split(' ')) { const next = line ? line + (ja ? '' : ' ') + word : word; if (line && g.measureText(next).width > w) { g.fillText(line, x, y); y += lh; line = word; } else line = next; }
   g.fillText(line, x, y);
 }
 async function makePdf(data) {

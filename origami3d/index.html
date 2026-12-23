@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js",
-  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./look.js": "./look.js?v=dev", "./turn.js": "./turn.js?v=dev", "./desk.js": "./desk.js?v=dev", "./settings.js": "./settings.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./es.js": "./es.js?v=dev", "./ja.js": "./ja.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./look.js": "./look.js?v=dev", "./turn.js": "./turn.js?v=dev", "./desk.js": "./desk.js?v=dev", "./settings.js": "./settings.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
 <!-- всё разом, а не лесенкой: модуль за модулем игра открывалась 3 с -->
 <link rel="modulepreload" href="./look.js?v=dev"><link rel="modulepreload" href="./vendor/three.min.js"><link rel="modulepreload" href="./vendor/OrbitControls.js">
 <link rel="modulepreload" href="./main.js?v=dev"><link rel="modulepreload" href="./table.js?v=dev"><link rel="modulepreload" href="./paper.js?v=dev"><link rel="modulepreload" href="./sim.js?v=dev"><link rel="modulepreload" href="./models.js?v=dev"><link rel="modulepreload" href="./papers.js?v=dev"><link rel="modulepreload" href="./audio.js?v=dev"><link rel="modulepreload" href="./i18n.js?v=dev"><link rel="modulepreload" href="./share.js?v=dev"><link rel="modulepreload" href="./net.js?v=dev"><link rel="modulepreload" href="./shelf.js?v=dev"><link rel="modulepreload" href="./soft.js?v=dev"><link rel="modulepreload" href="./poses.js?v=dev">
@@ -152,6 +152,7 @@
   .lv canvas { grid-row: span 3; width: 52px; height: 52px; background: var(--grape); }
   .lv small { color: var(--orchid); font-size: 12px; }
   .lv span { font-size: 17px; line-height: 1.1; color: var(--cream); font-weight: 700; }
+  :lang(ja) { word-break: auto-phrase; }   /* строка рвётся между словами, где браузер это умеет */
   .lv i { font-style: normal; color: #ffd36b; letter-spacing: 1px; font-size: 14px; }
   .lv i u { text-decoration: none; color: var(--grape); }
   .lv.net { display: block; padding: 8px; position: relative; } .lv.net .open { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; cursor: pointer; } .lv.net canvas { width: 100%; height: auto; }
@@ -273,7 +274,7 @@
   @keyframes dimIn { from { background-color: transparent; } }
   :root[data-look=smooth] #bubble { background: linear-gradient(to bottom right, transparent 50%, var(--peach) 50%) 0 0 / var(--c) var(--c) no-repeat, linear-gradient(to top left, transparent 50%, var(--peach) 50%) 100% 100% / var(--c) var(--c) no-repeat, var(--cream); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
   @media (max-width: 760px) { #shelfCard .row { flex-wrap: nowrap; gap: 6px; } #shelf #shelfCard .row button { padding: 0 9px; min-width: 40px; font-size: clamp(12px, 3.7vw, 15px); white-space: nowrap; } }
-  :root[data-look=smooth] .lv span { font-size: 16px; } @media (max-height: 480px), (max-width: 760px) { :root[data-look=smooth] .lv span { font-size: 14.5px; } } :root[data-look=smooth] #hud b { font-size: 20px; }
+  :root[data-look=smooth] .lv span { font-size: 16px; } :root[lang=ja][data-look] .lv span { font-size: 13px; letter-spacing: 0; } @media (max-height: 480px), (max-width: 760px) { :root[data-look=smooth] .lv span { font-size: 14.5px; } } :root[data-look=smooth] #hud b { font-size: 20px; }
   :root[data-look=smooth][lang=ru] .lv { grid-template-columns: 44px 1fr; column-gap: 8px; padding: 8px; } :root[lang=ru] .lv canvas { width: 44px; height: 44px; } :root[data-look=smooth][lang=ru] .lv span { font-size: 13.5px; }   /* «Истребитель» */
   :root[data-look=smooth] .overlay h1 { font-family: var(--title); font-weight: 700 !important; letter-spacing: -.01em; }
   :root[data-look=smooth] #menu h1 { font-size: clamp(48px, 9.5vw, 96px); animation: none; }

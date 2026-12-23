@@ -1,7 +1,8 @@
-// Язык интерфейса (разбор критика, п. 9): ?lang=en|es|ru → выбор в меню → язык браузера (другой — английский).
+// Язык интерфейса (разбор критика, п. 9): ?lang=en|es|ja|ru → выбор в меню → язык браузера (другой — английский).
 // Строки в коде — русские, они же ключи словаря; t() отдаёт перевод, {0}, {1} — подстановки.
 import ES from './es.js';
-const pick = v => (['ru', 'en', 'es'].includes(v) ? v : null);
+import JA from './ja.js';
+const pick = v => (['ru', 'en', 'es', 'ja'].includes(v) ? v : null);
 const saved = (() => { try { return localStorage.getItem('origami.lang'); } catch { return null; } })();
 export let lang = pick(new URLSearchParams(globalThis.location?.search).get('lang')) ?? pick(saved) ?? pick((globalThis.navigator?.language ?? '').slice(0, 2).toLowerCase()) ?? 'en';
 export function setLang(v) {   // без перезагрузки; то, что рисует main.js, он обновляет сам (relang)
@@ -10,7 +11,7 @@ export function setLang(v) {   // без перезагрузки; то, что 
   try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u); } } catch { /* адрес менять нельзя */ }
   translate();
 }
-export const next = () => ({ en: 'es', es: 'ru', ru: 'en' })[lang];   // кнопка на титуле листает языки
+export const next = () => ({ en: 'es', es: 'ja', ja: 'ru', ru: 'en' })[lang];   // кнопка на титуле листает языки
 
 export const t = (s, ...a) => String(DICT[lang]?.[s] || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
 export const plural = (n, one, few, many) => (lang !== 'ru' ? t(n === 1 ? one : many)
@@ -233,4 +234,4 @@ const EN = {
   'В Японии парой бумажных бабочек украшают бутылки сакэ на свадьбе': 'In Japan, a pair of paper butterflies decorates sake bottles at weddings',
   'Богомол умеет смотреть через плечо — среди насекомых это редкость': 'A mantis can look over its shoulder, which is rare for an insect',
 };
-export const DICT = { en: EN, es: ES };
+export const DICT = { en: EN, es: ES, ja: JA };
