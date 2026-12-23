@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, overlap, covers, shapeKey } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
@@ -12,7 +12,7 @@ import { smooth, hang, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
 import { turn as turnScreen, turned } from './turn.js';
 import * as net from './net.js';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, ownOf, foldLines, halfway, netMoves } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, ownOf, foldLines, halfway, netMoves, describe } from './share.js';
 import { unpack as unpackPose } from './soft.js';
 
 const $ = s => document.querySelector(s);
@@ -120,10 +120,8 @@ function hintAt() {
   return id ? { id, i: posOn(id), s: s?.open ? null : s, full: !desk.id || desk.hint === 2 } : null;
 }
 // Насколько фигурка повёрнута на столе против рецепта: финал разворачивает её к нам, как задумано в модели.
-function spin(id, st) {
-  const k = unturn(track(id, st)?.g ?? SYM[0]);
-  return k[0] * k[3] - k[1] * k[2] > 0 ? Math.atan2(k[2], k[0]) : Math.atan2(-k[2], -k[0]);
-}
+const spinOf = g => { const k = unturn(g); return k[0] * k[3] - k[1] * k[2] > 0 ? Math.atan2(k[2], k[0]) : Math.atan2(-k[2], -k[0]); };
+const spin = (id, st) => spinOf(track(id, st)?.g ?? SYM[0]);
 // ---------- поделка на столе: сдвиг, поворот, дырка ----------
 const onTab = (p, T = desk.T) => { const c = Math.cos(T.a), s = Math.sin(T.a); return [c * p[0] - s * p[1] + T.x, s * p[0] + c * p[1] + T.y]; };
 const polysOf = (st, T = desk.T) => st.facets.map(f => f.poly.map(p => onTab(ap(f.m, p), T)));
@@ -615,6 +613,11 @@ function overPaper(ev) {
 }
 // решаем при нажатии, до OrbitControls (он слушает сам холст): на тачскрине наведения не бывает
 let downAt = null;   // нажали по пустому столу: отпустили там же — это лист на столе (newSheet), а не поворот вида
+// Встроенный браузер (Telegram на iPhone) — окно, которое закрывают, потянув вниз: лист тащат к дырке, а едет всё окно.
+// touch-action от этого не спасает, поэтому касания стола и полки гасим сами; кнопкам нужен click — у них только сдвиг
+const still = ev => { if (ev.cancelable && !ev.target.closest('.pop, input, textarea')) ev.preventDefault(); };   // окна со списками листаются
+for (const id of ['#table', '#shelfCv']) for (const e of ['touchstart', 'touchmove']) $(id).addEventListener(e, still, { passive: false });
+for (const id of ['#app', '#shelfCard']) $(id).addEventListener('touchmove', still, { passive: false });
 $('#stage').addEventListener('pointerdown', ev => { if (ev.target !== tc || !ev.isPrimary) return; const on = overPaper(ev); downAt = on || desk.pick ? null : [ev.clientX, ev.clientY]; table.leftRotates(!on); }, true);
 // второй палец или прерванный жест: сгиб отменяется, лист лежит как лежал
 // отпустил — фигурка так и стоит; на уровне она уже на полке, поза уходит в её запись
@@ -777,7 +780,31 @@ addEventListener('keydown', ev => {
 // У фигур Андрея вместо модели — дырка в пенке, в которую лист должен лечь.
 // Лист в 2D, как на схеме: грани по слоям, ровная сторона и узор бумаги идут по граням; целиком в рамку [x, y, w, h]
 // (span — не крупнее листа такого размера). Отдаёт P — точка листа → холст — и масштаб k. flat — силуэтом, как дырка.
-function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [], scale = 0, at = null } = {}) {   // scale — свой масштаб вместо «во весь ящик», at — и место: [k, ox, oy]
+// Стопка, как её рисуют в книгах: нижние слои чуть выглядывают. Верхние стоят на месте (по ним линии и стрелки), у каждого слоя
+// под ними — свой сдвиг, а на сгибе слои сходятся: вершина листа одна и едет не дальше верхней из своих граней — бумага не рвётся,
+// верхний слой не кривится, выглядывают только свободные углы и края.
+// Куда сдвигать — туда, где из-под верхних выглянет больше углов. → Map(грань → многоугольник в координатах листа)
+const fans = new WeakMap();
+function layersOut(st, R, step) {
+  if (!fans.has(st)) {
+    const F = [...st.facets].sort((a, b) => b.layer - a.layer), put = f => f.poly.map(p => ap(f.m, p)), Q = new Map(F.map(f => [f, put(f)])), deep = new Map(), own = new Map(), key = p => `${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`;
+    F.forEach((f, i) => { let d = 0; for (let j = 0; j < i; j++) if (deep.get(F[j]) + 1 > d && overlap(f, F[j])) d = deep.get(F[j]) + 1; deep.set(f, d); });
+    // клапан, который виден хотя бы серединой, стоит на месте: выглядывают только спрятанные слои
+    for (const f of F) { const q = Q.get(f), c = [0, 1].map(i => q.reduce((n, p) => n + p[i], 0) / q.length); if (deep.get(f) && !F.some(o => o.layer > f.layer && covers(o, c))) deep.set(f, 0); }
+    for (const f of F) f.poly.forEach((p, i) => { const k = key(p), q = Q.get(f)[i], seen = !F.some(o => o.layer > f.layer && covers(o, q)); if (!own.has(k)) own.set(k, []); own.get(k).push(seen ? 0 : Math.min(2, deep.get(f))); });   // угол на виду не трогаем: за него берутся
+    const gap = p => Math.min(...own.get(key(p)));
+    let best = null;
+    for (const a of [-0.35, 0.35, 0, 0.5, -0.5, 1, -0.7, 0.7].map(x => (x - 0.5) * Math.PI)) {
+      const dir = [Math.cos(a), Math.sin(a)]; let n = 0;
+      for (const f of F) if (deep.get(f)) Q.get(f).forEach((p, i) => { const g = gap(f.poly[i]) * 0.03, q = [p[0] + dir[0] * g, p[1] + dir[1] * g]; if (g > 0 && !F.some(o => o.layer > f.layer && covers(o, q))) n++; });
+      if (!best || n > best.n + 1) best = { n, dir };
+    }
+    fans.set(st, { F, gap, dir: best.dir });
+  }
+  const { F, gap, dir } = fans.get(st), w = [R[0] * dir[0] + R[2] * dir[1], R[1] * dir[0] + R[3] * dir[1]];
+  return new Map(F.map(f => { const m = f.m, d = m[0] * m[3] - m[1] * m[2], v = [(m[3] * w[0] - m[1] * w[1]) / d, (m[0] * w[1] - m[2] * w[0]) / d]; return [f, f.poly.map(p => { const g = gap(p) * step; return [p[0] + v[0] * g, p[1] + v[1] * g]; })]; }));
+}
+function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [], scale = 0, at = null, fan = 0 } = {}) {   // fan — раздвинуть слои на столько точек (layersOut); scale — свой масштаб вместо «во весь ящик», at — и место: [k, ox, oy]
     // more — ещё точки, которые должны влезть
   const c = Math.cos(angle), s = Math.sin(angle), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
   const pts = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...more].map(p => rot(R, p)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -785,10 +812,11 @@ function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = fals
   const k = at?.[0] ?? (scale || Math.min(bw, bh) / Math.max(x1 - x0, y1 - y0, span)), ox = at?.[1] ?? bx + bw / 2 - (x0 + x1) / 2 * k, oy = at?.[2] ?? by + bh / 2 + (y0 + y1) / 2 * k;
   const ink = flat ? '#331541' : patternIn(g, pp, UVK, axis);
   g.lineJoin = 'round';
+  const out = fan ? layersOut(st, R, Math.min(fan, Math.max(x1 - x0, y1 - y0) * k / 45) / k) : null;
   for (const f of [...st.facets].sort((a, b) => a.layer - b.layer)) {
     const m = mul(R, f.m);
     g.setTransform(k * m[0], -k * m[2], k * m[1], -k * m[3], ox + k * m[4], oy - k * m[5]);
-    g.beginPath(); f.poly.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath();
+    g.beginPath(); (out?.get(f) ?? f.poly).forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath();
     g.fillStyle = flat ? ink : m[0] * m[3] - m[1] * m[2] > 0 ? pp.solid : ink; g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (!flat) { g.strokeStyle = 'rgba(16,11,39,.35)'; g.lineWidth = Math.max(1, Math.min(bw, bh) / 170); g.stroke(); }
@@ -856,7 +884,7 @@ function finishLevel(f) {
   table.model(st, colors());   // на рецепте: крылья расправляются сами
   animate(desk.st, st, 0, 1, 0.9, () => { desk.st = st; show(); });
 }
-const foldRec = (steps, sheet, st) => ({ ...(sheet !== 'square' && { sheet }), steps, ang: st.folds.map(f => f.angle ?? null) });
+const foldRec = (steps, sheet, st, turn) => { const { steps: _, sheet: s, turn: a } = levelData('', '', [], sheet, turn); return { ...(s && { sheet: s }), ...(a && { turn: a }), steps, ang: st.folds.map(f => f.angle ?? null) }; };
 function putOnShelf(id, name, fold = null) {   // → запись
   shelf.unshift({ id, name, paper: paper.id, t: Date.now(), ...(fold ? { fold } : MODELS[id] ? {} : { img: table.snap() }) });
   saveShelf();
@@ -957,7 +985,7 @@ function toShelf() {
   if (busy()) return;
   if (desk.spread) {
     const { known, name, cur, src } = desk.spread, steps = recipe(), pose = table.packed();
-    putOnShelf(known || 'free', name, steps && foldRec(steps, desk.sheet, cur)); if (src) shelf[0].net = src.id;
+    putOnShelf(known || 'free', name, steps && foldRec(steps, desk.sheet, cur, desk.T?.a)); if (src) shelf[0].net = src.id;
     keepPose(shelf[0], pose);
     sfx.win(); desk.msg = `<span class="good">${t('{0} на полке', t(name))}</span>`;
     return endSpread();
@@ -978,7 +1006,7 @@ function endSpread() {
 // ---------- «Выложить»: в галерею; себе — PDF-инструкция или код уровня (freestyle Андрея) ----------
 const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
 const nameless = () => t(MODELS[desk.spread?.known]?.name ?? 'Моя фигурка');   // узнанная фигурка — под своим именем, если другого не дали
-const shareData = () => levelData($('#ioName').value.trim() || nameless(), paper.id, recipe(), desk.sheet);
+const shareData = () => levelData($('#ioName').value.trim() || nameless(), paper.id, recipe(), desk.sheet, desk.T?.a);
 function openShare() {
   if (busy()) return;
   const can = mode === 'free' && desk.n > 0 && !!recipe();
@@ -1137,7 +1165,15 @@ document.addEventListener('click', ev => { const b = ev.target.closest('[data-li
 // PDF-инструкция: обложка с готовой фигуркой, потом шаги по шесть на лист — лист до шага, линия сгиба (долина —
 // штрих, гора — штрих-пунктир), кольцо «где взять» и стрелка «куда положить». Уровень едет внутри (share.pdf).
 const PW = 1240, PH = 1754;   // A4 при 150 dpi
-const caption = (s, say) => (say ? bare(t(say)) : t(s.flip ? 'Переверни' : s.open ? 'Расправь фигурку' : s.place ? 'Внутрь: угол уходит между слоями, к стрелке' : s.mountain ? 'Гора: сложи назад, кольцо к стрелке' : s.parts ? 'Сложи по линиям разом' : 'Сложи: кольцо к стрелке'));
+// Своя подпись модели, а у фигурок игроков — из самого сгиба (share.describe): «Верхний угол к нижнему углу, назад»
+function caption(s, say, st, ref) {
+  if (say) return bare(t(say));
+  const was = ref && MODELS[ref[0]]?.steps[ref[1]]?.say; if (was) return sayTurned(t(was), SYM[ref[2]]);   // сложение из рецепта, но лист повёрнут: слова сторон — тоже
+  if (s.flip) return t('Переверни'); if (s.open) return t('Расправь фигурку');
+  const words = ([what, to, how]) => t(what) + (lang === 'ja' ? '' : ' ') + t(to) + (how ? (lang === 'ja' ? '、' : ', ') + t(how) : '');
+  if (s.op === 'squash') return t('Раскрой карман и расплющи'); if (s.op === 'petal') return `${t('Лепесток')}: ${words(describe(st, { from: s.from, to: s.to ?? s.parts.at(-1).to })).toLowerCase()}`;
+  return s.parts ? t('Сложи по линиям разом') : words(describe(st, s));
+}
 // Обозначения — как в книгах по оригами: пунктир — долина, штрих и две точки — гора; у горы стрелка уходит крючком за бумагу
 // и наконечник пустой в полстрелки; переворот — стрелка с петлёй. Под линиями светлый кант: видно на любой бумаге
 const INK = '#100b27', HAND = '#732d72', PAGE = '#fffaf5';
@@ -1254,9 +1290,19 @@ function textIn(g, s, x, y, w, lh) {   // по словам в ширину w; �
   for (const word of ja ? s.match(/.[、。：」）]*/gu) : s.split(' ')) { const next = line ? line + (ja ? '' : ' ') + word : word; if (line && g.measureText(next).width > w) { g.fillText(line, x, y); y += lh; line = word; } else line = next; }
   g.fillText(line, x, y);
 }
+// Готовую фигурку — как она стоит: у модели игры поворот известен, свою узнаём по силуэту (складывать её могли с другого
+// бока и в другом порядке), у незнакомой — как лежала на столе
+const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
+function turnOf(data, fin) {
+  const own = ownOf(data); if (own) return MODELS[own].rot ?? 0;
+  const whole = LEVELS.filter(k => !MODELS[k].hole && !MODELS[k].stage && !MODELS[k].of);
+  for (const k of whole) { const flat = flatOf(k); if (flat.facets.length === fin.facets.length) for (const g of SYM) if (shapeKey(fin, g) === shapeKey(flat)) return norm(MODELS[k].rot - spinOf(g)); }
+  const id = FREE.find(k => shapeMatch(fin, flatOf(k)) >= WIN && track(k, fin));
+  return norm(id ? MODELS[id].rot - spin(id, fin) : Number(data.turn) || 0);
+}
 async function makePdf(data) {
   await Promise.all([`${WEIGHT()}72px ${TITLE()}`, '600 26px Nunito', '800 34px Nunito'].map(f => document.fonts.load(f)));
-  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet(piecesOf(data))]), axis = !!data.sheet, n = steps.length, pp = paperById(data.paper), folds = par(data), says = saysOf(data), spin = MODELS[ownOf(data)]?.rot ?? 0, pages = [];
+  const steps = stepsOf(data), sts = steps.reduce((a, s) => [...a, step0(a.at(-1), s)], [sheet(piecesOf(data))]), axis = !!data.sheet, n = steps.length, pp = paperById(data.paper), folds = par(data), says = saysOf(data), spin = turnOf(data, sts[n]), pages = [];
   const moves = s => s && !s.open && (s.parts || s.from), hands = s => (moves(s) ? partsOf(s).flatMap(p => [p.from, p.to]) : []);   // стрелка лепестка уходит выше фигурки — тоже в клетку
   // один масштаб на все шаги: бумага на схеме не растёт и не сжимается сама по себе
   const scale = Math.min(...sts.map((st, j) => { const q = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...hands(steps[j])], side = i => Math.max(...q.map(p => p[i])) - Math.min(...q.map(p => p[i])); return Math.min(460 / side(0), 390 / side(1)); }));
@@ -1273,7 +1319,7 @@ async function makePdf(data) {
   symbolKey(g, 1618);
   const cells = steps.flatMap((s, j) => (s.parts && !bothSides(s) ? [{ s, j, no: `${j + 1}a`, half: 0 }, { s, j, no: `${j + 1}b`, half: 1 }] : [{ s, j, no: `${j + 1}` }]));
   cells.push({ j: n, no: '✓' });
-  const turned = Math.abs(spin) > 0.1, look = { pp, axis, scale };
+  const turned = Math.abs(spin) > 0.1, look = { pp, axis, scale, fan: 6 };
   cells.forEach(({ s, j, no, half }, i) => {
     if (i % 6 === 0) {
       g = page(); g.fillStyle = '#331541';
@@ -1282,12 +1328,12 @@ async function makePdf(data) {
       g.textAlign = 'left';
     }
     const x = 60 + (i % 2) * 580, y = 130 + Math.floor(i % 6 / 2) * 540, box = [x + 40, y + 110, 460, 390];
-    const text = !s ? t('Готово!') : half === 0 ? t('Согни по каждой линии и разогни') : caption(s, says?.[j]) + (bothSides(s) ? '. ' + t('Сзади — так же') : '') + (j === n - 1 && turned ? '. ' + t('Поверни') : '');
+    const text = !s ? t('Готово!') : half === 0 ? t('Согни по каждой линии и разогни') : caption(s, says?.[j], sts[j], data.steps[j]?.ref) + (bothSides(s) ? '. ' + t('Сзади — так же') : '') + (j === n - 1 && turned ? '. ' + t('Поверни') : '');
     g.fillStyle = '#331541'; g.font = '800 34px Nunito, sans-serif'; g.fillText(no, x, y + 36);
     g.font = '600 26px Nunito, sans-serif'; textIn(g, text, x + (half == null ? 56 : 70), y + 34, 450, 32);
     if (half === 1) return drawHalf(g, sts[j], sts[j + 1], s, box, look);
     const one = s && bothSides(s) ? { ...s, parts: s.parts.filter(p => !p.mountain) } : s;
-    const at = drawState(g, sts[j], box, { ...look, more: half === 0 ? [] : hands(s), angle: s ? 0 : spin });
+    const at = drawState(g, sts[j], box, { ...look, more: half === 0 ? [] : hands(s), angle: s ? 0 : spin, fan: s ? look.fan : 0 });
     if (half === 0) for (const p of s.parts) for (const l of foldLines(sts[j], sts[j + 1], p)) foldLine(g, at.P(l.a), at.P(l.b), false, l.hidden);
     else if (moves(s) && !zoomIn(g, sts[j], sts[j + 1], one, at, [x, y + 100, 540, 410], { pp, axis })) marks(g, sts[j], sts[j + 1], one, at.P);
     if (s?.flip) turnOver(g, x + 465, y + 465, 130);

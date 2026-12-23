@@ -36,7 +36,9 @@ export function stepsOf(data) {
 }
 
 // sheet — форма листа (SHEETS); квадрат не пишется
-export const levelData = (name, paper, steps, sheet = 'square') => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, ...(sheet !== 'square' && { sheet }), steps });
+// turn — как фигурка была повёрнута на столе, когда её сложили (радианы, против часовой): для готовой в PDF
+export const levelData = (name, paper, steps, sheet = 'square', turn = 0) => ({ format: FORMAT, v: 1, name: String(name).slice(0, 40), paper, ...(sheet !== 'square' && { sheet }), ...(turned(turn) && { turn: turned(turn) }), steps });
+const turned = a => { const x = Number.isFinite(a) ? Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000) / 1000 : 0; return Math.abs(x) < 0.05 ? 0 : x; };
 
 // Фигурка с полки ⇄ тот же файл уровня плюс shelf: чья это модель, углы складок и поза. Запись без рецепта — модель
 // игры (шаги из MODELS) или свой уровень (own — его данные). Одна картинка (старые записи) — null.
@@ -108,6 +110,20 @@ export function foldLines(st, next, s) {
   const seen = join(cuts);
   return (seen.length ? seen : all).map(([a, b]) => ({ a: pt(a), b: pt(b), hidden: !seen.length }));
 }
+// Подпись шага из самого сгиба — для фигурок, у которых слов нет: какой угол или край взяли и куда он пришёл.
+// → [что, куда, как] — ключи словаря i18n, складывает их вместе main.js
+const SIDE = (x, y, e) => (y > e ? 'верх' : y < -e ? 'низ' : '') + (x < -e ? 'лев' : x > e ? 'прав' : '');
+const NAMED = { верх: 'Верхний', низ: 'Нижний', лев: 'Левый', прав: 'Правый', верхлев: 'Левый верхний', верхправ: 'Правый верхний', низлев: 'Левый нижний', низправ: 'Правый нижний' };
+const ONTO = { верх: 'к верхнему углу', низ: 'к нижнему углу', лев: 'к левому углу', прав: 'к правому углу', верхлев: 'к левому верхнему углу', верхправ: 'к правому верхнему углу', низлев: 'к левому нижнему углу', низправ: 'к правому нижнему углу' };
+const GOES = { верх: 'вверх', низ: 'вниз', лев: 'влево', прав: 'вправо', верхлев: 'вверх и влево', верхправ: 'вверх и вправо', низлев: 'вниз и влево', низправ: 'вниз и вправо' };
+export function describe(st, s) {
+  const P = st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), lo = [0, 1].map(i => Math.min(...P.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...P.map(p => p[i])));
+  const c = [0, 1].map(i => (lo[i] + hi[i]) / 2), r = [0, 1].map(i => (hi[i] - lo[i]) / 2 || 1), at = p => [0, 1].map(i => (p[i] - c[i]) / r[i]), near = (a, b, e = 0.02) => Math.hypot(a[0] - b[0], a[1] - b[1]) < e;
+  const { from: p, to: q } = s, a = SIDE(...at(p), 0.3), tip = P.some(v => near(v, p, 1e-4)), edge = !tip && edgeMid(st, p);
+  const what = a && tip ? `${NAMED[a]} угол` : a && edge ? `${NAMED[a]} край` : 'Клапан', d = [q[0] - p[0], q[1] - p[1]], L = Math.hypot(...d);
+  const b = SIDE(...at(q), 0.3), rim = tip && b && P.some(v => near(v, q)), mid = at(q).every(x => Math.abs(x) < 0.12) || (edge && Math.abs(at(q)[Math.abs(d[0]) > Math.abs(d[1]) ? 0 : 1]) < 0.12);
+  return [what, mid ? 'к середине' : rim ? ONTO[b] : GOES[SIDE(d[0] / L, d[1] / L, 0.38)], s.place ? 'внутрь' : s.mountain ? 'назад' : ''];
+}
 // Чей это рецепт, если он слово в слово наш: у моделей игры есть подписи шагов и поворот готовой фигурки, у чужих — нет.
 // Имя модели в файле не важно, сверяем сами шаги
 export function ownOf(data) {
@@ -117,7 +133,7 @@ export function ownOf(data) {
 export const saysOf = data => { const M = MODELS[ownOf(data)]; return M ? [...(M.pre ?? []), ...M.steps].map(s => s.say ?? null) : null; };
 export function shelfLevel(x, name, own) {
   const known = OWN.has(x.id) && !MODELS[x.id].hole;
-  const data = x.fold ? levelData(name, x.paper, x.fold.steps, x.fold.sheet) : known ? modelLevel(x.id, name, x.paper) : own ? levelData(name, x.paper, own.steps, own.sheet) : null;
+  const data = x.fold ? levelData(name, x.paper, x.fold.steps, x.fold.sheet, x.fold.turn) : known ? modelLevel(x.id, name, x.paper) : own ? levelData(name, x.paper, own.steps, own.sheet, own.turn) : null;
   return data && { ...data, shelf: { ...(known && { id: x.id }), ...(x.fold && { ang: x.fold.ang }), ...(x.pose && { pose: x.pose }) } };
 }
 // обратно в запись; обычный уровень тоже встаёт. Файл чужой: имя модели берём, только если шаги и правда её
@@ -126,7 +142,7 @@ export function shelfRec(data) {
   if (!steps.some(s => !s.flip && !s.open)) throw new Error('not a level');
   const known = typeof id === 'string' && OWN.has(id) && !MODELS[id].hole, whole = known && !ang && JSON.stringify(modelLevel(id, '', '').steps) === JSON.stringify(data.steps);
   return { id: known && (whole || ang) ? id : 'free', name: String(data.name ?? '').replace(/[<>&"]/g, '').slice(0, 40), paper: String(data.paper),
-    ...(!whole && { fold: { ...(data.sheet && data.sheet !== 'square' && { sheet: data.sheet }), steps: data.steps, ang: Array.from({ length: n }, (_, i) => (Number.isFinite(ang?.[i]) ? ang[i] : null)) } }),
+    ...(!whole && { fold: { ...(data.sheet && data.sheet !== 'square' && { sheet: data.sheet }), ...(turned(data.turn) && { turn: turned(data.turn) }), steps: data.steps, ang: Array.from({ length: n }, (_, i) => (Number.isFinite(ang?.[i]) ? ang[i] : null)) } }),
     ...(typeof pose === 'string' && { pose }) };
 }
 

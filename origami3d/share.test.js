@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, foldLines, halfway, netMoves } from './share.js';
+import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf, shelfLevel, shelfRec, sheetName, saysOf, foldLines, halfway, netMoves, describe } from './share.js';
 import { sheet, step, turn, SYM, shapeKey } from './paper.js';
 import { MODELS, SHEETS } from './models.js';
 
@@ -118,4 +118,17 @@ test('PDF: у сложения по нескольким линиям — от �
       st = next;
     });
   }
+});
+
+test('подпись из сгиба: угол, край и куда; слова есть на всех языках; поворот стола едет в файле', async () => {
+  const { DICT } = await import('./i18n.js'), st = sheet(), said = (from, to, o = {}) => describe(st, { from, to, ...o }).filter(Boolean).join(' ');
+  assert.equal(said([0, 1], [0, -1]), 'Верхний угол к нижнему углу'); assert.equal(said([-1, 0], [0, 0], { mountain: true }), 'Левый угол к середине назад');
+  assert.equal(said([0.5, 0.5], [0, 0]), 'Правый верхний край к середине'); assert.equal(said([1, 0], [0.4, 0]), 'Правый угол влево');
+  for (const id in MODELS) {
+    const M = MODELS[id]; if (M.hole || M.stage) continue;
+    const d = shelfLevel({ id, paper: 'red' }, 'x'); let s0 = sheet(piecesOf(d));
+    for (const s of stepsOf(d)) { if (s.from && !s.parts && !s.open) for (const w of describe(s0, s).filter(Boolean)) for (const l of ['en', 'es', 'ja']) assert.ok(DICT[l][w], `${l}: ${w}`); s0 = step(s0, s); }
+  }
+  const f = { id: 'free', paper: 'red', fold: { turn: 1.571, steps: data.steps, ang: [] } }, d = readLevel(levelCode(shelfLevel(f, 'я')));
+  assert.equal(d.turn, 1.571); assert.equal(shelfRec(d).fold.turn, 1.571); assert.equal('turn' in levelData('a', 'red', data.steps, 'square', Math.PI * 2), false);
 });

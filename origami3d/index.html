@@ -19,7 +19,7 @@
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
   .loading > * { visibility: hidden !important; } .loading::before { content: 'Slorigami'; position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(52px, 11vw, 112px)/1 Tiny5, Nunito, sans-serif; color: var(--cream); text-shadow: 0 7px 0 var(--wine); }   /* модули ещё едут: вместо голой разметки — название */
-  html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }   /* игра: протянул мышью — складка, а не выделенный текст */
+  html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }   /* игра: протянул мышью — складка, а не выделенный текст */
   button { font: inherit; cursor: pointer; color: inherit; } .btn, .row button, .lv, #choose button { position: relative; }
   [hidden] { display: none !important; }
   /* лоу-поли: углы срезаны, а не скруглены; тень — скос внутри (снаружи её срезал бы clip-path) */

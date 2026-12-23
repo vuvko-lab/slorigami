@@ -73,7 +73,7 @@ function inter(a, b) {
   }
   return poly && Math.abs(area(poly)) > 1e-5 ? poly : null;
 }
-const overlap = (a, b) => !!inter(a, b);
+export const overlap = (a, b) => !!inter(a, b);
 
 // Сведения о грани для выбора в рецептах: s — центр в координатах листа, t — на столе.
 const info = f => { const s = centroid(f.poly); return { s, t: ap(f.m, s), layer: f.layer }; };
