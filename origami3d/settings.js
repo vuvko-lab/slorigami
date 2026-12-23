@@ -1,6 +1,6 @@
 // «Настройки» на титуле и в уровне: вид, шрифт, язык, звук, управление и «Об игре» — в одной карточке, как в «Fold to fit».
 // Всё меняется на ходу. relook, relang — перерисовать стол и надписи (main.js). → { open, refresh }
-import { replay, smooth, setLook, OPENS, opening, setOpening, FONTS, font, familyOf, loadFont, setFont } from './look.js';
+import { replay, smooth, setLook, FONTS, font, familyOf, loadFont, setFont } from './look.js';
 import { t, lang, setLang } from './i18n.js';
 import { sfx } from './audio.js';
 
@@ -28,8 +28,6 @@ export function makeSettings(box, { sound, relook, relang }) {
   function refresh() {   // подписи и отметки; фокус остаётся на том же выборе
     const f = document.activeElement, keep = box.contains(f) && f.name ? `input[name="${f.name}"][value="${f.value}"]` : null;
     options('#lookOpts', 'look', [['smooth', t('Гладкий')], ['pixel', t('Пиксели')]], smooth ? 'smooth' : 'pixel');
-    options('#openOpts', 'open', OPENS.map(([id, name]) => [id, t(name)]), opening());
-    $('#openSet').hidden = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
     options('#langOpts', 'lang', [['en', 'English'], ['ru', 'Русский']], lang);
     options('#fontOpts', 'font', FONTS.map(f => [f.id, f.name, familyOf(f)]), font());
     $('#fontSet').hidden = !smooth;   // у пиксельного вида шрифт свой
@@ -40,7 +38,6 @@ export function makeSettings(box, { sound, relook, relang }) {
   const close = () => { box.hidden = true; back?.focus({ preventScroll: true }); };
   box.addEventListener('change', ({ target: el }) => {
     if (el.name === 'look') { setLook(el.value); relook(); refresh(); }
-    if (el.name === 'open') setOpening(el.value);   // карточка настроек тут же разворачивается по-новому
     if (el.name === 'font') { setFont(el.value); relook(); }
     if (el.name === 'lang') { setLang(el.value); relang(); }
     if (el.id === 'soundChk') { sound(); el.checked = sfx.on; }

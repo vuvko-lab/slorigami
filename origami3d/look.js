@@ -6,16 +6,14 @@ const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch
 export let smooth = root?.dataset.look === 'smooth';   // живое: меняется без перезагрузки, стол и полку перекрашивает main.js (relook)
 export function setLook(v) { smooth = v !== 'pixel'; root.dataset.look = smooth ? 'smooth' : 'pixel'; write('origami.look', root.dataset.look); if (smooth) loadFont(cur); }
 
-// Как разворачиваются карточки в гладком виде: «Как карта» — здесь, unfold; остальные — в index.html по data-open
-export const OPENS = [['map', 'Как карта'], ['corner', 'С уголка'], ['doors', 'Створки'], ['drop', 'Сверху вниз']];
-// Карта: пачка раскрывается вбок двумя створками, потом вниз полосами одной высоты STRIP. Пока пачка не дошла до полосы,
+// Как разворачиваются карточки в гладком виде — как карта: пачка раскрывается вбок двумя створками, потом вниз полосами одной высоты STRIP. Пока пачка не дошла до полосы,
 // видна изнанка; содержимое открывает следующий переворот, а последняя полоса переворачивается вместе со своей копией.
 const STRIP = 140, SIDE = 210, DOWN = 170, DEPTH = 1100;   // высота полосы, мс на створку и на полосу, перспектива
 const running = new Map();
 function unfold(pop) {
   running.get(pop)?.();
   const card = pop.querySelector('.card2');
-  if (!card || pop.hidden || !smooth || root.dataset.open !== 'map' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!card || pop.hidden || !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const r = card.getBoundingClientRect(), o = pop.getBoundingClientRect(), W = r.width, H = r.height;
   if (!W || !H) return;
   const S = Math.min(STRIP, H / 2), rows = Math.max(2, Math.ceil((H - 24) / S)), last = rows - 2;   // огрызок ниже 24 — к последней полосе
@@ -61,7 +59,6 @@ function unfold(pop) {
 }
 // наблюдатель срабатывает до отрисовки: целая карточка не мелькает
 if (root) for (const p of document.querySelectorAll('.pop')) new MutationObserver(() => unfold(p)).observe(p, { attributes: true, attributeFilter: ['hidden'] });
-export const opening = () => root.dataset.open;
 // Открытая карточка сменила страницу: разворачивается заново, затемнение вокруг не мигает
 export function replay(pop) {
   running.get(pop)?.();
@@ -70,8 +67,6 @@ export function replay(pop) {
   unfold(pop);
 }
 export const settle = pop => running.get(pop)?.();   // оборвать на полпути
-export function setOpening(v) { root.dataset.open = OPENS.some(([id]) => id === v) ? v : 'map'; write('origami.unfold', root.dataset.open); document.querySelectorAll('.pop:not([hidden])').forEach(unfold); }
-if (root) setOpening(read('origami.unfold'));
 
 // Шрифты гладкого вида — те же пять, что в «Fold to fit». Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito
 export const FONTS = [
