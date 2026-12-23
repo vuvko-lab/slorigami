@@ -5,3 +5,7 @@ ref/brother-crane.pdf
 page/slorigami.zip
 dist/
 .env
+page/img/pdf-*.png
+page/img/p-*.png
+page/img/f-*.png
+!page/img/f-crane.png

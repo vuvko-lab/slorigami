@@ -60,13 +60,9 @@ jobs:
       - name: Collect the page
         if: env.PAGE == 'true'
         run: |
-          sh page/zip.sh
-          mkdir -p "$RUNNER_TEMP/page" "$RUNNER_TEMP/kit"
-          # public
-          rsync -rlt --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='kit.html' --exclude='*.zip' page/ "$RUNNER_TEMP/page/"
-          # behind a password
-          rsync -rlt --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='index.html' page/ "$RUNNER_TEMP/kit/"
-          (cd "$RUNNER_TEMP" && find page kit -type f | sort)
+          mkdir -p "$RUNNER_TEMP/page"
+          rsync -rlt --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='*.zip' page/ "$RUNNER_TEMP/page/"
+          (cd "$RUNNER_TEMP" && find page -type f | sort)
 
       - name: Connect to the server
         if: ${{ !inputs.dry_run }}
@@ -93,7 +89,6 @@ jobs:
         if: ${{ !inputs.dry_run && env.PAGE == 'true' }}
         run: |
           rsync -rltz "$RUNNER_TEMP/page/" "$SITE:/var/www/little-folds/page/"
-          rsync -rltz "$RUNNER_TEMP/kit/" "$SITE:/var/www/texts/little-folds/"
 
       - name: Forget the key
         if: always()

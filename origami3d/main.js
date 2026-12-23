@@ -970,12 +970,13 @@ function endSpread() {
 }
 // ---------- «Выложить»: в галерею; себе — PDF-инструкция или код уровня (freestyle Андрея) ----------
 const recipe = () => { const r = [...desk.hist.map(h => h[0]), desk.st].slice(1).map(st => made.has(st) && pack(made.get(st))); return r.every(Boolean) ? r : null; };
-const shareData = () => levelData($('#ioName').value.trim() || t('Моя фигурка'), paper.id, recipe(), desk.sheet);
+const nameless = () => t(MODELS[desk.spread?.known]?.name ?? 'Моя фигурка');   // узнанная фигурка — под своим именем, если другого не дали
+const shareData = () => levelData($('#ioName').value.trim() || nameless(), paper.id, recipe(), desk.sheet);
 function openShare() {
   if (busy()) return;
   const can = mode === 'free' && desk.n > 0 && !!recipe();
   for (const b of document.querySelectorAll('#io .out')) b.disabled = !can;
-  $('#ioName').placeholder = t('Название'); $('#ioOut').hidden = true;
+  $('#ioName').placeholder = nameless(); $('#ioOut').hidden = true;
   $('#ioNote').textContent = t(can ? '' : desk.n ? 'Эту фигурку выложить не получится' : 'Сначала сложи что-нибудь');
   $('#ioCv').hidden = !can; const g = $('#ioCv').getContext('2d'); g.clearRect(0, 0, 360, 220); if (can) drawState(g, desk.st, [20, 10, 320, 200], { pp: paper, axis: desk.sheet !== 'square' });
   $('#io').hidden = false;

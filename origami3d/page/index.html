@@ -3,84 +3,84 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slorigami</title>
-<meta name="description" content="Meditative paper folding. Fold a sheet of paper into anything you like, plus 40 small puzzles. AI Browser Game Jam 6, theme: Shape Up.">
-<meta property="og:title" content="Slorigami"><meta property="og:description" content="Meditative paper folding. Fold a sheet of paper into anything you like, plus 40 small puzzles."><meta property="og:image" content="img/cover@2x.png">
+<meta name="description" content="Origami in the browser. Fold any sheet by hand, share folds in Net, print them as PDF. 40 levels.">
+<meta property="og:title" content="Slorigami"><meta property="og:description" content="Origami in the browser. Fold any sheet by hand, share folds in Net, print them as PDF. 40 levels."><meta property="og:image" content="img/cover.png">
 <meta name="robots" content="noindex">
 <link rel="icon" href="img/f-crane.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Tiny5&display=swap" rel="stylesheet">
-<!-- Макет страницы itch: только то, что умеет её редактор темы — фон картинкой, баннер, цвета, картинки в тексте. Что куда вставить — kit.html -->
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<!-- Макет страницы itch и её же текст: между text и /text лежит то, что стоит в описании на itch. Только то, что умеет её редактор: фон картинкой, баннер, цвета, картинки в тексте -->
 <style>
-  body { margin: 0; background: #e9a395 url(img/bg.png) 50% 0 / 1920px auto repeat-y; color: #331541; font: 600 17px/1.55 Nunito, system-ui, sans-serif; image-rendering: pixelated; }
-  img { height: auto; } main { max-width: 960px; margin: 0 auto; background: #fff3e6; }
-  .banner { display: block; width: 100%; } .in { padding: 26px 48px 48px; }
-  #run { position: relative; aspect-ratio: 960 / 700; background: #100b27 url(img/s-free.png) center / cover; display: grid; place-items: center; }
-  #run::before { content: ''; position: absolute; inset: 0; background: rgba(16, 11, 39, .6); } #run iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #100b27; }
-  #run button { position: relative; border: 0; background: #cd7a87; color: #100b27; font: 400 34px/1 Tiny5, Nunito, sans-serif; padding: 18px 34px 20px; cursor: pointer; box-shadow: inset 0 -6px 0 #732d72; } #run button:hover, #run button:focus-visible { background: #ffd36b; }
-  p { margin: 0 0 14px; max-width: 66ch; } .lead { font-size: 21px; line-height: 1.45; } h2 { margin: 38px 0 12px; line-height: 0; } h2 img { image-rendering: pixelated; max-width: 100%; }
-  img.shot { display: block; width: 100%; margin: 10px 0; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; } .two img { display: block; width: 100%; }
-  figure { margin: 22px 0; } figcaption { font-size: 14px; color: #732d72; margin-top: 6px; } a { color: #b3324f; } ul { margin: 0; padding-left: 20px; } li { margin-bottom: 6px; max-width: 66ch; }
-  table { border-collapse: collapse; width: 100%; } td { padding: 7px 14px 7px 0; border-bottom: 2px dotted #e3b9a8; vertical-align: top; } td:first-child { width: 34%; } kbd { font: 400 18px/1 Tiny5, monospace; background: #331541; color: #ffeedd; padding: 2px 7px 3px; }
-  .cast { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin: 20px 0 6px; } .cast img { image-rendering: pixelated; }
-  @media (max-width: 700px) { .in { padding: 18px 18px 32px; } .two { grid-template-columns: 1fr; } #run { aspect-ratio: auto; height: 78vh; } .lead { font-size: 19px; } }
+  body { margin: 0; background: #dd9b86 url(img/bg.jpg) 50% 0 / 1920px auto repeat-y; color: #331541; font: 600 17px/1.5 Nunito, system-ui, sans-serif; }
+  img { height: auto; max-width: 100%; } main { max-width: 960px; margin: 0 auto; background: #fff3e6; } .banner { display: block; width: 100%; } .in { padding: 26px 48px 48px; }
+  #run { position: relative; aspect-ratio: 1100 / 700; background: #100b27 url(img/s-free.jpg) center / cover; display: grid; place-items: center; } #run::before { content: ''; position: absolute; inset: 0; background: rgba(16, 11, 39, .6); } #run iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #100b27; }
+  #run button { position: relative; border: 0; background: #b3324f; color: #ffeedd; font: 700 28px/1 Fredoka, Nunito, sans-serif; padding: 18px 36px 20px; cursor: pointer; clip-path: polygon(1% 0, 30% 5%, 57% 0, 81% 4%, 99% 0, calc(100% - 4px) 22%, calc(100% - 9px) 48%, calc(100% - 2px) 71%, 99% 100%, 74% 95%, 49% 100%, 23% 96%, 0 100%, 9px 78%, 4px 55%, 8px 25%); } #run button:hover, #run button:focus-visible { background: #d1476a; }
+  p { margin: 0 0 14px; max-width: 66ch; } h2 { margin: 34px 0 12px; line-height: 0; } p:has(img) { max-width: none; } p > img { display: block; } a { color: #b3324f; } ul { margin: 0 0 16px; padding-left: 20px; } li { margin-bottom: 5px; max-width: 66ch; }
+  @media (max-width: 700px) { .in { padding: 18px 18px 32px; } #run { aspect-ratio: auto; height: 78vh; } }
 </style>
 </head>
 <body>
 <main>
-  <img class="banner" src="img/banner.png" width="960" height="360" alt="Slorigami: meditative paper folding">
+  <img class="banner" src="img/banner.jpg" width="960" height="340" alt="Slorigami: meditative paper folding">
   <div id="run"><button>Run game</button></div>
   <div class="in">
-    <p class="lead">A desk, a cup of coffee and a sheet of paper. Fold it into anything you like, or try 40 small puzzles.</p>
-    <figure><img class="shot" src="img/crane.gif" width="480" height="300" loading="lazy" alt="A red square of paper folds itself into a crane"><figcaption>A square turning into a crane, step by step. Recorded from the title screen, twice as fast.</figcaption></figure>
-
-    <h2><img src="img/h-free.png" alt="Free fold"></h2>
-    <p>You are not limited to the models we made. Grab any corner or edge, pull it wherever you want, and the crease appears under your hand. Fold a known model, change it halfway or invent your own. The paper has layers and thickness, so if a fold would tear it or is too thick to bend, the game says why.</p>
-    <img class="shot" src="img/s-free.png" loading="lazy" alt="Free fold: a sheet folded halfway on the desk">
-    <ul>
-      <li>Six sheets to start from: square, A4, strip, triangle, hexagon, octagon. 28 papers, from plain red to gradients and fractals.</li>
-      <li>Real origami moves: valley folds, inside reverse folds, squash folds and petal folds. That is enough to fold a crane with no recipe.</li>
-      <li>Want a guide? Pick a crane, a swan or one of seven other models as a hint, and the game shows the next fold.</li>
-      <li>When you are done, stand the model up and shape it by hand: the paper bends, opens and stays the way you left it. It goes on the shelf like that, and you can take it down and reshape it later.</li>
-      <li>Share what you made as a PDF with diagrams or as a code. Your friend opens it as a level.</li>
-    </ul>
-    <div class="cast"><img src="img/f-crane.png" alt="Crane"><img src="img/f-elephant.png" alt="Elephant"><img src="img/f-panda.png" alt="Panda"><img src="img/f-lion.png" alt="Lion"><img src="img/f-frog.png" alt="Frog"><img src="img/f-butterfly.png" alt="Butterfly"><img src="img/f-kabuto.png" alt="Kabuto helmet"><img src="img/f-penguin.png" alt="Penguin"></div>
-    <img class="shot" src="img/s-shelf.png" loading="lazy" alt="The shelf with a panda, a lion, a frog and other finished models">
-
-    <h2><img src="img/h-inside.png" alt="Also in the box"></h2>
-    <ul>
-      <li>40 little puzzles: fold the sheet until it fits the hole in the board. They start with no folds at all and end with a crane, a jumping frog, an elephant and a praying mantis.</li>
-      <li>You pick one of three sheets before each puzzle.</li>
-      <li>Stuck? Press Hint once to see where to grab, twice to see the whole step.</li>
-      <li>A counter for your cranes. Fold a thousand and see what happens.</li>
-    </ul>
-    <div class="two"><img src="img/s-level.png" loading="lazy" alt="Puzzle: a red sheet and a dog-shaped hole"><img src="img/s-pick.png" loading="lazy" alt="Picking one of three sheets"></div>
-
-    <h2><img src="img/h-controls.png" alt="Controls"></h2>
-    <table>
-      <tr><td>Pull a corner or an edge</td><td>fold</td></tr>
-      <tr><td>Drag the middle of the sheet</td><td>move it</td></tr>
-      <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>turn by 45°</td></tr>
-      <tr><td><kbd>F</kbd></td><td>flip over</td></tr>
-      <tr><td><kbd>I</kbd></td><td>inside reverse fold, the right points light up</td></tr>
-      <tr><td><kbd>O</kbd></td><td>open: squash or petal fold, same here</td></tr>
-      <tr><td><kbd>H</kbd></td><td>hint</td></tr>
-      <tr><td><kbd>Z</kbd></td><td>undo</td></tr>
-      <tr><td>Phone and tablet</td><td>drag as usual, or tap a corner, tap the target, press Fold</td></tr>
-    </table>
-
-    <h2><img src="img/h-ai.png" alt="How AI was used"></h2>
-    <p>Almost all of the code was written by Claude in Claude Code: the folding engine, the paper simulation, the level recipes, the paper patterns, the interface, and this page. We decided what to build, played every build and sent back what did not feel like paper.</p>
-    <p>No image generator was used. The desk, the papers and every picture on this page are drawn by the game's own code.</p>
-    <p>The music started as a tune Claude wrote as Python code. Suno made the final recording from it.</p>
-    <p>The hard part was the paper. In early versions the sheet was a set of separate flaps, and you could see gaps at the creases. Now it is a single mesh, so the creases stay closed.</p>
-
-    <h2><img src="img/h-credits.png" alt="Credits"></h2>
-    <ul>
-      <li>Made by vuvko and ratphoon for AI Browser Game Jam 6. Theme: Shape Up.</li>
-      <li>Paper simulation: bar-and-hinge model after <a href="https://origamisimulator.org">Origami Simulator</a> by Amanda Ghassaei (MIT).</li>
-      <li>3D: <a href="https://threejs.org">three.js</a> (MIT). Fonts: Tiny5 and Nunito (SIL OFL).</li>
-      <li>Music: original lo-fi track, produced with Suno. Source samples: VSCO 2 CE and VCSL by Versilian Studios (CC0). Synth: Surge XT.</li>
-    </ul>
+<!-- text -->
+<p>Origami in the browser. Pull a corner of the sheet and it folds where you let go.</p>
+<p><img src="img/crane.gif" width="720" height="400" alt="A red square folds itself into a crane"></p>
+<h2><img src="img/h-free.png" height="46" alt="Free fold"></h2>
+<ul>
+<li>Fold anything. Six sheet shapes, 28 papers.</li>
+<li>Valley, inside reverse, squash and petal folds.</li>
+<li>Paper has layers and thickness. If a fold would tear it, the game says so.</li>
+<li>Finished models stand up in 3D. Pull the paper to shape them, then put them on your shelf.</li>
+<li>Nine models come with step-by-step hints, from a dog to a crane.</li>
+</ul>
+<p><img src="img/s-shape.jpg" width="1060" alt="A finished crane on the desk, being shaped by hand"></p>
+<h2><img src="img/h-net.png" height="46" alt="Net"></h2>
+<ul>
+<li>A shelf of models folded by other players, new and most liked.</li>
+<li>Take one and fold it yourself with hints. Like or dislike it.</li>
+<li>Publish your own when it is done.</li>
+</ul>
+<p><img src="img/s-net.jpg" width="1060" alt="Net: a shelf with a crane, a panda, an elephant and other models"></p>
+<h2><img src="img/h-pdf.png" height="46" alt="Fold it for real"></h2>
+<ul>
+<li>Any model saves as a PDF with diagrams for real paper.</li>
+<li>The model is inside the PDF. Open the file in the game to put it on your shelf or play it as a level.</li>
+</ul>
+<p><img src="img/s-pdf.jpg" width="1060" alt="PDF pages with step-by-step crane diagrams"></p>
+<h2><img src="img/h-levels.png" height="46" alt="40 levels"></h2>
+<ul>
+<li>Fold the sheet to fit the hole.</li>
+<li>From one turn of the sheet to a crane, a frog, an elephant and a mantis.</li>
+<li>Hint shows where to grab. Press it again to see the whole step.</li>
+</ul>
+<p><img src="img/s-level.jpg" width="1060" alt="Level: a red sheet and a dog-shaped hole"></p>
+<h2><img src="img/h-controls.png" height="46" alt="Controls"></h2>
+<ul>
+<li>Drag a corner or an edge: fold</li>
+<li>Drag the middle of the sheet: move</li>
+<li><strong>Q</strong> / <strong>E</strong>: turn, <strong>F</strong>: flip over, <strong>Z</strong>: undo, <strong>H</strong>: hint</li>
+<li><strong>I</strong>: inside reverse fold, <strong>O</strong>: squash or petal fold</li>
+<li>Phone: same drags, or tap a corner, tap the target, press Fold</li>
+</ul>
+<p>Languages: English, Spanish, Russian.</p>
+<h2><img src="img/h-ai.png" height="46" alt="How AI was used"></h2>
+<ul>
+<li>Code, level recipes, paper patterns and most of the text: Claude Code.</li>
+<li>Music: composed with Claude as code, final track made in Suno.</li>
+<li>No image generator. The pictures here are rendered by the game.</li>
+<li>Design decisions and playtesting: us.</li>
+</ul>
+<h2><img src="img/h-credits.png" height="46" alt="Credits"></h2>
+<ul>
+<li>Made by vuvko and <a href="https://ratphoon.itch.io/">ratphoon</a> for AI Browser Game Jam 6. Theme: Shape Up.</li>
+<li>Paper simulation: bar-and-hinge model after <a href="https://origamisimulator.org">Origami Simulator</a> by Amanda Ghassaei (MIT).</li>
+<li>3D: <a href="https://threejs.org">three.js</a> (MIT). Palette: <a href="https://lospec.com/palette-list/wisteric-17">Wisteric 17</a>.</li>
+<li>Fonts: Fredoka, Nunito, Chakra Petch, Atkinson Hyperlegible, Pixelify Sans, Tiny5 (SIL OFL).</li>
+<li>Samples: VSCO 2 CE and VCSL by Versilian Studios (CC0). Synth: Surge XT.</li>
+</ul>
+<!-- /text -->
   </div>
 </main>
 <script>
