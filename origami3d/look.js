@@ -66,6 +66,27 @@ export function replay(pop) {
   card.style.display = 'none'; void card.offsetWidth; card.style.display = '';   // CSS-анимации начинаются сначала
   unfold(pop);
 }
+// Плашка с подсказкой не влезла в строку: нижняя часть откидывается вниз, как отгиб бумаги, и так же складывается обратно.
+// panel уже стоит на месте с полным текстом; from — высота, которая была видна. → складка обратно (done — когда сложилась)
+const FLAP = 260;
+export function hang(panel, from, back = false, done = () => {}) {
+  const H = panel.offsetHeight, W = panel.offsetWidth, rest = H - from;
+  if (rest < 4 || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  const flap = document.createElement('div'), copy = panel.cloneNode(true); copy.removeAttribute('id'); copy.className = 'hangcopy';
+  const css = getComputedStyle(panel);
+  flap.style.cssText = `position:fixed;left:${css.left};top:${parseFloat(css.top) + from}px;width:${W}px;height:${rest}px;overflow:hidden;z-index:7;transform-origin:50% 0;pointer-events:none`;
+  copy.id = 'hang'; copy.style.cssText = `position:absolute;left:0;top:${-from}px;width:${W}px;height:${H}px`; flap.append(copy); flap.inert = true;
+  document.body.append(flap);
+  const shut = `polygon(var(--c) 0, 100% 0, 100% ${from}px, 0 ${from}px, 0 var(--c))`; let t0 = null;
+  const frame = now => {
+    t0 ??= now; const q = Math.min(1, (now - t0) / FLAP), e = q * q * (3 - 2 * q), a = 180 * (back ? e : 1 - e), front = a < 90;
+    if (q === 1 || !panel.isConnected) { flap.remove(); if (!back) panel.style.clipPath = ''; return done(); }
+    panel.style.clipPath = shut; copy.style.visibility = front ? 'visible' : 'hidden'; flap.style.background = front ? 'none' : 'var(--peach)';
+    flap.style.transform = `perspective(900px) rotateX(${a}deg)`; flap.style.filter = `brightness(${1 - 0.25 * Math.sin(a * Math.PI / 180)})`;
+    requestAnimationFrame(frame);
+  };
+  frame(performance.now());
+}
 export const settle = pop => running.get(pop)?.();   // оборвать на полпути
 
 // Шрифты гладкого вида — те же пять, что в «Fold to fit». Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito

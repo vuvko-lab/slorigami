@@ -8,7 +8,7 @@ import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './
 import { sfx } from './audio.js';
 import { t, plural, next, setLang, translate } from './i18n.js';
 import { makeShelf } from './shelf.js';
-import { smooth, TITLE, WEIGHT } from './look.js';
+import { smooth, hang, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
 import { turn as turnScreen, turned } from './turn.js';
 import * as net from './net.js';
@@ -249,18 +249,47 @@ function posed(st, id) {
 }
 
 // ---------- стол ----------
+// На телефоне (главное — палец) о клавишах не говорим: «Внутрь» (I) → «Внутрь»
+const keyed = () => !matchMedia('(pointer: coarse)').matches, bare = s => (keyed() ? s : s.replace(/ \([IO]\)/g, ''));
+// Подсказка целиком: не влезла — плашка разворачивается вниз по нажатию; новый текст или нажатие мимо складывают её
+let hung = null;
+const over = e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+function fitHint() {
+  const text = $('#stepNum').textContent + $('#stepText').textContent + $('#tip').textContent;
+  if (hung && hung.text !== text) dropHint(true);
+  $('#more').hidden = !(over($('#stepText')) || over($('#tip')) || over($('#bubble')));
+}
+function dropHint(now) {
+  if (!hung) return;
+  const { panel, from } = hung; hung = null; $('#more').setAttribute('aria-expanded', 'false');
+  if (now || !smooth) panel.remove(); else hang(panel, from, true, () => panel.remove());
+}
+function hangHint() {
+  if (hung) return dropHint();
+  const r = $('#bubble').getBoundingClientRect(), panel = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p'), n = $('#stepNum').querySelector('.long')?.textContent;
+  if (n) { const i = document.createElement('i'); i.textContent = n; b.append(i); }
+  b.append($('#stepText').textContent); p.textContent = $('#tip').textContent; panel.id = 'hang'; panel.append(b); if (p.textContent) panel.append(p);
+  panel.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;min-height:${r.height}px`;
+  document.body.append(panel);
+  hung = { panel, from: r.height, text: $('#stepNum').textContent + $('#stepText').textContent + $('#tip').textContent };
+  $('#more').setAttribute('aria-expanded', 'true'); sfx.flip(); if (smooth) hang(panel, r.height);
+}
+$('#more').onclick = hangHint;
+addEventListener('pointerdown', ev => { if (hung && ev.target !== $('#more')) dropHint(); }, true);   // нажал на лист — складывай дальше, плашка уйдёт сама
+new ResizeObserver(() => { dropHint(true); fitHint(); }).observe($('#bubble')); document.fonts?.ready.then(() => fitHint());
 function say() {
   const m = model(), h = hintAt(), M = h && MODELS[h.id], tr = h?.s && track(h.id), k0 = tr && unturn(tr.g);   // как повёрнут лист против рецепта
   const t0 = tr?.flip ? [-k0[0], -k0[1], k0[2], k0[3]] : k0;   // перевёрнут — ещё и отражён
   const c = Math.round(Math.cos(desk.T.a)), sn = Math.round(Math.sin(desk.T.a)), tk = t0 && Math.abs(c) + Math.abs(sn) === 1 ? [c * t0[0] - sn * t0[2], c * t0[1] - sn * t0[3], sn * t0[0] + c * t0[2], sn * t0[1] + c * t0[3]] : t0;   // и поделка на столе (на 45° — слова как есть)
   $('#lvNum').textContent = m ? t('Уровень {0} из {1}', level + 1, LEVELS.length) : MODELS[desk.by]?.src ? 'Net' : t('Песочница');
   $('#lvName').textContent = t(m ? m.name : desk.spread?.name ?? MODELS[desk.by]?.name ?? 'Своя модель');
-  $('#stepNum').textContent = h?.s ? t('Шаг {0} из {1}', h.i + 1, M.steps.length) : '';
-  $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? 'Переверни лист: F или мигающая кнопка' : desk.co?.btn ? 'Поверни лист: Q, E или мигающая кнопка' : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
+  $('#stepNum').innerHTML = h?.s ? `<span class="long">${t('Шаг {0} из {1}', h.i + 1, M.steps.length)}</span><span class="short">${h.i + 1}/${M.steps.length}</span>` : '';
+  $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? (keyed() ? 'Переверни лист: F или мигающая кнопка' : 'Переверни лист мигающей кнопкой') : desk.co?.btn ? (keyed() ? 'Поверни лист: Q, E или мигающая кнопка' : 'Поверни лист мигающей кнопкой') : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
   document.body.classList.toggle('spreading', !!desk.spread); $('#dock [data-act=toShelf]').classList.toggle('primary', desk.n > 0 && !desk.spread);
   if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t('Тяни за бумагу, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
-  else $('#tip').textContent = desk.done && table.soft ? t('Потяни за бумагу, чтобы расправить') : h || desk.done || desk.co ? '' : t(m ? (desk.n ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : m.tip || 'Не знаешь как — включи подсказку') : 'Пустой стол — покрутить, колесо — ближе');
+  else $('#tip').textContent = desk.done && table.soft ? t('Потяни за бумагу, чтобы расправить') : h || desk.done || desk.co ? '' : t(m ? (desk.n ? (keyed() ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : 'Тяни за середину листа — едет. Повернуть и перевернуть — кнопками внизу') : m.tip || 'Не знаешь как — включи подсказку') : keyed() ? 'Пустой стол — покрутить, колесо — ближе' : 'Двумя пальцами — покрутить и приблизить');
+  $('#tip').textContent = bare($('#tip').textContent); fitHint();
   const k = m ? par(m) : 0;
   $('#tokens').innerHTML = Array.from({ length: m ? k + 1 : 0 }, (_, i) => `<i class="${i < desk.n ? 'on' : ''}${i >= k ? ' over' : ''}"></i>`).join('');
   $('#tokens').title = m ? t('Норма — {0} {1}, ещё один про запас', k, plural(k, 'сгиб', 'сгиба', 'сгибов')) : '';
@@ -782,7 +811,7 @@ const rot = (R, p) => [R[0] * p[0] + R[1] * p[1], R[2] * p[0] + R[3] * p[1]];
 const mul = (R, m) => [R[0] * m[0] + R[1] * m[2], R[0] * m[1] + R[1] * m[3], R[2] * m[0] + R[3] * m[2], R[2] * m[1] + R[3] * m[3], ...rot(R, [m[4], m[5]])];   // поворот после аффинной грани
 function toast(html) {
   const t = $('#toast'), over = !['play', 'free'].includes(mode), home = over ? document.body : $('#stage'); if (t.parentNode !== home) home.append(t);   // на столе — внизу стола, на других экранах — поверх них
-  t.classList.toggle('over', over); t.innerHTML = html; t.classList.add('show'); t.classList.toggle('bad', html.includes('bad'));
+  t.classList.toggle('over', over); t.innerHTML = bare(html); t.classList.add('show'); t.classList.toggle('bad', html.includes('bad'));
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
 }
 // Свой лист у каждого уровня (Кирилл, 22.12): бумага меняется от уровня к уровню, у моделей — под стать. Свои уровни — в
@@ -1141,7 +1170,9 @@ async function makePdf(data) {
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(sheetName(data.sheet)).toLowerCase()), PW / 2, 1320);
-  g.fillStyle = '#a75b80'; textIn(g, t('Открыть в игре: Slorigami → «Полка» → «Добавить», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  g.fillStyle = '#a75b80'; g.fillText(t('Этот PDF открывается в игре:'), PW / 2, 1420);
+  textIn(g, t('Поставить на полку — «Полка» → «Добавить» → «Из PDF или по коду»'), PW / 2, 1470, 1040, 40);
+  textIn(g, t('Сложить уровнем — «Играть» → «Открыть из PDF или по коду»'), PW / 2, 1522, 1040, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
     g.textAlign = 'left'; g.font = `${WEIGHT()}${smooth ? 34 : 40}px ${TITLE()}`; g.fillText(data.name, 60, 80);
@@ -1233,10 +1264,11 @@ if (!net.online) {   // без галереи окно — только «Заб
   $('#io [data-act=publish]').closest('.row').hidden = $('#io .or').hidden = true; $('#io h2').textContent = 'Забрать себе';
   const b = $('#dock [data-act=share]'); b.lastChild.textContent = b.title = 'Забрать себе';
 }
-translate(document.body);
+translate(document.body); $('#ioCode').placeholder = t('Код уровня');
 // Язык сменили на ходу: статику переводит i18n, здесь — надписи, которые пишет игра. Сгибы и поза не трогаются
 const langButton = () => { $('[data-act="lang"]').textContent = next().toUpperCase(); };   // кнопка — на следующий язык
 function relang() {
+  $('#ioCode').placeholder = t('Код уровня');
   langButton(); settings.refresh();
   if (mode === 'levels') return buildLevels();   // настройки открываются с любого экрана
   if (mode === 'net') return buildNet();

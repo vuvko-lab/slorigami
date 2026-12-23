@@ -181,7 +181,7 @@ ok('сгиб засчитан в жетоны', (await p.ev('ori.desk.n')) === 1
 await key(p, 'z'); await tick(p, 30);
 ok('Z отменяет сгиб', (await p.ev('ori.desk.n')) === 0 && (await p.ev('ori.desk.hist.length')) === 0);
 await key(p, 'h'); await tick(p, 10);
-ok('H один раз: мигает, что взять, без стрелки, звезда цела', (await p.ev("document.querySelector('#stepNum').textContent")) === 'Шаг 1 из 4' && !(await p.ev('ori.desk.help')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Бери там, где мигает');
+ok('H один раз: мигает, что взять, без стрелки, звезда цела', (await p.ev("document.querySelector('#stepNum .long').textContent")) === 'Шаг 1 из 4' && !(await p.ev('ori.desk.help')) && (await p.ev("document.querySelector('#stepText').textContent")) === 'Бери там, где мигает');
 await key(p, 'h'); await tick(p, 10);
 ok('H второй раз: полная подсказка словами, минус звезда', (await p.ev("document.querySelector('#stepText').textContent")) === 'Угол в центр' && await p.ev('ori.desk.help') && await p.ev("document.querySelector('[data-act=hint]').classList.contains('on')"));
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 100);   // не по рецепту: угол через весь лист
@@ -191,7 +191,7 @@ await key(p, 'z'); await tick(p, 30);
 const r0 = await at(p, [K, K]), r1 = await at(p, [0, 0]);
 await mouse(p, 'mouseMoved', r0[0], r0[1]); await mouse(p, 'mousePressed', r0[0], r0[1], 1); await mouse(p, 'mouseReleased', r0[0], r0[1]); await tick(p, 5);
 await mouse(p, 'mouseMoved', r1[0], r1[1]); await mouse(p, 'mousePressed', r1[0], r1[1], 1); await mouse(p, 'mouseReleased', r1[0], r1[1]); await tick(p, 60);
-ok('с подсказкой сгиб делается двумя нажатиями', (await p.ev("document.querySelector('#stepNum').textContent")) === 'Шаг 2 из 4');
+ok('с подсказкой сгиб делается двумя нажатиями', (await p.ev("document.querySelector('#stepNum .long').textContent")) === 'Шаг 2 из 4');
 await foldAll(p, 'blintz', 1); await tick(p, 40);   // остальные три угла
 ok('с подсказкой — не больше двух звёзд', (await toHole(p)) && (await shown(p, '#win')) && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 2, await p.ev("document.querySelector('#winText').textContent"));
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();

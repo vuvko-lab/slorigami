@@ -61,7 +61,7 @@ const EN = {
   'Сложи и положи в дырку': 'Fold it and put it in the hole', 'Положи лист в дырку': 'Put the sheet in the hole',
   'Тяни уголок туда, куда его положить': 'Drag a corner to where it goes',
   'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть': 'Drag the middle of the sheet to move it. Q, E turn, F flips',
-  'Не знаешь как — включи подсказку': 'Stuck? Press Hint', 'Пустой стол — покрутить, колесо — ближе': 'Drag the empty table to look around, wheel to zoom',
+  'Не знаешь как — включи подсказку': 'Stuck? Press Hint', 'Показать целиком': 'Show all of it', 'Тяни за середину листа — едет. Повернуть и перевернуть — кнопками внизу': 'Drag the middle of the sheet to move it. Turn and flip with the buttons below', 'Двумя пальцами — покрутить и приблизить': 'Two fingers turn and zoom the view', 'Переверни лист мигающей кнопкой': 'Flip the sheet: the blinking button', 'Поверни лист мигающей кнопкой': 'Turn the sheet: the blinking button', 'Пустой стол — покрутить, колесо — ближе': 'Drag the empty table to look around, wheel to zoom',
   'Норма — {0} {1}, ещё один про запас': 'Par is {0} {1}, plus one spare', 'сгиб': 'fold', 'сгибов': 'folds', 'слой': 'layer', 'слоёв': 'layers',
   'Стрелка −★': 'Arrow −★', 'Скрыть': 'Hide', 'Подсказка: {0}': 'Hint: {0}', 'нет': 'none',
   'Перезапусти браузер, пожалуйста: стол не загрузился': 'Please restart your browser: the table didn\'t load',
@@ -154,7 +154,7 @@ const EN = {
   '«{0}» теперь видят все': '“{0}” is up for everyone', 'Загружаю…': 'Loading…', 'Нет связи': 'No connection', 'Схема слишком длинная': 'This fold is too long',
   
   'PDF-инструкция: схема по шагам, в ней же уровень': 'PDF instructions: step-by-step diagrams that carry the level',
-  'Скопировать код уровня': 'Copy the level code', 'Код': 'Code', 'Открыть уровень': 'Open a level', 'Выбрать PDF': 'Choose a PDF',
+  'Скопировать код уровня': 'Copy the level code', 'Код': 'Code', 'Открыть из PDF или по коду': 'Open from a PDF or code', 'Открыть уровень': 'Open a level', 'Выбрать PDF': 'Choose a PDF',
   'По коду': 'From code', 'Закрыть': 'Close', 'Название': 'Name', 'Код уровня': 'Level code', 'Моя фигурка': 'My fold', 'Делаю PDF…': 'Making the PDF…',
   'Код скопирован': 'Code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Slorigami': 'That’s not a Slorigami level',
   'Этот уровень не складывается': 'This level doesn’t fold', '«{0}» — в меню, последним уровнем': '“{0}” is in the menu, as the last level',
@@ -163,7 +163,7 @@ const EN = {
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
   'Slorigami · оригами': 'Slorigami · origami', '{0} {1} · лист: {2}, ровной стороной вверх': '{0} {1} · sheet: {2}, plain side up',
   'Форма листа': 'Sheet shape', 'Выбери лист': 'Pick a sheet', 'Квадрат': 'Square', 'Лист A4': 'A4 sheet', 'Лента': 'Strip', 'Шестиугольник': 'Hexagon', 'Восьмиугольник': 'Octagon',
-  'Открыть в игре: Slorigami → «Полка» → «Добавить», и выбери этот PDF': 'Open it in the game: Slorigami → Shelf → Add, and pick this PDF',
+  'Этот PDF открывается в игре:': 'This PDF opens in the game:', 'Поставить на полку — «Полка» → «Добавить» → «Из PDF или по коду»': 'To put it on your shelf: Shelf → Add → From a PDF or code', 'Сложить уровнем — «Играть» → «Открыть из PDF или по коду»': 'To fold it as a level: Play → Open from a PDF or code',
   // модели 22.12: стрела, планер, кит, пингвин, кабуто, цикада, хлопушка, машущая птица
   'Стрела': 'Dart', 'Планер': 'Glider', 'Кит': 'Whale', 'Пингвин': 'Penguin', 'Кабуто': 'Kabuto', 'Цикада': 'Cicada', 'Хлопушка': 'Popper',
   'Машущая птица': 'Flapping bird',
