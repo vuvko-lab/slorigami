@@ -1,27 +1,28 @@
-// Язык интерфейса (разбор критика, п. 9): ?lang=en|ru → выбор в меню → язык браузера (не ru — английский).
+// Язык интерфейса (разбор критика, п. 9): ?lang=en|es|ru → выбор в меню → язык браузера (другой — английский).
 // Строки в коде — русские, они же ключи словаря; t() отдаёт перевод, {0}, {1} — подстановки.
-const pick = v => (v === 'ru' || v === 'en' ? v : null);
+import ES from './es.js';
+const pick = v => (['ru', 'en', 'es'].includes(v) ? v : null);
 const saved = (() => { try { return localStorage.getItem('origami.lang'); } catch { return null; } })();
-export let lang = pick(new URLSearchParams(location.search).get('lang')) ?? pick(saved) ?? (/^ru\b/i.test(navigator.language ?? '') ? 'ru' : 'en');
+export let lang = pick(new URLSearchParams(globalThis.location?.search).get('lang')) ?? pick(saved) ?? pick((globalThis.navigator?.language ?? '').slice(0, 2).toLowerCase()) ?? 'en';
 export function setLang(v) {   // без перезагрузки; то, что рисует main.js, он обновляет сам (relang)
   lang = pick(v) ?? lang;
   try { localStorage.setItem('origami.lang', lang); } catch { /* закрыто — до перезагрузки */ }
   try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u); } } catch { /* адрес менять нельзя */ }
   translate();
 }
+export const next = () => ({ en: 'es', es: 'ru', ru: 'en' })[lang];   // кнопка на титуле листает языки
 
-export const t = (s, ...a) => String((lang === 'en' && EN[s]) || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
-export const plural = (n, one, few, many) => (lang === 'en' ? t(n === 1 ? one : many)
+export const t = (s, ...a) => String(DICT[lang]?.[s] || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
+export const plural = (n, one, few, many) => (lang !== 'ru' ? t(n === 1 ? one : many)
   : n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
 
-// Статика index.html: текст элементов и подсказки кнопок; data-en — где русское слово значит другое (Назад в полке)
+// Статика index.html: текст элементов и подсказки кнопок.
 // Русский текст запоминается при первом вызове, поэтому язык меняется туда и обратно
 let texts = null;
 export function translate(root) {
   if (!texts) {
     texts = [];
     for (const el of root.querySelectorAll('*')) {
-      if (el.dataset.en) { const n = el.lastChild, ru = n.textContent; texts.push(() => { n.textContent = lang === 'en' ? el.dataset.en : ru; }); continue; }
       for (const n of el.childNodes) { const ru = n.textContent, key = ru.trim(); if (n.nodeType === 3 && key) texts.push(() => { n.textContent = ru.replace(key, () => t(key)); }); }
       for (const a of ['title', 'aria-label']) if (el.hasAttribute(a)) { const ru = el.getAttribute(a); texts.push(() => el.setAttribute(a, t(ru))); }
     }
@@ -184,7 +185,7 @@ const EN = {
   'Полоску вверх по линии углов': 'The strip up along the corner line', 'Задний угол назад': 'Back corner behind', 'Передний угол вверх': 'Front corner up',
   'Левый угол к верхнему': 'Left corner to the top one', 'Правый угол к верхнему': 'Right corner to the top one', 'Правое крыло: кончик вниз': 'Right wing: the tip down',
   'Левое крыло: кончик вниз': 'Left wing: the tip down', 'Верхний угол вниз, один слой': 'Top corner down, one layer', 'Второй слой вниз, чуть выше': 'Second layer down, a bit higher',
-  'Левый угол назад': 'Left corner behind', 'Правый угол назад': 'Right corner behind', 'Левый угол вправо': 'Left corner to the right', 'Правый угол влево': 'Right corner to the left',
+  'Левый угол назад': 'Left corner behind', 'Правый угол назад': 'Right corner behind', 'Левый нижний угол вправо': 'Left bottom corner to the right', 'Правый нижний угол влево': 'Right bottom corner to the left', 'Верх вниз': 'Top down', 'Левый угол вправо': 'Left corner to the right', 'Правый угол влево': 'Right corner to the left',
   'Левый нижний угол к середине': 'Left bottom corner to the middle', 'Правый нижний угол к середине': 'Right bottom corner to the middle',
   'Сложи пополам: верх к низу': 'Fold in half: top to bottom', 'Левый конец вниз к середине': 'Left end down to the middle', 'Правый конец вниз к середине': 'Right end down to the middle',
   'Шея: ногу вверх внутрь': 'Neck: a leg up, inside',
@@ -232,3 +233,4 @@ const EN = {
   'В Японии парой бумажных бабочек украшают бутылки сакэ на свадьбе': 'In Japan, a pair of paper butterflies decorates sake bottles at weddings',
   'Богомол умеет смотреть через плечо — среди насекомых это редкость': 'A mantis can look over its shoulder, which is rare for an insect',
 };
+export const DICT = { en: EN, es: ES };

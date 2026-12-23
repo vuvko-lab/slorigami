@@ -28,7 +28,7 @@ export function makeSettings(box, { sound, relook, relang }) {
   function refresh() {   // подписи и отметки; фокус остаётся на том же выборе
     const f = document.activeElement, keep = box.contains(f) && f.name ? `input[name="${f.name}"][value="${f.value}"]` : null;
     options('#lookOpts', 'look', [['smooth', t('Гладкий')], ['pixel', t('Пиксели')]], smooth ? 'smooth' : 'pixel');
-    options('#langOpts', 'lang', [['en', 'English'], ['ru', 'Русский']], lang);
+    options('#langOpts', 'lang', [['en', 'English'], ['es', 'Español'], ['ru', 'Русский']], lang);
     options('#fontOpts', 'font', FONTS.map(f => [f.id, f.name, familyOf(f)]), font());
     $('#fontSet').hidden = !smooth;   // у пиксельного вида шрифт свой
     if (smooth && !box.hidden) FONTS.forEach(loadFont);

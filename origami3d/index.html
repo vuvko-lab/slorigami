@@ -233,7 +233,7 @@
   :root[data-look=smooth] :is(.card2 .btn, .pop .lv, #_ #_) { --bg: var(--grape); }
   :root[data-look=smooth] :is(.btn.primary, .overlay .row button.primary, .card2 .btn.primary, #_ #_) { --bg: #b3324f; color: #ffeedd; }
   :root[data-look=smooth] #dock .btn.on { --bg: var(--mint); color: var(--night); }
-  :root[data-look=smooth] :is(#choose button, #_) { --bg: var(--night); } :root[data-look=smooth] .opt { --bg: var(--night); } :root[data-look=smooth] .opt:has(:checked) { --bg: #b3324f; color: #ffeedd; }
+  :root[data-look=smooth] :is(#choose button, .opt) { --bg: var(--night); } :root[data-look=smooth] .opt:is(:has(:checked), #_) { --bg: #b3324f; color: #ffeedd; }
   :root[data-look=smooth] :is(#hud .btn, #corner .btn, #dock [data-act=left], #dock [data-act=right], .btn.back, .btn.lang) { --j: 3px; }
   /* титул: четыре обрывка разного цвета, чуть вкривь */
   :root[data-look=smooth] #menu nav .btn { --j: 8px; color: #ffeedd; transform: rotate(var(--r)); } #menu nav .btn { --r: -1.4deg; } #menu nav .btn:nth-child(2) { --r: .9deg; } #menu nav .btn:nth-child(3) { --r: -.6deg; } #menu nav .btn:nth-child(4) { --r: 1.5deg; }

@@ -581,7 +581,8 @@ export const LEVELS = ['turn', 'over', 'half', 'corner', 'dog', 'ell', 'house', 
 const SIDES = [[0, 1], [0, -1], [-1, 0], [1, 0]];   // верх, низ, лево, право
 const FORMS = [['верхний', 'нижний', 'левый', 'правый'], ['верхнее', 'нижнее', 'левое', 'правое'], ['верхнему', 'нижнему', 'левому', 'правому'],
   ['вверх', 'вниз', 'влево', 'вправо'], ['верх', 'низ', 'левый край', 'правый край'], ['верху', 'низу', 'левому краю', 'правому краю'],
-  ['top', 'bottom', 'left', 'right'], ['up', 'down', 'left', 'right']];   // английский (i18n): left/right — «какой», «куда» — up/down
+  ['top', 'bottom', 'left', 'right'], ['up', 'down', 'left', 'right'],
+  ['superior', 'inferior', 'izquierda', 'derecha'], ['superior', 'inferior', 'izquierdo', 'derecho'], ['arriba', 'abajo', 'a la izquierda', 'a la derecha']];   // английский (i18n): left/right — «какой», «куда» — up/down
 export function sayTurned(text, k) {
   return text.replace(/[A-Za-zА-Яа-яЁё]+/g, w => {
     const lw = w.toLowerCase(), row = FORMS.find(r => r.includes(lw));

@@ -6,7 +6,7 @@ import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets,
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
-import { t, plural, lang, setLang, translate } from './i18n.js';
+import { t, plural, next, setLang, translate } from './i18n.js';
 import { makeShelf } from './shelf.js';
 import { smooth, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
@@ -1164,7 +1164,7 @@ const act = {
   next: () => (nextLevel() < 0 ? go('shelf') : startLevel(nextLevel(), true)),
   undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
-  sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), settings: () => settings.open(), lang: () => { setLang(lang === 'en' ? 'ru' : 'en'); relang(); }, doFold: foldPicked,
+  sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), settings: () => settings.open(), lang: () => { setLang(next()); relang(); }, doFold: foldPicked,
   share: openShare, publish, pdf: () => exportPdf(), code: copyCode, openFile: () => $('#ioFile').click(), paste: () => importText($('#ioCode').value),
   ioClose: () => { $('#io').hidden = true; }, papers: openPapers, papersClose: () => { $('#papers').hidden = true; }, refold, foldNet: () => foldNet(), netPdf: () => exportPdf(inHand.src.data, $('[data-act=netPdf]')), netPrev: () => buildNet(pages.i - 1), netNext: () => buildNet(pages.i + 1), putBack: () => shelf3d.put(),
   take: openTake, takePdf: () => exportPdf(heldLevel(), $('#take [data-act=takePdf]')), takeCode: () => copyCode(heldLevel(), $('#takeOut')),
@@ -1235,7 +1235,7 @@ if (!net.online) {   // без галереи окно — только «Заб
 }
 translate(document.body);
 // Язык сменили на ходу: статику переводит i18n, здесь — надписи, которые пишет игра. Сгибы и поза не трогаются
-const langButton = () => { $('[data-act="lang"]').textContent = lang === 'en' ? 'RU' : 'EN'; };   // кнопка — на другой язык
+const langButton = () => { $('[data-act="lang"]').textContent = next().toUpperCase(); };   // кнопка — на следующий язык
 function relang() {
   langButton(); settings.refresh();
   if (mode === 'levels') return buildLevels();   // настройки открываются с любого экрана

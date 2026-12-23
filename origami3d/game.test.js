@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
-import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
+import { MODELS, LEVELS, sayTurned, sayFlipped, par, difficulty } from './models.js';
+import { DICT } from './i18n.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
 
@@ -325,4 +326,15 @@ test('допуск: сложенное верно к соседней точке
     const m = MODELS[id], k = m.steps.findIndex(s => s.open), S = k < 0 ? m.steps : m.steps.slice(0, k), P = pathOf(m), T = laid(P[S.length]);
     for (let i = 0; i < S.length; i++) { const d = deviation(laid(P[i]), T); assert.ok(d < 0.011 || d > SLACK * 1.1, `${id}: после шага ${i} контур отходит на ${d.toFixed(3)}`); }
   }
+});
+
+test('словари: испанский закрывает те же строки, подстановки целы, стороны после поворота согласованы', () => {
+  assert.deepEqual(Object.keys(DICT.es).sort(), Object.keys(DICT.en).sort());
+  for (const [k, v] of Object.entries(DICT.es)) assert.deepEqual((v.match(/\{\d\}/g) ?? []).sort(), (k.match(/\{\d\}/g) ?? []).sort(), k);
+  const bad = [], K = [[0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0]];
+  for (const m of Object.values(MODELS)) for (const s of m.steps) for (const ru of [s.say, s.mountain && sayFlipped(s)]) if (ru) {
+    if (!DICT.es[ru]) { bad.push('нет: ' + ru); continue; }
+    for (const k of K) { const v = sayTurned(DICT.es[ru], k); if (/hacia a la|\ba a la|a la (superior|inferior) (superior|inferior)|(esquina|orilla|punta|solapa|oreja|ala|pata|mitad|tira) (izquierdo|derecho)|(cuerno) (izquierda|derecha)/i.test(v)) bad.push(v); }
+  }
+  assert.deepEqual([...new Set(bad)], []);
 });
