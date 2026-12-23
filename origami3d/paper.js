@@ -397,6 +397,22 @@ export function levels(st, fin) {
   const H = heights(st), top = stackHeight(st);
   return ownersIn(st, fin).map(f => { const h = H.get(f) ?? 0; return f.m[0] * f.m[3] - f.m[1] * f.m[2] > 0 ? [h, top - h] : [top - h, h]; });
 }
+// То же у раскрытой фигурки: сетка m, вершины в x. Порядок нужен только слоям, которые и сейчас лежат друг на друге; отогнутое
+// крыло шее уже не слой, глубина у них своя. С общим порядком всей стопки крыло рисовалось поверх шеи и хвоста.
+export function standing(st, m, x) {
+  const F = st.facets, N = F.map(() => [0, 0, 0]), C = F.map(() => [0, 0, 0, 0]);
+  for (const [a, b, c, f] of m.tris) {
+    const [p, q, r] = [a, b, c].map(v => [x[v * 3], x[v * 3 + 1], x[v * 3 + 2]]), n = cross3(sub3(q, p), sub3(r, p)), w = Math.hypot(...n);
+    for (let k = 0; k < 3; k++) { N[f][k] += n[k]; C[f][k] += w * (p[k] + q[k] + r[k]) / 3; } C[f][3] += w;
+  }
+  N.forEach((n, i) => { const l = Math.hypot(...n) || 1, w = C[i][3] || 1; for (let k = 0; k < 3; k++) { n[k] /= l; C[i][k] /= w; } });
+  const lie = (i, j) => Math.abs(dot3(N[i], N[j])) > 0.95 && Math.abs(dot3(N[i], sub3(C[i], C[j]))) < 0.05 && overlap(F[i], F[j]);
+  const order = F.map((_, i) => i).sort((a, b) => F[a].layer - F[b].layer), under = F.map(() => 0), over = F.map(() => 0);   // сколько слоёв под гранью и над ней
+  const pairs = order.flatMap((i, k) => order.slice(0, k).filter(j => lie(i, j)).map(j => [i, j]));
+  for (const [i, j] of pairs) under[i] = Math.max(under[i], under[j] + 1);
+  for (const [i, j] of pairs.sort((a, b) => F[b[1]].layer - F[a[1]].layer)) over[j] = Math.max(over[j], over[i] + 1);
+  return F.map((f, i) => { const q = [-over[i], -under[i]]; return f.m[0] * f.m[3] - f.m[1] * f.m[2] > 0 ? q : q.reverse(); });   // наружный слой — на своей глубине, внутренние — за ним
+}
 
 // 3D-точка грани. angles — углы сгибов (по умолчанию из самих сгибов); так рисуются анимация и поза.
 // Точка приподнята по нормали грани на её высоту в стопке, слой над слоем — на толщину бумаги.

@@ -3,7 +3,7 @@ import { smooth } from './look.js';
 import { deskOrigami } from './desk.js';
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn, rim, ap } from './paper.js';
+import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, standing, stacks, ownersIn, rim, ap } from './paper.js';
 import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
 import { soften, tick as softTick, grab, pack } from './soft.js';
 
@@ -341,8 +341,8 @@ export function makeTable(canvas) {
   // Разложить треугольники по уровням стопки st (у каждой стороны листа свой порядок) и отметить складки: край листа
   // или шов между гранями до или после шага — и согнутый, и уже разогнутый (след остаётся на бумаге).
   // Треугольник сетки — [середина грани, ребро a–b, грань]; nb — грань по ту сторону ребра.
-  function regroup(st) {
-    const lv = levels(st, P.fin), geo = P.geo, idx = [], mm = [], edge = geo.getAttribute('edge'), own = P.pair.map(s => ownersIn(s, P.fin));
+  function regroup(st, lv = levels(st, P.fin)) {
+    const geo = P.geo, idx = [], mm = [], edge = geo.getAttribute('edge'), own = P.pair.map(s => ownersIn(s, P.fin));
     geo.clearGroups();
     for (const side of [0, 1]) {
       const by = new Map();
@@ -394,12 +394,13 @@ export function makeTable(canvas) {
   // нижней точке, куда бы её ни отогнули; улеглась — не считаем.
   function loosen(st, x) {
     const S = soften(st, undefined, x);
-    build(st, S.m, S, P.axis, S); P.pair = [st, st]; P.shown = st; regroup(st);
+    build(st, S.m, S, P.axis, S); P.pair = [st, st]; P.shown = st; regroup(st, S.opening === 1 ? standing(st, S.m, S.x) : undefined);
   }
   function relax() {
     const S = P.soft;
     if (P.still > 40 && !S.hand && S.opening === 1) return;
-    softTick(S); skin(P.geo, P.m, S.x);
+    const was = S.opening; softTick(S); skin(P.geo, P.m, S.x);
+    if ((was < 0.5 && S.opening >= 0.5) || (was < 1 && S.opening === 1)) regroup(P.fin, standing(P.fin, P.m, S.x));   // раскрылась — слоями остались только те, что лежат друг на друге
     let mv = 0, low = Infinity; for (const q of S.v) mv = Math.max(mv, Math.abs(q));
     for (let i = 0; i < S.x.length; i += 3) low = Math.min(low, S.x[i] * Math.sin(turn) + S.x[i + 1] * Math.cos(turn));
     foot += (low - foot) * 0.2; P.still = mv < 2e-5 && Math.abs(low - foot) < 1e-4 ? P.still + 1 : 0;
@@ -673,6 +674,8 @@ export function makeTable(canvas) {
     simulate(); movePins();
     if (goal) { camera.position.lerp(goal, 0.06); if (camera.position.distanceTo(goal) < 0.01) goal = null; }
     stand += (standTo - stand) * 0.08;
+    const far = Math.min(1, 8 / camera.position.distanceToSquared(controls.target));   // вдали буфер глубины грубее: у стоящей сдвиг держим в долях фигурки, иначе крыло лезет на шею
+    for (const m of mats.values()) { const q = m.userData.lvl * (1 + (far - 1) * stand); m.polygonOffsetFactor = -LAYER.slope * q; m.polygonOffsetUnits = -LAYER.units * q; }
     if (standTo && P) { foot = Infinity; for (let i = 0, x = P.S.x; i < x.length; i += 3) foot = Math.min(foot, x[i] * Math.sin(turn) + x[i + 1] * Math.cos(turn)); }   // тело раскрылось или бумагу потянули — нижняя точка другая, а фигурка стоит на столе
     const floor = mat.position.z + (board.visible ? 0.006 : 0);   // доска с дыркой лежала у нуля, выше стола: на показе она ложится на стол, иначе низ фигурки уходил под неё
     board.position.z = -0.003 + (floor + 0.003) * stand;
@@ -720,7 +723,7 @@ export function makeTable(canvas) {
     if (L > 0.3) h = [v[0] / L, v[1] / L];
     face = Math.atan2(h[1], h[0]) - Math.atan2(-0.806, 0.591); spin = still ? 0 : -0.6;   // стол с фигуркой — как при камере справа спереди; крутится — начинает вполоборота: сбоку раскрытое тело читается плоским
     goal = fly ? new THREE.Vector3(PT.x + h[0] * 3.7, PT.y + h[1] * 3.7, 1.6) : null; controls.enabled = true;
-    if (fly) loosen(st);
+    loosen(st);
     if (!frame || !fly) return;
     for (let i = 0; i < x.length; i += 3) r = Math.max(r, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
     const uy = st.folds.at(-1)?.puff?.uy, el = uy && uy[0] * Math.sin(rot) + uy[1] * Math.cos(rot) > 0 ? 0.65 : 0.45;   // камера сверху: видно, что тело раскрыто; раскрыта вверх (стакан) — ещё выше, видно внутрь

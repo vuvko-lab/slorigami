@@ -91,9 +91,9 @@ export const settle = pop => running.get(pop)?.();   // оборвать на п
 
 // Шрифты гладкого вида — те же пять, что в «Fold to fit». Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito
 export const FONTS = [
-  { id: 'fredoka', name: 'Fredoka' },   // первый — по умолчанию; он и Nunito уже подключены в index.html
+  { id: 'chakra', name: 'Chakra Petch' },   // первый — по умолчанию; он и Nunito уже подключены в index.html
+  { id: 'fredoka', name: 'Fredoka', q: 'Fredoka:wght@400;700' },
   { id: 'atkinson', name: 'Atkinson Hyperlegible', q: 'Atkinson+Hyperlegible:wght@400;700' },
-  { id: 'chakra', name: 'Chakra Petch', q: 'Chakra+Petch:wght@400;700' },
   { id: 'nunito', name: 'Nunito' },
   { id: 'pixel', name: 'Pixelify Sans', q: 'Pixelify+Sans:wght@400;700' },
 ];

@@ -8,7 +8,7 @@
 <link rel="icon" href="data:,">
 <script>try { document.documentElement.dataset.look = localStorage.getItem('origami.look') === 'pixel' ? 'pixel' : 'smooth'; } catch { document.documentElement.dataset.look = 'smooth'; }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;700&family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js",
   "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./look.js": "./look.js?v=dev", "./turn.js": "./turn.js?v=dev", "./desk.js": "./desk.js?v=dev", "./settings.js": "./settings.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
@@ -234,7 +234,7 @@
   /* гладкий вид: см. look.js. #_ в :is() — только вес селектора: общее правило кнопок содержит #choose. Кнопки — обрывки бумаги, как заголовки
      на странице игры: рваные бока, верх и низ чуть гуляют; --j — глубина разрыва, по кромке — светлый срез. Три рисунка по кругу */
   @property --c { syntax: '<length>'; inherits: true; initial-value: 0px; } @property --bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
-  :root[data-look=smooth] { --title: Fredoka, Nunito, sans-serif; }
+  :root[data-look=smooth] { --title: 'Chakra Petch', Nunito, sans-serif; }
   :root[data-look=smooth] body { font-family: var(--title); font-weight: 400; }
   :root[data-look=smooth] :is(h1, h2, #hud b, .lv span, .btn, .overlay .row button, #shelfNote, #choose button, #shelfCard b, #bubble b, input, textarea) { font-family: var(--title); font-weight: 700 !important; letter-spacing: 0; }
   :root[data-look=smooth] .loading::before { font-family: var(--title); font-weight: 700; }

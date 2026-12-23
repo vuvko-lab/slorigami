@@ -1,12 +1,12 @@
 <!doctype html><meta charset="utf-8"><title>Slorigami: cover</title>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=block" rel="stylesheet">
 <!-- Обложка 315×250 единиц, рисуется вчетверо крупнее: коллаж из бумаги самой игры — небо, солнце, рваные полосы волн, журавлик -->
 <style>body { margin: 0; background: #888; } canvas { display: block; }</style>
 <canvas id="cover" width="1260" height="1000"></canvas>
 <script type="module">
   import { paperById } from '../papers.js';
   const W = 315, H = 250, K = 4, cv = document.querySelector('#cover'), g = cv.getContext('2d'), TAU = Math.PI * 2;
-  await Promise.all([document.fonts.load('700 48px Fredoka', 'Slorigami'), document.fonts.load('500 48px Fredoka', 'fold')]); const crane = Object.assign(new Image(), { src: 'img/f-white.png' }); await crane.decode();
+  await Promise.all([document.fonts.load('700 48px "Chakra Petch"', 'Slorigami'), document.fonts.load('500 48px "Chakra Petch"', 'fold')]); const crane = Object.assign(new Image(), { src: 'img/f-white.png' }); await crane.decode();
   const shade = (b = 0, y = 0, a = 0.4) => { g.shadowColor = `rgba(51,21,65,${a})`; g.shadowBlur = b * K; g.shadowOffsetY = y * K; };
   const rough = id => { let s = id.charCodeAt(0) * 77 + id.length; return () => (s = (s * 16807 + 11) % 2147483647) / 2147483647; };
   const edge = (y0, amp, len, ph, id, lift) => { const r = rough(id); g.beginPath(); g.moveTo(-6, H + 9); for (let x = -6; x <= W + 6; x += 2.1) g.lineTo(x + r() * 0.8, y0 + amp * Math.sin(x / len + ph) + (r() - 0.5) * 1.5 - lift * (0.6 + r() * 0.8)); g.lineTo(W + 6, H + 9); g.closePath(); };
@@ -19,7 +19,7 @@
     strip('sunset', 155 + sway(1), 6, 38, 0.6, 0.2, sway(3)); strip('waves', 171 + sway(1, 0.3), 7, 30, 2.4, 0.3, sway(5, 0.25));
     { const h = 172, w = h * crane.width / crane.height; g.save(); shade(7, 4, 0.45); g.translate(184, 95 + sway(2, 0.1)); g.rotate(sway(0.012, 0.35)); g.drawImage(crane, -w / 2, -h / 2, w, h); g.restore(); }
     strip('koi', 189 + sway(1, 0.6), 5, 34, 4.4, 0.36, 40 + sway(4, 0.5)); strip('plum', 199, 0.6, 20, 0, 1); g.fillStyle = '#331541'; edge(199, 0.6, 20, 0, 'plum-', 0); g.fill();
-    g.textAlign = 'center'; g.font = '700 41px Fredoka'; g.fillStyle = '#e2433a'; g.fillText('Slorigami', W / 2, 237.5); g.fillStyle = '#fff3d6'; g.fillText('Slorigami', W / 2, 235);
-    g.save(); g.translate(50, 24); g.rotate(-0.035); shade(3, 1.5, 0.4); g.fillStyle = '#fff6e4'; g.fillRect(-43, -16, 86, 31); g.restore(); g.save(); g.translate(50, 24); g.rotate(-0.035); g.fillStyle = '#331541'; g.font = '500 12.3px Fredoka'; g.fillText('meditative', 0, -3); g.fillText('paper folding', 0, 9.5); g.restore(); };
+    g.textAlign = 'center'; g.font = '700 41px "Chakra Petch"'; g.fillStyle = '#e2433a'; g.fillText('Slorigami', W / 2, 237.5); g.fillStyle = '#fff3d6'; g.fillText('Slorigami', W / 2, 235);
+    g.save(); g.translate(50, 24); g.rotate(-0.035); shade(3, 1.5, 0.4); g.fillStyle = '#fff6e4'; g.fillRect(-43, -16, 86, 31); g.restore(); g.save(); g.translate(50, 24); g.rotate(-0.035); g.fillStyle = '#331541'; g.font = '500 12.3px "Chakra Petch"'; g.fillText('meditative', 0, -3); g.fillText('paper folding', 0, 9.5); g.restore(); };
   draw(0); window.frame = t => { draw(t); return cv.toDataURL(); };
 </script>

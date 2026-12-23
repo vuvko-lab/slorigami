@@ -1316,13 +1316,13 @@ function demoTick(dt) {
     const b = boxOf(polysOf(prev, demo.T)), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], T1 = { a: -demo.T.a, x: 2 * c[0] - demo.T.x, y: demo.T.y }, L = (b[2] - b[0]) / 2 + 0.05;
     table.model(next, colors(demo.pp, false), next); demo.T = T1; demo.wait = 0.25;
     demo.tw = { t: 0, dur: 0.6, f: e => table.place(T1, { c, phi: Math.PI * (1 - e), lift: Math.sin(Math.PI * e) * L }), done: () => table.place(T1) };
-  } else if (s) {
-    table.model(next, colors(demo.pp, false)); demo.wait = s.open ? 0.6 : 0.3;
-    demo.tw = { t: 0, dur: s.parts ? 1.4 : s.open ? 1.2 : 0.8, f: e => table.pose(prev, next, e) };
-  } else if (i === M.steps.length) {   // готов: встаёт и крутится
-    table.showcase(fin, M.rot - spin(demo.id, fin), false, false, false); demo.wait = 4.5;
+  } else if (s && !s.open) {
+    table.model(next, colors(demo.pp, false)); demo.wait = 0.3;
+    demo.tw = { t: 0, dur: s.parts ? 1.4 : 0.8, f: e => table.pose(prev, next, e) };
+  } else if (i <= M.steps.length) {   // готов: встаёт, раскрывается, как в конце уровня, и крутится
+    table.showcase(pathOf(demo.id).at(-1), M.rot - spin(demo.id, fin), false, false, false); demo.i = M.steps.length + 1; demo.wait = 5.5;
   } else {   // распускается в лист и ложится — дальше та же игра на другой бумаге
-    table.lieDown();
+    table.lieDown(); table.model(fin, colors(demo.pp, false));
     demo.tw = { t: 0, dur: 1.8, f: e => table.pose(path[0], fin, 1 - e), done: () => demoStart() };
   }
 }

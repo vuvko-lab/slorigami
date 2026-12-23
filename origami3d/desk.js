@@ -82,14 +82,14 @@ function kresling(n, R, H, floors, turn, papers) {
   }
   return build(tris, lines, papers);
 }
-function ground(o) { o.updateMatrixWorld(true); o.children[0].position.z -= new THREE.Box3().setFromObject(o).min.z; return o; }
+function ground(o) { o.children[0].position.z -= new THREE.Box3().setFromObject(o, true).min.z; return o; }   // true — по самим точкам: габарит повёрнутого габарита больше фигурки, и она висела над столом
 
 const P = (...ids) => ids.map(paperById);
 // → [группа на место чашки, группа на место кактуса]: начало координат — точка на столе
 export function deskOrigami() {
   const a = new THREE.Group(), b = new THREE.Group();
   const s = ball(0.46, P('red', 'waves', 'teal')); s.rotation.z = 0.35; a.add(s);
-  const t = kresling(6, 0.24, 0.62, 4, Math.PI / 6, [{ color: '#ffddcb' }, { color: '#569082' }]); t.rotation.z = 0.2; b.add(t);
-  const j = jewel(0.17, P('stars', 'dots', 'teal')); j.position.set(-0.4, -0.1, 0); j.rotation.z = 0.7; b.add(j);
+  const t = kresling(6, 0.24, 0.62, 4, Math.PI / 6, [{ color: '#ffddcb' }, { color: '#569082' }]); t.position.set(-0.08, 0.1, 0); t.rotation.z = 0.2; b.add(t);
+  const j = jewel(0.17, [{ color: '#e9b949' }, { color: '#ffddcb' }, ...P('red')]); j.position.set(0.2, -0.34, 0); j.rotation.z = 0.7; b.add(j);
   return [a, b];
 }

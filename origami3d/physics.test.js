@@ -1,7 +1,7 @@
 // Лист в движении: так же, как его ведёт игра (table.simulate), каждый шаг каждой модели по кадрам.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, step, mesh, creaseAngles, guide, anglesAt, stacks, levels, heights, ownersIn, point3, LAYER, THICK } from './paper.js';
+import { sheet, step, mesh, creaseAngles, guide, anglesAt, stacks, levels, standing, heights, ownersIn, point3, LAYER, THICK } from './paper.js';
 import { sheet as simSheet, fromMesh, setTargets, step as simStep, hingeAt, turn } from './sim.js';
 import { MODELS } from './models.js';
 const BASE = Object.keys(MODELS).filter(id => !MODELS[id].of);   // главы и ступеньки — куски этих же моделей
@@ -94,7 +94,7 @@ test('слои не мигают: видна всегда верхняя бум�
   for (const id of BASE) play(id, ({ t, f, pv, st, fin, m, S, ang, soft, last, end, say }) => {
     if (f % 3 && !last) return;
     // эталон — жёсткие грани движка, разнесённые на толщину бумаги по стопке того же состояния, что и порядок отрисовки
-    const key = t < 0.5 ? pv : st, lv = levels(key, fin), now = ownersIn(st, fin), own = ownersIn(key, fin), hk = heights(key), hn = heights(st), up = f => Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2]);
+    const key = t < 0.5 ? pv : st, lv = last && end ? standing(fin, m, S.x) : levels(key, fin), now = ownersIn(st, fin), own = ownersIn(key, fin), hk = heights(key), hn = heights(st), up = f => Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2]);
     const got = m.tris.map(([a, b, c, i]) => [a, b, c].map(v => [...S.x.subarray(v * 3, v * 3 + 3)]).concat([lv[i]]));
     const want = m.tris.map(([a, b, c, i]) => {
       const q = [a, b, c].map(v => point3(st, now[i], m.verts[v], ang)), n = unit(cross(sub(q[1], q[0]), sub(q[2], q[0]))), d = THICK * (hk.get(own[i]) * up(own[i]) - hn.get(now[i]) * up(now[i]));

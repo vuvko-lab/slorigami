@@ -2,7 +2,7 @@
 // снимается и летит в руки, её крутят; отпустил на место — встаёт обратно. Кадр рисуется, только если что-то сдвинулось.
 import { smooth, TITLE, WEIGHT } from './look.js';
 import * as THREE from 'three';
-import { mesh, guide, levels, LAYER } from './paper.js';
+import { mesh, guide, standing, LAYER } from './paper.js';
 import { UVK, noiseTexture, texOf, creaseInk, makeRetro, pinOf, pinTo, faceMat, faceGeo, inkEdges, neighbours, skin } from './table.js';
 import { soften, tick as softTick, grab, pack, unpack } from './soft.js';
 
@@ -42,7 +42,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
     for (let i = 0; i < P.length; i += 3) { for (let j = 0; j < 3; j++) P[i + j] = (P[i + j] - o[j]) * k; r = Math.max(r, Math.hypot(P[i], P[i + 1], P[i + 2])); }
     // от бумаги к полке и обратно: в руках фигурка гнётся в своих координатах
     const put = g => { for (let i = 0; i < g.length; i += 3) { P[i] = (c * g[i] - s * g[i + 1] - o[0]) * k; P[i + 1] = (-g[i + 2] - o[1]) * k; P[i + 2] = (s * g[i] + c * g[i + 1] - o[2]) * k; } }, back = (v, point) => { const q = point ? v.map((x, i) => x / k + o[i]) : v; return [c * q[0] + s * q[2], -s * q[0] + c * q[2], -q[1]]; };
-    const T = m.tris, geo = new THREE.BufferGeometry(), nb = neighbours(m), lv = levels(st, st), idx = [], groups = [];
+    const T = m.tris, geo = new THREE.BufferGeometry(), nb = neighbours(m), lv = standing(st, m, g), idx = [], groups = [];
     for (const n of ['position', 'normal']) geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(T.length * 9), 3));
     skin(geo, m, P);
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(T.flatMap(t => t.slice(0, 3).flatMap(v => { const [x, y] = m.verts[v]; return axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK]; })), 2));
@@ -61,7 +61,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
     const k = [pp.id, side, lvl].join(), tile = side && pp.tile?.();
     if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshStandardMaterial({
       map: tile ? texOf(tile) : fiber, color: tile ? '#fff' : side ? pp.color : pp.solid, side: side ? THREE.BackSide : THREE.FrontSide, roughness: 0.92,
-      polygonOffset: true, polygonOffsetFactor: -LAYER.slope * lvl, polygonOffsetUnits: -LAYER.units * lvl,
+      polygonOffset: true, polygonOffsetFactor: -LAYER.slope * lvl / 4, polygonOffsetUnits: -LAYER.units * lvl / 4,   // стоят и дальше от камеры, чем на столе (table.js, far)
     }), { onBeforeCompile: creaseInk(zero, zero) }));
     return mats.get(k);
   }
