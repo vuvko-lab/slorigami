@@ -509,7 +509,7 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
   await foldAll(p, id); const placed = await toHole(p); await tick(p, 200);
   ok('«Поделиться»: PDF с уровнем внутри, код открыт последним уровнем и проходится', pdf.startsWith('%PDF-1.4') && pdf.includes(code.slice(14)) && id === 'my1' && num === `Уровень ${n} из ${n}` && placed && await shown(p, '#win'), `${id}, ${num}, PDF ${pdf.length} байт`);
   await p.ev("ori.share.add('мусор')"); await tick(p, 3);
-  ok('«Поделиться»: не уровень — отказ, ошибок в консоли нет', (await p.ev("document.querySelector('#toast').textContent")) === 'Это не уровень Little Folds' && !p.logs.length, p.logs[0]);
+  ok('«Поделиться»: не уровень — отказ, ошибок в консоли нет', (await p.ev("document.querySelector('#toast').textContent")) === 'Это не уровень Slorigami' && !p.logs.length, p.logs[0]);
   await p.ev("localStorage.removeItem('origami.custom')"); await p.close();
 }
 }],

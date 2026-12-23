@@ -2,6 +2,7 @@
   "name": "fold-to-fit",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A paper-folding puzzle: fold, turn and flip a sheet until it fits through a hole in the wall.",
   "type": "module",
   "scripts": {

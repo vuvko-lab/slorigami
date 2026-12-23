@@ -1,5 +1,5 @@
 [Unit]
-Description=Little Folds API: shared folds and likes (example.com/little-folds)
+Description=Slorigami API: shared folds and likes (наш сервер, /little-folds)
 After=network.target
 
 [Service]

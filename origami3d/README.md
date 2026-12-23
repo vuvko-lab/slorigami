@@ -1,6 +1,6 @@
-# Little Folds — оригами
+# Slorigami — оригами
 
-Для AI Browser Game Jam 6 (тема SHAPE UP; название игры — Little Folds, 22.12). Сложи лист в нужную форму: простые
+Для AI Browser Game Jam 6 (тема SHAPE UP; название игры — Slorigami, с 23.12). Сложи лист в нужную форму: простые
 фигуры из «Fold to fit» Андрея вперемешку с настоящими оригами. Плюс «Свободно» — складывай что хочешь и ставь на полку.
 
 Титул: на столе сами собой складываются по кругу журавлик, тюльпан, лебедь, кот и самолёт (живой 3D, камера облетает
@@ -171,29 +171,34 @@ node qa/ui.mjs                       # мышь, клавиши и касани�
 node qa/orders.mjs                   # независимые шаги в другом порядке
 ```
 
-В сети: https://example.com/little-folds/ (без `ref/`, `qa/`, `play.sh`, видео и тестов; старый адрес
+В сети: на своём сервере, `…/little-folds/` (без `ref/`, `qa/`, `play.sh`, видео и тестов; старый адрес
 `/texts/origami-battle/` ведёт сюда же). Выкладка подставляет коммит в `?v=dev` у модулей в `index.html`, иначе браузер склеит свежие модули
-с закэшированными старыми:
+с закэшированными старыми. Куда выкладывать (`пользователь@сервер`), в репозитории не пишем: `export SITE=…` или строка `SITE=…` в
+`origami3d/.env` (в git не попадает).
 
 ```sh
-V=$(git rev-parse --short HEAD); rsync -rltz --exclude='*.test.js' --exclude='*.mp4' --exclude='qa/' --exclude='ref/' --exclude='page/' --exclude='play.sh' --exclude='README.md' --exclude='.gitignore' --exclude='index.html' ./ user@example.com:/var/www/little-folds/
-sed "s/?v=dev/?v=$V/g" index.html | ssh user@example.com 'cat > /var/www/little-folds/index.html'
+V=$(git rev-parse --short HEAD); rsync -rltz --exclude='*.test.js' --exclude='*.mp4' --exclude='qa/' --exclude='ref/' --exclude='page/' --exclude='play.sh' --exclude='README.md' --exclude='.gitignore' --exclude='index.html' ./ "$SITE":/var/www/little-folds/
+sed "s/?v=dev/?v=$V/g" index.html | ssh "$SITE" 'cat > /var/www/little-folds/index.html'
 ```
 
 На itch — сама, через GitHub Actions (`../.github/workflows/deploy-itch.yml`): коммит в `main`, сообщение которого начинается
 с `[DEPLOY]`, прогоняет тесты движка, собирает `sh build.sh` и отправляет `dist/` через butler. Нужен секрет репозитория
-`BUTLER_API_KEY`; страница — `vuvko/little-folds:html5`, другая — переменной `ITCH_TARGET`. Проверка без отправки — вкладка
-Actions, Run workflow, dry run.
+`BUTLER_API_KEY`; страница — `vuvko/slorigami:html5`, другая — переменной `ITCH_TARGET`. Адрес галереи для сборки — переменная
+`GALLERY_URL`. Проверка без отправки — вкладка Actions, Run workflow, dry run.
 
 Страница для джема — `page/`: `index.html` (макет страницы itch, только то, что умеет её редактор темы), `kit.html` (что
 вставить в форму), картинки. Всё нарисовано игрой: `node page/shots.mjs && node page/art.mjs`, архив для itch —
-`page/zip.sh`. В сети страница открыта всем: https://example.com/little-folds/page/; `kit.html` и архив — под паролем,
-https://example.com/texts/little-folds/kit.html (сама страница оттуда ведёт на открытый адрес).
+`page/zip.sh`. В сети страница открыта всем: `…/little-folds/page/`; `kit.html` и архив — под паролем,
+`…/texts/little-folds/kit.html` (сама страница оттуда ведёт на открытый адрес).
 
 ```sh
-rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='kit.html' --exclude='*.zip' page/ user@example.com:/var/www/little-folds/page/
-rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='index.html' page/ user@example.com:/var/www/texts/little-folds/
+rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='kit.html' --exclude='*.zip' page/ "$SITE":/var/www/little-folds/page/
+rsync -rltz --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='index.html' page/ "$SITE":/var/www/texts/little-folds/
 ```
+
+То же делает GitHub Actions — только вручную: Actions → Deploy gallery and page → Run workflow, на выбор галерея (сервер), страница
+или обе (`../.github/workflows/deploy-site.yml`). По умолчанию dry run: проверка и сборка без сервера. Новая галерея не ответила — на
+место встаёт прошлая (`server/update.sh`). Нужны секреты `SITE_SSH` (`пользователь@сервер`), `SITE_SSH_KEY` и `SITE_KNOWN_HOSTS`. Саму игру на нашем сервере кладёт `deploy.sh`.
 
 ## Файлы
 

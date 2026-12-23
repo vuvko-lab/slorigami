@@ -1,6 +1,6 @@
 // «Настройки» на титуле и в уровне: вид, шрифт, язык, звук, управление и «Об игре» — в одной карточке, как в «Fold to fit».
 // Всё меняется на ходу. relook, relang — перерисовать стол и надписи (main.js). → { open, refresh }
-import { smooth, setLook, OPENS, opening, setOpening, FONTS, font, familyOf, loadFont, setFont } from './look.js';
+import { replay, smooth, setLook, OPENS, opening, setOpening, FONTS, font, familyOf, loadFont, setFont } from './look.js';
 import { t, lang, setLang } from './i18n.js';
 import { sfx } from './audio.js';
 
@@ -15,8 +15,16 @@ export function makeSettings(box, { sound, relook, relang }) {
   // страницы карточки: сами настройки, управление, об игре
   const TITLES = { setMain: 'Настройки', keys: 'Управление', about: 'Об игре' };
   let page = 'setMain';
-  const show = (p, top = true) => { page = p; for (const id in TITLES) $('#' + id).hidden = id !== p; $('#setTitle').textContent = t(TITLES[p]); if (top) $('#' + p).scrollTop = 0; };
-  const home = () => { const from = page; show('setMain', false); $(`[data-set=${from}]`)?.focus(); };
+  // показалась другая страница — карточка всегда разворачивается заново; focus — кнопка, на которую встать
+  const show = (p, focus) => {
+    const turned = p !== page; page = p;
+    for (const id in TITLES) $('#' + id).hidden = id !== p;
+    $('#setTitle').textContent = t(TITLES[p]);
+    if (!turned) return;
+    if (p === 'setMain') $(focus)?.scrollIntoView({ block: 'nearest' }); else $('#' + p).scrollTop = 0;   // до разворота: последняя полоса — копия карточки
+    replay(box); $(focus)?.focus({ preventScroll: true });
+  };
+  const home = () => show('setMain', `[data-set=${page}]`);
   function refresh() {   // подписи и отметки; фокус остаётся на том же выборе
     const f = document.activeElement, keep = box.contains(f) && f.name ? `input[name="${f.name}"][value="${f.value}"]` : null;
     options('#lookOpts', 'look', [['smooth', t('Гладкий')], ['pixel', t('Пиксели')]], smooth ? 'smooth' : 'pixel');
@@ -26,7 +34,7 @@ export function makeSettings(box, { sound, relook, relang }) {
     options('#fontOpts', 'font', FONTS.map(f => [f.id, f.name, familyOf(f)]), font());
     $('#fontSet').hidden = !smooth;   // у пиксельного вида шрифт свой
     if (smooth && !box.hidden) FONTS.forEach(loadFont);
-    $('#soundChk').checked = sfx.on; show(page, false);
+    $('#soundChk').checked = sfx.on; show(page);
     if (keep) $(keep)?.focus({ preventScroll: true });
   }
   const close = () => { box.hidden = true; back?.focus({ preventScroll: true }); };
@@ -39,7 +47,7 @@ export function makeSettings(box, { sound, relook, relang }) {
   });
   box.addEventListener('click', ({ target: el }) => {
     const a = el.closest('[data-set]')?.dataset.set;
-    if (a === 'about' || a === 'keys') { show(a); $(`#${a} [data-set=back]`).focus({ preventScroll: true }); }
+    if (a === 'about' || a === 'keys') show(a, `#${a} [data-set=back]`);
     else if (a === 'back') home();
     else if (a === 'close' || el === box) close();
   });
@@ -48,5 +56,5 @@ export function makeSettings(box, { sound, relook, relang }) {
     ev.stopImmediatePropagation();
     if (ev.key === 'Escape') { if (page === 'setMain') close(); else home(); }
   }, true);
-  return { refresh, open() { back = document.activeElement; box.hidden = false; show('setMain'); refresh(); $('.xclose').focus({ preventScroll: true }); } };
+  return { refresh, open() { back = document.activeElement; page = 'setMain'; box.hidden = false; refresh(); $('#setMain').scrollTop = 0; $('.xclose').focus({ preventScroll: true }); } };
 }

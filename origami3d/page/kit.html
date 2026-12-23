@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Little Folds: что вставить на itch</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Slorigami: что вставить на itch</title>
 <style>
   body { margin: 0; background: #fff3e6; color: #331541; font: 16px/1.5 system-ui, sans-serif; } main { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
   h1 { margin: 0 0 6px; } h2 { margin: 34px 0 8px; } table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid #e3b9a8; vertical-align: top; } td:first-child { width: 26%; font-weight: 600; } a { color: #b3324f; }
   button { border: 0; background: #331541; color: #ffeedd; padding: 6px 12px; cursor: pointer; font: inherit; } i.c { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; border: 1px solid #0003; } .im { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; } .im img { width: 100%; height: 130px; object-fit: contain; background: #e9a395; display: block; } .im a { font-size: 14px; }
 </style></head><body><main>
-<h1>Little Folds: что вставить на itch</h1>
+<h1>Slorigami: что вставить на itch</h1>
 <p>Макет страницы: <a href="./">открыть</a>. Сдать до 04.01.2027 08:00 (UTC+4). Названия полей даны по памяти: форму itch я не открывал.</p>
 <h2>Форма проекта</h2>
 <table id="f"></table>
@@ -17,8 +17,8 @@
 <div class="im" id="i"></div>
 <script>
   const row = (k, v, copy) => `<tr><td>${k}</td><td>${v}${copy ? ` <button data-c="${v.replace(/"/g, '&quot;')}">копировать</button>` : ''}</td></tr>`, a = (h, s) => `<a href="${h}" download>${s}</a>`, col = c => `<i class="c" style="background:${c}"></i> ${c}`;
-  f.innerHTML = [row('Title', 'Little Folds', 1), row('Short description', 'Chill origami simulator. Fold a sheet of paper into anything you like, plus 40 small puzzles.', 1), row('Kind of project', 'HTML'), row('Pricing', 'No payments: по правилам джема игра бесплатная'),
-    row('Uploads', a('little-folds.zip', 'little-folds.zip') + ', отметить «This file will be played in the browser»'), row('Embed options', 'Embed in page, 960 × 700; включить Fullscreen button и Mobile friendly'), row('Genre', 'Simulation'),
+  f.innerHTML = [row('Title', 'Slorigami', 1), row('Short description', 'Meditative paper folding', 1), row('Kind of project', 'HTML'), row('Pricing', 'No payments: по правилам джема игра бесплатная'),
+    row('Uploads', a('slorigami.zip', 'slorigami.zip') + ', отметить «This file will be played in the browser»'), row('Embed options', 'Embed in page, 960 × 700; включить Fullscreen button и Mobile friendly'), row('Genre', 'Simulation'),
     row('Tags', 'origami, paper, relaxing, sandbox, 3d, lo-fi, puzzle, singleplayer, touch-friendly, threejs', 1), row('AI generation disclosure', 'Yes. Code, Sound, Text; Graphics тоже: узоры и стол рисует код, который писал Claude'),
     row('Cover image', a('img/cover.png', 'cover.png') + ', 630 × 500, или живая ' + a('img/cover.gif', 'cover.gif') + ': в списках itch играет под курсором'), row('Screenshots', ['s-free', 's-shelf', 's-fold', 's-level', 's-pick'].map(n => a(`img/${n}.png`, n)).join(', ')), row('Для ленты и соцсетей', '#AIGameJam', 1)].join('');
   t.innerHTML = [row('BG', col('#e9a395')), row('BG2', col('#fff3e6')), row('Text', col('#331541')), row('Link', col('#b3324f')), row('Button', col('#cd7a87')), row('Embed BG', col('#100b27')), row('Banner', a('img/banner.png', 'banner.png') + ', 960 × 360'), row('Background', a('img/bg.png', 'bg.png') + ', 1920 × 1920: по центру сверху, повтор по вертикали')].join('');

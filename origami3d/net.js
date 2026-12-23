@@ -1,7 +1,9 @@
-// Общие схемы: список, выложить свою, «нравится» (сервер — server/main.go). Адрес полный: на itch игра живёт на чужом
-// домене. Тело уходит text/plain — простой запрос, без предварительного OPTIONS.
+// Общие схемы: список, выложить свою, «нравится» (сервер — server/main.go). Адрес подставляет
+// build.sh (GALLERY_URL): на itch игра живёт на чужом домене. Не подставлен — галерея ищется рядом с самой игрой. Тело уходит text/plain — простой запрос, без предварительного OPTIONS.
 const local = /^(localhost|127\.)/.test(location.hostname);
-export const SITE = local ? location.origin + location.pathname : 'https://example.com/little-folds/';
+const HOME = '__GALLERY_URL__', given = HOME.startsWith('http');
+export const SITE = given && !local ? HOME : new URL('.', location.origin + location.pathname).href;
+export const online = local || given || !/itch|hwcdn/.test(location.hostname);   // сборка для itch без адреса — без галереи
 const API = local ? 'http://127.0.0.1:18096/schemes' : SITE + 'api/schemes';
 const who = () => { try { return localStorage['origami.who'] ||= crypto.randomUUID(); } catch { return 'no-storage'; } };   // один браузер — одно «нравится»
 async function ask(path, body) {

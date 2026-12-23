@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Little Folds</title>
+<title>Slorigami</title>
+<meta name="description" content="Meditative paper folding">
 <link rel="icon" href="data:,">
 <script>try { document.documentElement.dataset.look = localStorage.getItem('origami.look') === 'pixel' ? 'pixel' : 'smooth'; } catch { document.documentElement.dataset.look = 'smooth'; }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@600;800;900&family=Tiny5&display=swap" rel="stylesheet">
 <!-- ?v=dev: при выкладке подставляется коммит, иначе браузер склеит свежие модули с закэшированными старыми -->
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js",
-  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./look.js": "./look.js?v=dev", "./desk.js": "./desk.js?v=dev", "./settings.js": "./settings.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
+  "./main.js": "./main.js?v=dev", "./table.js": "./table.js?v=dev", "./paper.js": "./paper.js?v=dev", "./sim.js": "./sim.js?v=dev", "./models.js": "./models.js?v=dev", "./papers.js": "./papers.js?v=dev", "./audio.js": "./audio.js?v=dev", "./i18n.js": "./i18n.js?v=dev", "./share.js": "./share.js?v=dev", "./net.js": "./net.js?v=dev", "./shelf.js": "./shelf.js?v=dev", "./look.js": "./look.js?v=dev", "./turn.js": "./turn.js?v=dev", "./desk.js": "./desk.js?v=dev", "./settings.js": "./settings.js?v=dev", "./soft.js": "./soft.js?v=dev", "./poses.js": "./poses.js?v=dev" } }</script>
 <!-- всё разом, а не лесенкой: модуль за модулем игра открывалась 3 с -->
 <link rel="modulepreload" href="./look.js?v=dev"><link rel="modulepreload" href="./vendor/three.min.js"><link rel="modulepreload" href="./vendor/OrbitControls.js">
 <link rel="modulepreload" href="./main.js?v=dev"><link rel="modulepreload" href="./table.js?v=dev"><link rel="modulepreload" href="./paper.js?v=dev"><link rel="modulepreload" href="./sim.js?v=dev"><link rel="modulepreload" href="./models.js?v=dev"><link rel="modulepreload" href="./papers.js?v=dev"><link rel="modulepreload" href="./audio.js?v=dev"><link rel="modulepreload" href="./i18n.js?v=dev"><link rel="modulepreload" href="./share.js?v=dev"><link rel="modulepreload" href="./net.js?v=dev"><link rel="modulepreload" href="./shelf.js?v=dev"><link rel="modulepreload" href="./soft.js?v=dev"><link rel="modulepreload" href="./poses.js?v=dev">
 <style>
   /* палитра Wisteric 17 (Lospec) — та же, что у версии Андрея */
   :root { --night: #100b27; --plum: #331541; --grape: #53315a; --wine: #732d72; --mauve: #a75b80; --rose: #cd7a87; --peach: #f3b5a8; --cream: #ffddcb; --teal: #569082; --mint: #86c1a3; --sage: #c9dab8; --orchid: #b37fa1; }
-  .loading > * { visibility: hidden !important; } .loading::before { content: 'Little Folds'; position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(52px, 11vw, 112px)/1 Tiny5, Nunito, sans-serif; color: var(--cream); text-shadow: 0 7px 0 var(--wine); }   /* модули ещё едут: вместо голой разметки — название */
+  .loading > * { visibility: hidden !important; } .loading::before { content: 'Slorigami'; position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(52px, 11vw, 112px)/1 Tiny5, Nunito, sans-serif; color: var(--cream); text-shadow: 0 7px 0 var(--wine); }   /* модули ещё едут: вместо голой разметки — название */
   html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); font: 600 15px/1.35 Nunito, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }   /* игра: протянул мышью — складка, а не выделенный текст */
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
@@ -241,11 +242,13 @@
     :root[data-look=smooth][data-open=doors] .card2 { animation: doorsCard .3s cubic-bezier(.3, .6, .3, 1); }
     :root[data-look=smooth][data-open=doors] .card2::before { animation: doorLeft .3s cubic-bezier(.3, .6, .3, 1); }
     :root[data-look=smooth][data-open=doors] .card2::after { animation: doorRight .3s cubic-bezier(.3, .6, .3, 1); }
-    :root[data-look=smooth][data-open=map] .card2 { animation: mapCard .38s ease-out; }
-    :root[data-look=smooth][data-open=map] .card2::before { animation: mapDown .38s ease-out; }
-    :root[data-look=smooth][data-open=map] .card2::after { background: var(--mauve); animation: mapSide .38s ease-out; }
+    :root[data-look=smooth][data-open=map] .card2 { animation: none; }   /* разворачивает look.js, unfold */
     :root[data-look=smooth][data-open=drop] .card2 { transform-origin: 50% 0; animation: dropCard .28s cubic-bezier(.2, .7, .3, 1); }
   }
+  /* смена экрана: снимок уходящего и пачка сложенных полос (turn.js) */
+  .turn { position: fixed; inset: 0; z-index: 35; overflow: hidden; background: var(--night); } .turn, .turn * { animation: none !important; transition: none !important; }
+  .turnflap { position: fixed; z-index: 36; top: 0; bottom: 0; transform-origin: 0 50%; pointer-events: none; will-change: transform; box-shadow: 0 0 34px rgba(7, 4, 26, .5);
+    background: linear-gradient(90deg, rgba(16, 11, 39, .4), transparent 16%, transparent 90%, rgba(255, 221, 203, .28)), repeating-linear-gradient(45deg, rgba(243, 181, 168, .3) 0 1.5px, transparent 1.5px 28.28px), repeating-linear-gradient(-45deg, rgba(243, 181, 168, .3) 0 1.5px, transparent 1.5px 28.28px), var(--grape); }   /* сетка сгибов на изнанке сжимается при перевороте: видно, что полоса поворачивается */
   @keyframes dimIn { from { background-color: transparent; } }
   @keyframes cornerCard {   /* линия сгиба под 45° идёт от левого верхнего угла к правому нижнему */
     from { clip-path: polygon(calc(var(--c) + 2000px) -2000px, calc(var(--c) + 2000px) -2000px, -2000px calc(var(--c) + 2000px), -2000px calc(var(--c) + 2000px)); }
@@ -258,18 +261,6 @@
   @keyframes doorsCard { from { clip-path: polygon(50% 0, 50% 0, 50% calc(100% - var(--c)), 50% 100%, 50% 100%, 50% var(--c)); } }
   @keyframes doorLeft { from { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } to { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); } }
   @keyframes doorRight { from { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } to { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); } }
-  @keyframes mapCard {   /* сначала вбок, потом вниз */
-    0% { clip-path: polygon(0 0, 0 0, 0 50%, 0 50%, 0 50%, 0 var(--c)); }
-    45% { clip-path: polygon(var(--c) 0, 100% 0, 100% calc(50% - var(--c)), calc(100% - var(--c)) 50%, 0 50%, 0 var(--c)); }
-  }
-  @keyframes mapDown {
-    0%, 45% { clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); }
-    100% { clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0 100%); }
-  }
-  @keyframes mapSide {
-    0% { clip-path: polygon(-100% 0, 0 0, 0 100%, -100% 100%); }
-    45%, 100% { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); }
-  }
   @keyframes dropCard { from { transform: perspective(900px) rotateX(-90deg); } to { transform: perspective(900px) rotateX(0deg); } }
   :root[data-look=smooth] .lv { transition: --c .18s ease-out; }   /* уголки расправляются, как у кнопок */
   @media (hover: hover) { :root[data-look=smooth] .lv:hover { --c: 0px; } }
@@ -341,7 +332,7 @@
   </div>
 </div>
 <div id="menu" class="overlay"><div class="title">
-  <h1>Little Folds</h1>
+  <h1>Slorigami</h1>
   <nav><button class="btn primary big" data-go="levels">Играть</button><button class="btn big" data-go="free">Песочница</button><button class="btn big" data-go="net">Интернет</button><button class="btn big" data-go="shelf">Полка</button></nav>
   <button class="btn lang" data-act="lang" aria-label="Language / Язык">EN</button>
 </div></div>
@@ -369,8 +360,10 @@
     <button class="btn" data-set="back">К настройкам</button>
   </div>
   <div id="about" hidden>
+    <p><b>Медитативное складывание из бумаги</b></p>
     <p>Сложи лист бумаги, поверни, переверни и положи в дырку. Или складывай что хочешь и ставь на полку.</p>
     <h3>Авторы</h3><p><a href="https://vuvko.net" target="_blank" rel="noopener">vuvko</a> и <a href="https://ratphoon.com/en/" target="_blank" rel="noopener">ratphoon</a>, для AI Browser Game Jam 6.</p>
+    <h3>Код</h3><dl><dt>Репозиторий</dt><dd><a href="https://github.com/vuvko-lab/shape-origami" target="_blank" rel="noopener">vuvko-lab/shape-origami</a><small><a href="https://github.com/vuvko-lab/shape-origami/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></small></dd></dl>
     <h3>Бумага и 3D</h3><dl><dt>Модель бумаги</dt><dd><a href="https://origamisimulator.org/" target="_blank" rel="noopener">Origami Simulator</a>, <a href="https://amandaghassaei.com/" target="_blank" rel="noopener">Аманда Гассеи</a><small><a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT</a></small></dd><dt>3D</dt><dd><a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><small><a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT</a></small></dd></dl>
     <h3>Музыка</h3><dl><dt>Мелодия</dt><dd>своя, lo-fi, записана в <a href="https://suno.com/" target="_blank" rel="noopener">Suno</a></dd><dt>Семплы</dt><dd><a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a> и <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a><small><a href="https://versilian-studios.com/" target="_blank" rel="noopener">Versilian Studios</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></small></dd><dt>Синтезатор</dt><dd><a href="https://surge-synthesizer.github.io/" target="_blank" rel="noopener">Surge XT</a></dd></dl>
     <h3>Цвета и шрифты</h3><dl><dt>Палитра</dt><dd><a href="https://lospec.com/palette-list/wisteric-17" target="_blank" rel="noopener">Wisteric 17</a><small><a href="https://lospec.com/" target="_blank" rel="noopener">Lospec</a></small></dd><dt>Шрифты</dt><dd><a href="https://fonts.google.com/specimen/Atkinson+Hyperlegible" target="_blank" rel="noopener">Atkinson Hyperlegible</a>, <a href="https://fonts.google.com/specimen/Fredoka" target="_blank" rel="noopener">Fredoka</a>, <a href="https://fonts.google.com/specimen/Chakra+Petch" target="_blank" rel="noopener">Chakra Petch</a>, <a href="https://fonts.google.com/specimen/Nunito" target="_blank" rel="noopener">Nunito</a>, <a href="https://fonts.google.com/specimen/Pixelify+Sans" target="_blank" rel="noopener">Pixelify Sans</a> и <a href="https://fonts.google.com/specimen/Tiny5" target="_blank" rel="noopener">Tiny5</a><small><a href="https://fonts.google.com/" target="_blank" rel="noopener">Google Fonts</a>, <a href="https://openfontlicense.org/" target="_blank" rel="noopener">SIL OFL</a></small></dd></dl>

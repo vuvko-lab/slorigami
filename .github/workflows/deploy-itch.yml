@@ -1,9 +1,10 @@
-# Little Folds (origami3d/) -> itch.io.
+# Slorigami (origami3d/) -> itch.io.
 # Runs when a push to main contains a commit whose message starts with [DEPLOY]; the head of the push is what ships.
 # Can also be started by hand from the Actions tab ("dry run" builds and lists the files without uploading).
 #
 # Setup, once: repository secret BUTLER_API_KEY (itch.io > Settings > API keys).
-# Optional: repository variable ITCH_TARGET as user/game:channel.
+# Optional repository variables: ITCH_TARGET as user/game:channel; GALLERY_URL, the address the game is served from
+# together with the gallery, ending in a slash. Without GALLERY_URL the itch build has no online gallery.
 name: Deploy to itch.io
 
 on:
@@ -34,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      TARGET: ${{ vars.ITCH_TARGET || 'vuvko/little-folds:html5' }}
+      TARGET: ${{ vars.ITCH_TARGET || 'vuvko/slorigami:html5' }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
     steps:
       - uses: actions/checkout@v6
@@ -44,6 +45,8 @@ jobs:
         run: node --test game.test.js share.test.js
 
       - name: Build
+        env:
+          GALLERY_URL: ${{ vars.GALLERY_URL }}
         run: |
           echo "VERSION=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           sh origami3d/build.sh dist

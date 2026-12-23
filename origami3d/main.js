@@ -1,4 +1,4 @@
-// Little Folds (джем AI Jam 6, тема SHAPE UP). Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
+// Slorigami (джем AI Jam 6, тема SHAPE UP). Один стол на всё: уровни (фигуры Андрея и оригами) и «Свободно». Лист складывается руками, рецепт
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
@@ -10,6 +10,7 @@ import { t, plural, lang, setLang, translate } from './i18n.js';
 import { makeShelf } from './shelf.js';
 import { smooth, TITLE, WEIGHT } from './look.js';
 import { makeSettings } from './settings.js';
+import { turn as turnScreen, turned } from './turn.js';
 import * as net from './net.js';
 import { levelData, levelCode, readLevel, pdf, pack, stepsOf, piecesOf } from './share.js';
 
@@ -958,7 +959,7 @@ function copyCode() {
 // чужой уровень: шаги должны сложиться с листа, хоть один сгиб; ложится в меню последним и сразу открывается
 function importText(text) {
   let data, steps;
-  try { data = readLevel(text); steps = stepsOf(data); } catch { return toast(`<span class="bad">${t('Это не уровень Little Folds')}</span>`); }
+  try { data = readLevel(text); steps = stepsOf(data); } catch { return toast(`<span class="bad">${t('Это не уровень Slorigami')}</span>`); }
   try { if (!steps.reduce((a, s) => a && step0(a, s), sheet(piecesOf(data))) || !par(data)) throw 0; } catch { return toast(`<span class="bad">${t('Этот уровень не складывается')}</span>`); }
   custom.push(data); store.set('origami.custom', custom);
   const id = register(data, `my${custom.length}`);
@@ -1055,11 +1056,11 @@ async function makePdf(data) {
   const page = () => { const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.fillStyle = '#fffaf5'; g.fillRect(0, 0, PW, PH); pages.push(cv); return g; };
   let g = page();
   g.textAlign = 'center'; g.fillStyle = '#331541'; g.font = `${WEIGHT()}${smooth ? 60 : 72}px ${TITLE()}`; g.fillText(data.name, PW / 2, 170);
-  g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Little Folds · оригами'), PW / 2, 228);
+  g.fillStyle = '#a75b80'; g.font = '600 32px Nunito, sans-serif'; g.fillText(t('Slorigami · оригами'), PW / 2, 228);
   drawState(g, sts[n], [170, 300, 900, 900], { pp, axis });
   g.fillStyle = '#331541'; g.font = '600 30px Nunito, sans-serif';
   g.fillText(t('{0} {1} · лист: {2}, ровной стороной вверх', folds, plural(folds, 'сгиб', 'сгиба', 'сгибов'), t(SHEETS[data.sheet ?? 'square'].name).toLowerCase()), PW / 2, 1320);
-  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Little Folds → «Интернет» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
+  g.fillStyle = '#a75b80'; textIn(g, t('Сыграть уровнем: Slorigami → «Интернет» → «Открыть из файла», и выбери этот PDF'), PW / 2, 1390, 900, 40);
   for (let i = 0; i <= n; i += 6) {
     g = page(); g.fillStyle = '#331541';
     g.textAlign = 'left'; g.font = `${WEIGHT()}${smooth ? 34 : 40}px ${TITLE()}`; g.fillText(data.name, 60, 80);
@@ -1110,7 +1111,7 @@ function askPaper(own) {
     b.onclick = () => { $('#choose').hidden = true; sfx.flip(); paper = pp; markPaper(); start(desk.id, true); };
     return b;
   }));
-  $('#choose').hidden = false;
+  const id = desk.id; turned(() => { if (mode === 'play' && desk.id === id) $('#choose').hidden = false; });   // листы раскладываются, когда экран уже развернулся
 }
 // Листы, разбросанные по столу в «Свободно»: нажал — лист едет на середину, а прошлый чистый ложится на его место.
 // Нигде не объясняется (Кирилл: «это не очевидно должно быть»). Стопка — случайный квадрат. Сложенное не пропадает: Z.
@@ -1162,6 +1163,7 @@ function relang() {
 }
 const settings = makeSettings($('#settings'), { relang, relook: () => { table.relook(); if (mode === 'shelf') buildShelf(); }, sound: () => { sfx.toggle(); markSound(); } });
 langButton();
+$('#menu [data-go="net"]').hidden ||= !net.online; if (!net.online) $('#io [data-act=publish]').closest('.row').hidden = true;
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
 new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || mode === 'free') table.render(performance.now() / 1000); }).observe($('#stage'));
@@ -1203,7 +1205,12 @@ function demoTick(dt) {
     demo.tw = { t: 0, dur: 1.8, f: e => table.pose(path[0], fin, 1 - e), done: () => demoStart() };
   }
 }
+// Экран сменяется разворотом (turn.js): снимок старого, новый под ним — и поехали
 function go(m, n, intro = false) {
+  const start = turnScreen(mode, m, () => { if (mode === 'shelf') { shelf3d.redraw(); shelf3d.tick(0); } else if (mode !== 'levels' && mode !== 'net') table.render(performance.now() / 1000); });
+  try { show(m, n, intro); } finally { start?.(); }
+}
+function show(m, n, intro) {
   settle();
   const was = mode;
   if (mode === 'free' && m !== 'free') freeDesk = { ...desk, done: false, spread: null };   // вышел из «Свободно» — лист ждёт

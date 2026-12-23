@@ -93,3 +93,7 @@ See [docs/design.md](docs/design.md) for the palette, the folded-corner rules, t
 - Colours: the Wisteric 17 palette from Lospec.
 - Libraries, loaded from jsDelivr at fixed versions: [clipper-lib](https://www.npmjs.com/package/clipper-lib) 6.4.2 (Boost Software License) for polygon areas, and [canvas-confetti](https://github.com/catdad/canvas-confetti) 1.9.3 (ISC) for the win effect.
 - Fonts from Google Fonts (SIL Open Font License): Fredoka, Chakra Petch, Nunito, Atkinson Hyperlegible, Pixelify Sans.
+
+## License
+
+[MIT](LICENSE), © 2026 vuvko and ratphoon. Third-party parts keep their own licenses: three.js (`origami3d/vendor/three-LICENSE`), the Origami Simulator patterns (`origami3d/ref/origami-simulator/`), and the music and its samples (`origami3d/music-credits.txt`).

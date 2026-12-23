@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title>Little Folds: cover</title>
+<!doctype html><meta charset="utf-8"><title>Slorigami: cover</title>
 <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=block" rel="stylesheet">
 <!-- Обложка 315×250 точек, page/art.mjs увеличивает вдвое и вчетверо: плакат из бумаги самой игры — небо, солнце, волны полосками -->
 <style>body { margin: 0; background: #888; } canvas { display: block; }</style>
@@ -7,7 +7,7 @@
   import { paperById } from '../papers.js';
   const W = 315, H = 250, g = document.querySelector('#cover').getContext('2d'); g.imageSmoothingEnabled = false;
   const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  await document.fonts.load('48px Tiny5', 'LITTLE'); const crane = Object.assign(new Image(), { src: 'img/f-crane-big.png' }); await crane.decode();
+  await document.fonts.load('48px Tiny5', 'SLORIGAMI'); const crane = Object.assign(new Image(), { src: 'img/f-crane-big.png' }); await crane.decode();
   const draw = t => { const TAU = Math.PI * 2, sway = (a, k = 0) => Math.round(a * Math.sin(TAU * (t + k)));   // t — доля круга: волны и журавлик качаются
   // небо: четыре ровных цвета, переход точками
   const sky = ['#ffb347', '#ffc65a', '#ffd97a', '#ffeaa6'].map(hex), img = g.createImageData(W, H);
@@ -34,9 +34,9 @@
   g.fillStyle = '#331541'; { let s = 5; const rnd = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647; let j = 0; for (let x = 0; x < W; x++) { if (x % 3 === 0) j = Math.round(rnd() * 2); g.fillStyle = '#fff6e4'; g.fillRect(x, 203 + j, 1, 3); g.fillStyle = '#331541'; g.fillRect(x, 205 + j, 1, 60); } }
   // буквы без сглаживания: шрифт рисуется отдельно, полупрозрачное — долой
   const text = (s, x, y, px, col) => { const c = Object.assign(document.createElement('canvas'), { width: W, height: 70 }), q = c.getContext('2d'); q.font = `${px}px Tiny5`; q.fillStyle = col; q.fillText(s, 0, 60); const w = Math.round(q.measureText(s).width), im = q.getImageData(0, 0, W, 70); for (let i = 3; i < im.data.length; i += 4) im.data[i] = im.data[i] > 127 ? 255 : 0; q.putImageData(im, 0, 0); g.drawImage(c, x === null ? Math.round((W - w) / 2) : x, y - 60); return w; };
-  text('LITTLE FOLDS', null, 243, 40, '#e2433a'); g.save(); g.translate(-3, -3); text('LITTLE FOLDS', null, 243, 40, '#fff3d6'); g.restore();
+  text('SLORIGAMI', null, 243, 40, '#e2433a'); g.save(); g.translate(-3, -3); text('SLORIGAMI', null, 243, 40, '#fff3d6'); g.restore();
   // бирка со слоганом
-  g.fillStyle = 'rgba(51,21,65,.35)'; g.fillRect(10, 11, 92, 37); g.fillStyle = '#fff6e4'; g.fillRect(8, 9, 92, 37); text('chill origami', 14, 25, 16, '#331541'); text('simulator', 14, 40, 16, '#331541');
+  g.fillStyle = 'rgba(51,21,65,.35)'; g.fillRect(10, 11, 99, 37); g.fillStyle = '#fff6e4'; g.fillRect(8, 9, 99, 37); text('meditative', 14, 25, 16, '#331541'); text('paper folding', 14, 40, 16, '#331541');
   }; draw(0); window.frame = t => { draw(t); return document.querySelector('#cover').toDataURL(); };
   document.body.dataset.ok = 1;
 </script>

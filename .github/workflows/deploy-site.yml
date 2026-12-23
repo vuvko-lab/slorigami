@@ -1,0 +1,100 @@
+# Slorigami: the online gallery's server and the jam page, both on our own server. Only ever started by hand:
+# Actions > Deploy gallery and page > Run workflow. The game on itch.io is separate (deploy-itch.yml).
+#
+# Setup, once (repository secrets; it is ratphoon's server):
+#   SITE_SSH          where to log in, as user@host
+#   SITE_SSH_KEY      private key that may log in to the server, made for this workflow only
+#   SITE_KNOWN_HOSTS  output of ssh-keyscan for that host (check it against the server's real fingerprint)
+name: Deploy gallery and page
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to update
+        type: choice
+        options: [gallery, page, gallery and page]
+        default: gallery
+      dry_run:
+        description: Test, build and list the files; do not touch the server
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE: ${{ secrets.SITE_SSH }}
+      GALLERY: ${{ contains(inputs.what, 'gallery') }}
+      PAGE: ${{ contains(inputs.what, 'page') }}
+    defaults:
+      run:
+        working-directory: origami3d
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        if: env.GALLERY == 'true'
+        with:
+          go-version-file: origami3d/server/go.mod
+          cache: false
+
+      - name: Test and build the gallery
+        if: env.GALLERY == 'true'
+        working-directory: origami3d/server
+        run: |
+          go vet ./...
+          go test ./...
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$RUNNER_TEMP/little-folds" .
+          ls -l "$RUNNER_TEMP/little-folds"
+
+      - name: Collect the page
+        if: env.PAGE == 'true'
+        run: |
+          sh page/zip.sh
+          mkdir -p "$RUNNER_TEMP/page" "$RUNNER_TEMP/kit"
+          # public
+          rsync -rlt --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='cover.html' --exclude='kit.html' --exclude='*.zip' page/ "$RUNNER_TEMP/page/"
+          # behind a password
+          rsync -rlt --exclude='*.mjs' --exclude='*.sh' --exclude='art.html' --exclude='index.html' page/ "$RUNNER_TEMP/kit/"
+          (cd "$RUNNER_TEMP" && find page kit -type f | sort)
+
+      - name: Connect to the server
+        if: ${{ !inputs.dry_run }}
+        env:
+          SITE_SSH_KEY: ${{ secrets.SITE_SSH_KEY }}
+          SITE_KNOWN_HOSTS: ${{ secrets.SITE_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SITE" ] || [ -z "$SITE_SSH_KEY" ] || [ -z "$SITE_KNOWN_HOSTS" ]; then
+            echo "::error::Add the SITE_SSH, SITE_SSH_KEY and SITE_KNOWN_HOSTS repository secrets (see the top of deploy-site.yml)."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SITE_SSH_KEY" > ~/.ssh/id_site; printf '%s\n' "$SITE_KNOWN_HOSTS" > ~/.ssh/known_hosts)
+          printf 'Host *\n  IdentityFile ~/.ssh/id_site\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  BatchMode yes\n  ConnectTimeout 15\n' > ~/.ssh/config
+          ssh "$SITE" true
+
+      - name: Update the gallery
+        if: ${{ !inputs.dry_run && env.GALLERY == 'true' }}
+        run: |
+          scp "$RUNNER_TEMP/little-folds" "$SITE:/opt/little-folds/bin/little-folds.new"
+          ssh "$SITE" 'sh -s' < server/update.sh
+
+      - name: Update the page
+        if: ${{ !inputs.dry_run && env.PAGE == 'true' }}
+        run: |
+          rsync -rltz "$RUNNER_TEMP/page/" "$SITE:/var/www/little-folds/page/"
+          rsync -rltz "$RUNNER_TEMP/kit/" "$SITE:/var/www/texts/little-folds/"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_site
