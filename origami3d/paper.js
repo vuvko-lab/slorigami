@@ -789,6 +789,56 @@ export function coverage(P, H, h = 0.02) {
   for (let j = 0; j < mp.length; j++) { i += mp[j] & mh[j]; a += mp[j]; k += mh[j]; }
   return { fill: i / k, over: (a - i) / k, inter: i };
 }
+// На сколько контур листа P отходит от контура дырки H, в единицах стола: самая дальняя от другой фигуры точка — и бумага
+// мимо дырки, и дырка без бумаги. Процент площади обманывает: журавлик без одного сгиба — 98,9 %, а сложенный верно, но
+// к соседнему магниту, вылезает на 2 %. Отход их различает: у верного он в несколько пикселей, у недоделанного — больше.
+export function deviation(P, H, h = 0.01) {
+  const q = [...P, ...H].flat(), xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+  const N = Math.ceil(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / h) + 6;
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2 + h * 0.37, cy = (Math.max(...ys) + Math.min(...ys)) / 2 + h * 0.21;
+  const a = raster(P, h, cx, cy, N), b = raster(H, h, cx, cy, N), da = away(a, N), db = away(b, N);
+  let d = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d = Math.max(d, a[i] ? db[i] : da[i]);
+  return d * h;
+}
+function away(m, N) {   // расстояние от клетки до ближайшей занятой, в клетках: два прохода (chamfer)
+  const D = Float32Array.from(m, v => (v ? 0 : 1e6)), S = Math.SQRT2;
+  const pass = (y0, y1, dy, x0, x1, dx) => {
+    for (let y = y0; y !== y1; y += dy) for (let x = x0; x !== x1; x += dx) {
+      const i = y * N + x, up = y !== y0;
+      let d = D[i];
+      if (x !== x0) d = Math.min(d, D[i - dx] + 1);
+      if (up) { d = Math.min(d, D[i - dy * N] + 1); if (x !== x0) d = Math.min(d, D[i - dy * N - dx] + S); if (x + dx !== x1) d = Math.min(d, D[i - dy * N + dx] + S); }
+      D[i] = d;
+    }
+  };
+  pass(0, N, 1, 0, N, 1); pass(N - 1, -1, -1, N - 1, -1, -1);
+  return D;
+}
+// Легло ли в дырку. Точно — почти вся дырка закрыта и почти ничего не вылезает; с допуском — контур нигде не отходит дальше
+// SLACK (5–6 пикселей на телефоне; ближайшая недоделанная фигурка, лебедь без одного сгиба, — 0,049, см. game.test.js).
+export const SLACK = 0.04;
+export const fitted = (P, H, f = coverage(P, H, 0.01)) => (f.fill >= 0.98 && f.over <= 0.01) || (f.fill >= 0.93 && f.over <= 0.08 && deviation(P, H) <= SLACK);
+// Магнит поделки к дырке: точки ps и qs, радиус e → сдвиг или null. Берётся сдвиг, при котором совпадёт больше всего пар
+// точек, а из равных — ближний. Просто ближайшая пара тянула готовую фигурку мимо: угол — к чужой середине края рядом.
+export function pull(ps, qs, e) {
+  const C = 0.004, cells = new Map(), one = l => [...new Map(l.map(p => [p.map(v => Math.round(v * 1e3)).join(), p])).values()];
+  ps = one(ps); qs = one(qs);
+  for (const p of ps) for (const q of qs) {
+    const s = [q[0] - p[0], q[1] - p[1]], d = Math.hypot(s[0], s[1]);
+    if (d < e) { const k = Math.round(s[0] / C) + ',' + Math.round(s[1] / C); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); }
+  }
+  let best = null, n = 0, near = Infinity;
+  for (const [k, own] of cells) {
+    const [x, y] = k.split(',').map(Number), l = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) l.push(...(cells.get(`${x + i},${y + j}`) ?? []));
+    const d = Math.min(...own.map(s => Math.hypot(s[0], s[1])));
+    if (l.length > n || (l.length === n && d < near)) { n = l.length; near = d; best = own; }
+  }
+  if (!best) return null;
+  // точное место — середина самой плотной кучки, а не угол клетки
+  return best.reduce((a, s) => (Math.hypot(s[0], s[1]) < Math.hypot(a[0], a[1]) ? s : a));
+}
 // Какие клетки сетки N×N с шагом h и центром (cx, cy) накрыты многоугольниками. Грани выпуклые: в строке одна полоса.
 function raster(P, h, cx, cy, N) {
   const m = new Uint8Array(N * N), col = x => (x - cx) / h + N / 2 - 0.5;

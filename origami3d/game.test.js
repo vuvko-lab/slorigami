@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
 import { MODELS, LEVELS, sayTurned, par, difficulty } from './models.js';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
@@ -296,5 +296,33 @@ test('раскрытый карман (стакан, шапка): бумага �
       const z = g.filter((_, i) => i % 3 === 2);
       assert.ok(Math.max(...z) - Math.min(...z) > 0.35 * t, `${id}: не раскрылся`);
     }
+  }
+});
+
+// ---------- магнит к дырке и допуск ----------
+const laid = (st, x = 0, y = 0) => st.facets.map(f => f.poly.map(p => { const q = ap(f.m, p); return [q[0] + x, q[1] + y]; }));
+const snapPts = P => { const q = P.flat(), xs = q.map(p => p[0]), ys = q.map(p => p[1]); return [...rim(P).flatMap(([a, c]) => [a, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]]), [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]]; };
+const doneFlat = m => { const k = m.steps.findIndex(s => s.open); return pathOf(m).at(k < 0 ? -1 : k); };
+
+test('готовая фигурка, отпущенная мимо на 3–12 px, встаёт в дырку — на каждом уровне', () => {
+  const px = 1 / 140;
+  for (const id of LEVELS) {
+    const st = doneFlat(MODELS[id]), H = laid(st), hs = snapPts(H);
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4, d = (3 + (i * 7) % 10) * px, x = Math.cos(a) * d, y = Math.sin(a) * d, s = pull(snapPts(laid(st, x, y)), hs, 14 * px);
+      assert.ok(s && fitted(laid(st, x + s[0], y + s[1]), H), `${id}: сдвиг ${(d / px).toFixed(0)} px`);
+    }
+  }
+});
+
+test('допуск: сложенное верно к соседней точке — влезло, недоделанное — нет', () => {
+  const crane = pathOf(MODELS.crane), H = laid(doneFlat(MODELS.crane)), no11 = MODELS.crane.steps.slice(0, -1).reduce((a, s, i) => (i === 11 ? a : a && step(a, s)), crane[0]);
+  const f = coverage(laid(no11), H, 0.01);
+  assert.ok(f.fill > 0.98 && f.over < 0.02, 'журавлик без сгиба почти совпал по площади — потому допуск и не в процентах');
+  assert.ok(!fitted(laid(no11), H), 'но не засчитан');
+  // пропущен любой видимый шаг: контур отходит заметно дальше допуска (кроме рыбки — у неё сгиб меняет силуэт на волос)
+  for (const id of LEVELS.filter(l => l !== 'fish')) {
+    const m = MODELS[id], k = m.steps.findIndex(s => s.open), S = k < 0 ? m.steps : m.steps.slice(0, k), P = pathOf(m), T = laid(P[S.length]);
+    for (let i = 0; i < S.length; i++) { const d = deviation(laid(P[i]), T); assert.ok(d < 0.011 || d > SLACK * 1.1, `${id}: после шага ${i} контур отходит на ${d.toFixed(3)}`); }
   }
 });

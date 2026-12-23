@@ -1,5 +1,6 @@
 // Полка: доски и стена — ретро, как стол, фигурки — настоящие, из тех же граней и в той же бумаге. Нажал — фигурка
 // снимается и летит в руки, её крутят; отпустил на место — встаёт обратно. Кадр рисуется, только если что-то сдвинулось.
+import { smooth, TITLE, WEIGHT } from './look.js';
 import * as THREE from 'three';
 import { mesh, guide, levels, LAYER } from './paper.js';
 import { UVK, noiseTexture, texOf, creaseInk, makeRetro, pinOf, pinTo, faceMat, faceGeo, inkEdges, neighbours, skin } from './table.js';
@@ -107,25 +108,26 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
   // ---------- доски и подписи ----------
   const M = color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), oak = M('#b9835a'), dark = M('#6b432b'), box = new THREE.BoxGeometry(1, 1, 1);
   const wall = document.createElement('canvas'); wall.width = wall.height = 2;
-  { const g = wall.getContext('2d'); g.fillStyle = '#4a3480'; g.fillRect(0, 0, 2, 2); g.fillStyle = '#3f2c70'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1); }
+  const paint = () => { const g = wall.getContext('2d'); g.fillStyle = smooth ? '#53315a' : '#4a3480'; g.fillRect(0, 0, 2, 2); if (!smooth) { g.fillStyle = '#3f2c70'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1); } }; paint();
   const paperT = new THREE.CanvasTexture(wall); paperT.wrapS = paperT.wrapT = THREE.RepeatWrapping; paperT.magFilter = paperT.minFilter = THREE.NearestFilter; paperT.generateMipmaps = false; paperT.colorSpace = THREE.SRGBColorSpace;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: paperT, roughness: 1 })); back.rotation.x = Math.PI / 2; back.receiveShadow = true;
   const slab = (mat, sx, sy, sz, x, y, z) => { const b = new THREE.Mesh(box, mat); b.scale.set(sx, sy, sz); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; wood.add(b); };
   const plates = new Map();
   function plate(text) {   // табличка на торце доски
-    if (!plates.has(text)) {
-      const c = document.createElement('canvas'), g = c.getContext('2d'), F = '44px Tiny5, Nunito, sans-serif'; g.font = F;
+    const key = TITLE() + text;   // шрифт меняют в настройках
+    if (!plates.has(key)) {
+      const c = document.createElement('canvas'), g = c.getContext('2d'), F = `${WEIGHT()}${smooth ? 36 : 44}px ${TITLE()}`; g.font = F;
       let s = text; while (g.measureText(s).width > 330 && s.length > 2) s = s.slice(0, -2).trimEnd() + '…';
       c.width = Math.ceil(g.measureText(s).width) + 28; c.height = 52;
       g.fillStyle = '#ffeedd'; g.fillRect(0, 0, c.width, 52); g.fillStyle = '#d9b9a6'; g.fillRect(0, 46, c.width, 6); g.fillStyle = '#100b27'; g.font = F; g.textBaseline = 'middle'; g.fillText(s, 14, 24);
       const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
-      plates.set(text, [new THREE.MeshBasicMaterial({ map: tx }), c.width / 52]);
+      plates.set(key, [new THREE.MeshBasicMaterial({ map: tx }), c.width / 52]);
     }
-    const [mat, k] = plates.get(text), h = 0.125, o = new THREE.Mesh(new THREE.PlaneGeometry(h * k, h), mat); o.rotation.x = Math.PI / 2;
+    const [mat, k] = plates.get(key), h = 0.125, o = new THREE.Mesh(new THREE.PlaneGeometry(h * k, h), mat); o.rotation.x = Math.PI / 2;
     return o;
   }
 
-  document.fonts.load('44px Tiny5', 'Аяaz').then(() => { plates.clear(); clear(); dirty = true; });   // таблички ждут пиксельный шрифт
+  const fonts = () => document.fonts.load(`${WEIGHT()}44px ${TITLE()}`, 'Аяaz').then(() => { if (held) return; plates.clear(); clear(); dirty = true; });   // таблички ждут шрифт
 
   // ---------- раскладка ----------
   let items = [], cols = 5, rows = 3, W = 5, H = 3, D = 6, top = 0, scroll = 0, scrollTo = 0, dirty = true, sel = -1, held = null, look = [0, 0], lookTo = [0, 0];
@@ -237,7 +239,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
   }
 
   return {
-    show(list) { items = list; held = null; sel = -1; scroll = scrollTo = 0; plates.clear(); layout(); },
+    show(list) { items = list; held = null; sel = -1; scroll = scrollTo = 0; paint(); paperT.needsUpdate = true; plates.clear(); layout(); fonts(); },   // вид, шрифт и язык могли смениться
     resize: layout, tick, put, key, take, redraw: () => { dirty = true; },
     geo: x => shape(figure(x)),
     state: () => ({ held: held?.i ?? null, k: held?.k ?? 0, q: held?.q.toArray(), live: live.size, scroll, max: maxScroll(), cols }),

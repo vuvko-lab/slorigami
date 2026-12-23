@@ -1,0 +1,72 @@
+# Little Folds (origami3d/) -> itch.io.
+# Runs when a push to main contains a commit whose message starts with [DEPLOY]; the head of the push is what ships.
+# Can also be started by hand from the Actions tab ("dry run" builds and lists the files without uploading).
+#
+# Setup, once: repository secret BUTLER_API_KEY (itch.io > Settings > API keys).
+# Optional: repository variable ITCH_TARGET as user/game:channel.
+name: Deploy to itch.io
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and list the files, upload nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-itch
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # toJSON prints one message per line, indented by two spaces, so this matches only the start of a message
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.head_commit.message, '[DEPLOY]') ||
+      contains(toJSON(github.event.commits.*.message), '  "[DEPLOY]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ vars.ITCH_TARGET || 'vuvko/little-folds:html5' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Test the engine and level sharing
+        working-directory: origami3d
+        run: node --test game.test.js share.test.js
+
+      - name: Build
+        run: |
+          echo "VERSION=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          sh origami3d/build.sh dist
+
+      - name: Get butler
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/butler.zip" https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
+      - name: Push to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          butler="$RUNNER_TEMP/butler/butler"
+          rm -f origami3d/dist/.little-folds-build
+          if [ "$DRY_RUN" = "true" ]; then
+            "$butler" push --dry-run origami3d/dist "$TARGET"
+            exit 0
+          fi
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::Add the BUTLER_API_KEY repository secret (itch.io > Settings > API keys)."
+            exit 1
+          fi
+          "$butler" push origami3d/dist "$TARGET" --userversion "$VERSION" --if-changed

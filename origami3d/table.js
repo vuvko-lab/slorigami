@@ -1,4 +1,6 @@
 // 3D-стол: лист бумаги на коврике, подсказка сгиба, перевод мыши в координаты стола.
+import { smooth } from './look.js';
+import { deskOrigami } from './desk.js';
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, guide, anglesAt, levels, stacks, ownersIn, rim, ap } from './paper.js';
@@ -23,7 +25,9 @@ export function noiseTexture() {
 }
 
 // коврик для резки пиксель-артом: клетка 64×64 текселя, крапинки по одному текселю
-function matTexture() {
+const matTex = {};   // обе текстуры стола: вид меняют на ходу
+const matTexture = () => (smooth ? matTex.smooth ??= terrazzo() : matTex.pixel ??= pixelMat());
+function pixelMat() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d');
   g.fillStyle = '#e9a395'; g.fillRect(0, 0, 64, 64);
@@ -35,18 +39,32 @@ function matTexture() {
   return t;
 }
 
-// Лоу-поли вещи на столе за краями листа: чашка на блюдце, карандаши, стопка бумаги, кактус в горшке.
+// гладкий вид: терраццо, как стена у «Fold to fit», — неровные крошки трёх цветов, без клетки. Бесшовно: крошка у края рисуется и с другой стороны
+function terrazzo() {
+  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), cols = ['#f8c6b8', '#d9938b', '#ffddcb'];
+  g.fillStyle = '#eda99b'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 620; i++) {
+    const x = Math.random() * N, y = Math.random() * N, r = 1.6 + Math.random() ** 2 * 5, a = Math.random() * 7, n = 4 + (Math.random() * 3 | 0);
+    const q = Array.from({ length: n }, (_, k) => { const b = a + k / n * 2 * Math.PI, d = r * (0.6 + Math.random() * 0.6); return [Math.cos(b) * d, Math.sin(b) * d * 0.75]; });
+    g.fillStyle = cols[i % 3];
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {
+      if (x + dx < -9 || x + dx > N + 9 || y + dy < -9 || y + dy > N + 9) continue;
+      g.beginPath(); for (const p of q) g.lineTo(x + dx + p[0], y + dy + p[1]); g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 20); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// Вещи на столе за краями листа: карандаши, стопка бумаги и сложенные оригами (desk.js).
 // Каждая вещь — своя группа: arrange ставит их по углам экрана, чтобы не лежали на листе и доске.
 function props() {
   const g = new THREE.Group(), M = color => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 });
   const add = (geo, color, [x, y, z], [rx, ry, rz] = [Math.PI / 2, 0, 0], to = g) => {
     const m = new THREE.Mesh(geo, M(color)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; to.add(m); return m;
   };
-  // чашка: цилиндр оси Y встаёт по Z поворотом на 90° вокруг X
-  add(new THREE.CylinderGeometry(0.46, 0.42, 0.05, 8), '#ffddcb', [2.35, 1.15, 0.025]);
-  add(new THREE.CylinderGeometry(0.3, 0.22, 0.34, 8), '#f3b5a8', [2.35, 1.15, 0.22]);
-  add(new THREE.CylinderGeometry(0.27, 0.27, 0.01, 8), '#6b3b2a', [2.35, 1.15, 0.36]);
-  add(new THREE.TorusGeometry(0.11, 0.035, 4, 6), '#f3b5a8', [2.67, 1.15, 0.22], [Math.PI / 2, 0, 0]);
   // карандаши: шестигранник, деревянный конус и грифель
   [[-2.5, -0.6, 0.3, '#e9b949'], [-2.18, -0.72, 0.15, '#569082']].forEach(([x, y, a, col]) => {   // рядом, не друг в друге
     const p = new THREE.Group(); p.position.set(x, y, 0.043); p.rotation.z = a; g.add(p);   // лежит на грани, а не на ребре
@@ -57,23 +75,17 @@ function props() {
   });
   // стопка бумаги для следующих фигурок
   ['#569082', '#ffddcb', '#cd7a87', '#e9b949', '#732d72'].forEach((col, i) => add(new THREE.BoxGeometry(0.95, 0.95, 0.018), col, [-2.3, 1.3, 0.01 + i * 0.02], [0, 0, 0.5 + i * 0.13]));
-  // кактус: шестигранный горшок, ствол и две ветки
-  add(new THREE.CylinderGeometry(0.24, 0.17, 0.32, 6), '#c8553d', [2.45, -1.15, 0.16]);
-  add(new THREE.CylinderGeometry(0.11, 0.13, 0.5, 6), '#86c1a3', [2.45, -1.15, 0.55]);
-  add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 5), '#86c1a3', [2.6, -1.15, 0.62], [Math.PI / 2, 0, -0.6]);
-  add(new THREE.CylinderGeometry(0.05, 0.06, 0.18, 5), '#86c1a3', [2.3, -1.15, 0.52], [Math.PI / 2, 0, 0.6]);
-  add(new THREE.IcosahedronGeometry(0.05, 0), '#f3b5a8', [2.45, -1.15, 0.83], [0, 0, 0]);
-  // по вещи на угол: чашка, кактус, карандаши, стопка; at — где она стоит при поле [-2,3; -1,15]–[2,3; 1,15]
-  const at = [[2.35, 1.15], [2.45, -1.15], [-2.4, -0.65], [-2.3, 1.3]], parts = at.map(() => new THREE.Group());
+  // по вещи на угол: шар кусудама, витая башня с самоцветом (desk.js), карандаши, стопка; at — где она стоит при поле [-2,3; -1,15]–[2,3; 1,15]
+  const at = [[2.35, 1.15], [2.2, -1.0], [-2.4, -0.65], [-2.3, 1.3]], parts = at.map(() => new THREE.Group());
   for (const o of [...g.children]) {
     const p = o.position, k = at.reduce((b, q, i) => (Math.hypot(p.x - q[0], p.y - q[1]) < Math.hypot(p.x - at[b][0], p.y - at[b][1]) ? i : b), 0);
     p.x -= at[k][0]; p.y -= at[k][1]; parts[k].add(o);
   }
-  g.add(...parts);
+  g.add(...parts); deskOrigami().forEach((o, i) => parts[i].add(o));
   // box — поле с листом и доской, view — что видно на экране (оба [x0, y0, x1, y1]). Вещь встаёт в свой угол экрана,
   // если там она не на поле (сбоку или сверху от него есть место), иначе — за угол поля, наполовину за край экрана.
   // Без поля (в «Свободно» вид крутится) — на свои места вокруг листа.
-  const R = [0.5, 0.3, 0.6, 0.7];   // радиус вещи: чашка с блюдцем, кактус, карандаши, стопка
+  const R = [0.5, 0.42, 0.6, 0.7];   // радиус вещи: шар, башня, карандаши, стопка
   g.arrange = (box, view) => at.forEach(([x, y], i) => {
     if (!box) return parts[i].position.set(x, y, 0);
     const r = R[i], sx = x > 0, sy = y > 0, px = sx ? view[2] - r : view[0] + r, py = sy ? view[3] - r : view[1] + r;
@@ -113,11 +125,16 @@ export function makeRetro(renderer) {
     const ink = on => { for (const m of mats.values()) m.colorWrite = m.depthWrite = on; };
     ink(false); top.forEach(o => { o.visible = false; });   // бумага невидима, но тень отбрасывает
     renderer.shadowMap.needsUpdate = true;
-    renderer.setRenderTarget(rt); renderer.render(scene, camera); ink(true);
-    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-    renderer.autoClear = false; scene.background = null;
-    paper.visible = false; scene.overrideMaterial = depthOnly; renderer.render(scene, camera);   // глубина фона
-    scene.overrideMaterial = null; paper.visible = true; top.forEach((o, i) => { o.visible = seen[i]; });
+    if (smooth) {   // гладкий вид: фон сразу на экран, вместе с глубиной; без буфера в видеопамяти — у части игроков стол выходил чёрным
+      renderer.render(scene, camera); ink(true); renderer.autoClear = false; scene.background = null;
+    } else {
+      renderer.setRenderTarget(rt); renderer.render(scene, camera); ink(true);
+      renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+      renderer.autoClear = false; scene.background = null;
+      paper.visible = false; scene.overrideMaterial = depthOnly; renderer.render(scene, camera);   // глубина фона
+      scene.overrideMaterial = null; paper.visible = true;
+    }
+    top.forEach((o, i) => { o.visible = seen[i]; });
     const was = back.map(o => o.visible); back.forEach(o => { o.visible = false; });
     renderer.render(scene, camera);   // бумага и подсказки
     back.forEach((o, i) => { o.visible = was[i]; }); scene.background = bg; renderer.autoClear = true;
@@ -776,5 +793,10 @@ export function makeTable(canvas) {
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
   const leftRotates = on => { on &&= !fit || !!standTo; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
-  return { model, pose: setPose, hold, drag, drop, packed: () => (P?.soft ? pack(P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  // Лист уехал за край (лежит на дырке, угол торчит): поле шире — камера плавно отъезжает; вернулся — подъезжает обратно
+  function reframe(box) {
+    if (!fit || standTo || box.every((v, i) => Math.abs(v - fit[i]) < 0.02)) return;
+    fit = box; placeCam(true);
+  }
+  return { reframe, relook: () => { mat.material.map = matTexture(); }, model, pose: setPose, hold, drag, drop, packed: () => (P?.soft ? pack(P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

@@ -2,10 +2,12 @@
 // Строки в коде — русские, они же ключи словаря; t() отдаёт перевод, {0}, {1} — подстановки.
 const pick = v => (v === 'ru' || v === 'en' ? v : null);
 const saved = (() => { try { return localStorage.getItem('origami.lang'); } catch { return null; } })();
-export const lang = pick(new URLSearchParams(location.search).get('lang')) ?? pick(saved) ?? (/^ru\b/i.test(navigator.language ?? '') ? 'ru' : 'en');
-export function setLang(v) {
-  try { localStorage.setItem('origami.lang', v); } catch { /* закрыто — на эту загрузку */ }
-  const u = new URL(location.href); u.searchParams.delete('lang'); location.replace(u);
+export let lang = pick(new URLSearchParams(location.search).get('lang')) ?? pick(saved) ?? (/^ru\b/i.test(navigator.language ?? '') ? 'ru' : 'en');
+export function setLang(v) {   // без перезагрузки; то, что рисует main.js, он обновляет сам (relang)
+  lang = pick(v) ?? lang;
+  try { localStorage.setItem('origami.lang', lang); } catch { /* закрыто — до перезагрузки */ }
+  try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u); } } catch { /* адрес менять нельзя */ }
+  translate();
 }
 
 export const t = (s, ...a) => String((lang === 'en' && EN[s]) || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
@@ -13,20 +15,32 @@ export const plural = (n, one, few, many) => (lang === 'en' ? t(n === 1 ? one : 
   : n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
 
 // Статика index.html: текст элементов и подсказки кнопок; data-en — где русское слово значит другое (Назад в полке)
+// Русский текст запоминается при первом вызове, поэтому язык меняется туда и обратно
+let texts = null;
 export function translate(root) {
-  if (lang !== 'en') return;
-  document.documentElement.lang = 'en';
-  document.title = t(document.title);
-  for (const el of root.querySelectorAll('*')) {
-    if (el.dataset.en) { el.lastChild.textContent = el.dataset.en; continue; }
-    for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = n.textContent.replace(n.textContent.trim(), t(n.textContent.trim()));
-    for (const a of ['title', 'aria-label']) if (el.hasAttribute(a)) el.setAttribute(a, t(el.getAttribute(a)));
+  if (!texts) {
+    texts = [];
+    for (const el of root.querySelectorAll('*')) {
+      if (el.dataset.en) { const n = el.lastChild, ru = n.textContent; texts.push(() => { n.textContent = lang === 'en' ? el.dataset.en : ru; }); continue; }
+      for (const n of el.childNodes) { const ru = n.textContent, key = ru.trim(); if (n.nodeType === 3 && key) texts.push(() => { n.textContent = ru.replace(key, () => t(key)); }); }
+      for (const a of ['title', 'aria-label']) if (el.hasAttribute(a)) { const ru = el.getAttribute(a); texts.push(() => el.setAttribute(a, t(ru))); }
+    }
   }
+  document.documentElement.lang = lang;
+  for (const f of texts) f();
 }
 
 // Направления в шагах переворачиваются вместе с листом (models.sayTurned): left и right в английском — только
 // «какой» (left corner), «куда» — только up и down, тогда слово однозначно.
 const EN = {
+  'Управление': 'Shortcuts', 'Пальцем': 'Touch', 'Тяни угол или край': 'Drag a corner or edge', 'сложить': 'fold it', 'Нажми угол, потом место': 'Tap a corner, then a spot', 'сложить без протяжки: проверь и нажми «Сложить»': 'fold without dragging: check it, then press Fold', 'Тяни середину листа': 'Drag the middle', 'подвинуть лист к дырке': 'move the sheet to the hole', 'Два пальца': 'Two fingers', 'крутить и приближать вид в «Песочнице»': 'turn and zoom the view in Free fold', 'Тяни готовую фигурку': 'Pull a finished model', 'расправить её руками': 'shape it by hand', 'Мышью': 'Mouse', 'Alt + тяни': 'Alt + drag', 'сложить без прилипания, только в «Песочнице»': 'fold without snapping, Free fold only', 'Тяни пустой стол': 'Drag the empty table', 'крутить вид в «Песочнице»': 'turn the view in Free fold', 'Колесо': 'Wheel', 'ближе и дальше в «Песочнице»': 'zoom in Free fold', 'Клавиши: складывание': 'Keys: folding', 'отменить': 'undo', 'повернуть лист на 45° влево и вправо': 'turn the sheet 45° left or right', 'перевернуть лист': 'flip the sheet over', '«Двигать»: лист едет, а не складывается': 'Move: the sheet slides instead of folding', '«Внутрь»: угол уходит между слоями': 'Inside: a corner goes in between the layers', '«Раскрыть»: расплющить клапан или поднять лепесток': 'Open: squash a flap or lift a petal', 'подсказка; вторая ступень показывает стрелку и стоит звезду': 'hint; the second press shows the arrow and costs a star', 'выбрать лист перед уровнем': 'pick a sheet before a level', 'закрыть окно или выйти к уровням': 'close a window or go back to the levels', 'Клавиши: полка': 'Keys: shelf', 'Стрелки': 'Arrows', 'выбрать фигурку, а взятую — покрутить': 'choose a model, or turn the one in hand', 'взять': 'pick it up', 'поставить на место, ещё раз — в меню': 'put it back; again for the menu',
+  'Как открываются окна': 'Window opening', 'С уголка': 'From a corner', 'Створки': 'Doors', 'Как карта': 'Like a map', 'Сверху вниз': 'Drop down',
+  'Язык': 'Language', 'Настройки': 'Settings', 'Вид': 'Look', 'Гладкий': 'Smooth', 'Пиксели': 'Pixel', 'Шрифт': 'Font', 'Звук и музыка': 'Sound and music', 'Об игре': 'About', 'Об игре и авторах': 'About and credits', 'К настройкам': 'Back to settings', 'Закрыть настройки': 'Close settings',
+  'Сложи лист бумаги, поверни, переверни и положи в дырку. Или складывай что хочешь и ставь на полку.': 'Fold a sheet of paper, turn it, flip it and put it in the hole. Or fold whatever you like and keep it on the shelf.',
+  'Авторы': 'Made by', 'и': 'and', ', для AI Browser Game Jam 6.': ', for AI Browser Game Jam 6.',
+  'Бумага и 3D': 'Paper and 3D', 'Модель бумаги': 'Paper model', 'Аманда Гассеи': 'Amanda Ghassaei',
+  'Музыка': 'Music', 'Мелодия': 'Track', 'своя, lo-fi, записана в': 'original lo-fi, produced with', 'Семплы': 'Samples', 'Синтезатор': 'Synth',
+  'Цвета и шрифты': 'Colours and fonts', 'Палитра': 'Palette', 'Шрифты': 'Fonts',
   // страница
   'Little Folds': 'Little Folds', 'Меню': 'Menu', 'Меню (Esc)': 'Menu (Esc)', 'Звук': 'Sound', 'Начать заново': 'Restart', 'Заново': 'Restart',
   'Цель': 'Goal', 'Ещё раз': 'Again', 'Дальше': 'Next', 'Полка поделок': 'Shelf', 'Сохранить картинку': 'Save picture',
@@ -39,7 +53,7 @@ const EN = {
   'Подсказка': 'Hint', 'Бумага': 'Paper', 'Бумага: рисунок снаружи, ровный цвет внутри': 'Paper: pattern outside, plain colour inside',
   'Поставить фигурку на полку': 'Put the model on the shelf', 'На полку': 'To the shelf',
   'Сложи лист в нужную форму: сначала простые фигуры, потом настоящие оригами.': 'Fold the sheet to fit the hole: simple shapes first, then real origami.',
-  'Играть': 'Play', 'Свободно': 'Free fold', 'Полка': 'Shelf', 'Уровни': 'Levels', 'Двигать': 'Move', 'Двигать (M): лист едет за рукой и не складывается': 'Move (M): the sheet follows your hand and does not fold',
+  'Играть': 'Play', 'Песочница': 'Free fold', 'Полка': 'Shelf', 'Уровни': 'Levels', 'Двигать': 'Move', 'Двигать (M): лист едет за рукой и не складывается': 'Move (M): the sheet follows your hand and does not fold',
   // игра
   'Заполнено {0} %': 'Filled {0}%', 'Уровень {0} из {1}': 'Level {0} of {1}', 'Уровень {0}': 'Level {0}', 'Своя модель': 'Your model',
   'Шаг {0} из {1}': 'Step {0} of {1}', 'Готово!': 'Done!', 'Ушёл от рецепта — «Назад» вернёт': 'Off the recipe — Undo brings you back',
@@ -142,7 +156,7 @@ const EN = {
   'По коду': 'From code', 'Закрыть': 'Close', 'Название': 'Name', 'Код уровня': 'Level code', 'Моя фигурка': 'My fold', 'Делаю PDF…': 'Making the PDF…',
   'Код уровня скопирован': 'Level code copied', 'Скопируй код из поля': 'Copy the code from the box', 'Это не уровень Little Folds': 'That’s not a Little Folds level',
   'Этот уровень не складывается': 'This level doesn’t fold', '«{0}» — в меню, последним уровнем': '“{0}” is in the menu, as the last level',
-  'Свой уровень: сложи так же, как в «Свободно»': 'Your level: fold it the way it was folded in Free fold',
+  'Свой уровень: сложи так же, как в «Песочнице»': 'Your level: fold it the way it was folded in Free fold',
   'Сложи: кольцо к стрелке': 'Fold: the ring onto the arrow', 'Внутрь: угол уходит между слоями, к стрелке': 'Inside: the corner goes between the layers, to the arrow',
   'Гора: сложи назад, кольцо к стрелке': 'Mountain: fold it behind, the ring onto the arrow', 'Сложи по линиям разом': 'Fold along the lines at once',
   'Little Folds · оригами': 'Little Folds · origami', '{0} {1} · лист: {2}, ровной стороной вверх': '{0} {1} · sheet: {2}, plain side up',
