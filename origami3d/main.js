@@ -176,6 +176,7 @@ function showFit() {
   table.over(f?.inter && f.over > 0.003 ? polysOf(desk.st) : null, desk.hole);
   el.hidden = !f?.inter;
   if (!f?.inter) return;
+  placeFill();   // тут, а не при раскладке: там камера ещё влетает, и плашка вставала поверх названия или за экран
   const ok = fits(f), pct = ok ? 100 : Math.min(99, Math.floor(f.fill * 100));   // 100 % — только когда засчитается
   el.querySelector('i').style.width = pct + '%'; el.querySelector('span').textContent = t('Заполнено {0} %', pct);
   el.classList.toggle('ok', ok);
@@ -183,7 +184,7 @@ function showFit() {
 function placeFill() {
   if (!desk.hole) return;
   const b = boxOf(desk.hole), [x, y] = table.toScreen([(b[0] + b[2]) / 2, b[1] - BOARD], true), r = $('#stage').getBoundingClientRect();
-  Object.assign($('#fill').style, { left: `${x - r.left}px`, top: `${y - r.top + 4}px` });
+  Object.assign($('#fill').style, { left: `${Math.max(93, Math.min(r.width - 93, x - r.left))}px`, top: `${Math.min(r.height - 38, y - r.top + 4)}px` });   // 93 и 38 — половина ширины и высота плашки
 }
 // Поделка в покое (сгиб лёг, перенесли, повернули): легла в дырку — уровень пройден.
 function rest() {
@@ -247,8 +248,8 @@ function posed(st, id) {
 }
 
 // ---------- стол ----------
-// На телефоне (главное — палец) о клавишах не говорим: «Внутрь» (I) → «Внутрь»
-const keyed = () => !matchMedia('(pointer: coarse)').matches, bare = s => (keyed() ? s : s.replace(/ \([IO]\)/g, ''));
+// На телефоне (главное — палец) о клавишах не говорим: «Внутрь» (I) → «Внутрь», стрелки (Q и E) → стрелки
+const keyed = () => !matchMedia('(pointer: coarse)').matches, bare = s => (keyed() ? s : s.replace(/ \([A-Z]( \S+ [A-Z])?\)/g, ''));
 // Подсказка целиком: не влезла — плашка разворачивается вниз по нажатию; новый текст или нажатие мимо складывают её
 let hung = null;
 const over = e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
@@ -389,7 +390,7 @@ function showDesk() {
   scatter();
   table.model(desk.st, colors(), desk.st);
   table.resetView(TOP);
-  markHint(); redraw(); placeFill();
+  markHint(); redraw();
 }
 // Лист в покое: принятый сгиб засчитан, даже если бумага ещё не легла, недотянутый — отменён.
 function settle() {
@@ -720,9 +721,10 @@ tc.addEventListener('pointermove', ev => {
   if (!d || !ev.isPrimary) return;
   if (d.move) return dragMove(d, ev);
   if (d.soft) return table.drag(ev);
-  const e = lifted(ev, d), hand = handAt(e, d.grab);
+  // за кольцо бумага и так идёт ровно по стрелке: палец ведут прямо по ней, а вынос на 72 px уводил короткий шаг вбок
+  const e = d.ring ? ev : lifted(ev, d), hand = handAt(e, d.grab);
   if (!hand) return;
-  d.touch = e !== ev; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
+  d.touch = ev.pointerType === 'touch'; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
   const v = [hand[0] - d.from[0], hand[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
   d.to = hand;
   // рука у конца простого шага рецепта — он, а не особый шаг другой модели по той же стрелке (нос пса — не «задний

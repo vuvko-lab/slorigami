@@ -40,12 +40,12 @@
 
   /* экран уровня: шапка, подсказка шага, окно цели, кнопки */
   /* верхний ряд один на все экраны: слева «назад», справа всегда #corner — экран, настройки, звук; кнопки самого экрана — левее. --room — место под #corner */
-  :root { --g: 10px; --full: 1; --loud: 1; --room: calc((1 + var(--full) + var(--loud)) * (44px + var(--g)) - var(--g)); }
+  :root { --sl: max(12px, env(safe-area-inset-left)); --sr: max(12px, env(safe-area-inset-right)); --g: 10px; --full: 1; --loud: 1; --room: calc((1 + var(--full) + var(--loud)) * (44px + var(--g)) - var(--g)); }
   :root:has(#corner [data-act=full][hidden]) { --full: 0; }
-  #corner { position: fixed; z-index: 30; top: 8px; right: 12px; display: flex; gap: var(--g); }
+  #corner { position: fixed; z-index: 30; top: 8px; right: var(--sr); display: flex; gap: var(--g); }
   #hud { display: flex; align-items: center; gap: 10px; margin-inline: min(0px, 550px - 50vw); }   /* на широком экране — до самых краёв, как на остальных */
   #hud .room { flex: none; width: var(--room); }
-  #levelsScr > .back { position: absolute; top: 8px; left: 12px; }
+  #levelsScr > .back { position: absolute; top: 8px; left: var(--sl); }
   #hud .title { flex: 1; min-width: 0; line-height: 1.05; }
   #hud small { display: block; color: var(--orchid); font-size: 13px; }
   #hud b { display: block; font-size: 22px; font-weight: 900; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* «Й» не задевает строку выше */
@@ -117,7 +117,7 @@
   #winStars i.on { background: #ffd36b; transform: scale(1.15); }
   #winStars i.on:nth-child(2) { transform: translateY(-10px) scale(1.15); }
   .card2 .or { margin: 14px 0 -4px; } #ioCv { width: 180px; height: 110px; } #ioCv[hidden] { display: none; } details { width: 100%; max-width: 380px; text-align: center; } summary { list-style: none; cursor: pointer; padding: 12px 0; color: var(--orchid); font-size: 15px; text-decoration: underline; } summary::-webkit-details-marker { display: none; }
-  #io input, #io textarea, #levelsScr textarea, #shelf textarea, #shelf input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 15px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }
+  #io input, #io textarea, #levelsScr textarea, #shelf textarea, #shelf input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; background: var(--night); color: var(--cream); font: 600 16px Nunito, system-ui, sans-serif; resize: none; -webkit-user-select: text; user-select: text; }   /* не мельче 16: иначе айфон приближает страницу под поле и так и оставляет */
   #levelsScr textarea { background: var(--plum); margin-bottom: 10px; }   /* фон экрана тёмный — поле в его цвет терялось */
   #papers .card2 { width: min(800px, 100%); } #paperGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 4px 20px; } #papers h3 { margin: 10px 0 6px; font-size: 15px; color: var(--orchid); font-weight: 800; text-align: left; }
   .sws { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -143,7 +143,7 @@
   #menu h1 { font-size: clamp(52px, 11vw, 112px); text-shadow: 0 7px 0 var(--wine), 0 14px 30px rgba(7, 4, 26, .6); animation: bob 4s ease-in-out infinite; }
   #menu nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   #menu nav .btn { min-width: 190px; padding: 0 40px; justify-content: center; }
-  #menu .lang { position: absolute; top: 8px; right: calc(12px + var(--room) + var(--g)); }
+  #menu .lang { position: absolute; top: 8px; right: calc(var(--sr) + var(--room) + var(--g)); }
   /* списки листаются под верхним рядом, а не сквозь него */
   #levelsScr { box-sizing: border-box; padding-top: 60px; overflow: hidden; }
   #levelsScr .wrap { height: 100%; box-sizing: border-box; max-width: none; padding: 8px max(18px, 50% - 342px) 40px; overflow-y: auto; } #levelsScr .wrap > * { flex-shrink: 0; }
@@ -164,7 +164,7 @@
   #shelf:not(.net) .net, #shelf.net .own { display: none; }
   .pager { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; } .pager .btn { width: 56px; padding: 0; } .pager b { min-width: 1.2em; font-size: 20px; text-align: center; } #shelf.held .pager { display: none; }
   #shelf { overflow: hidden; background: var(--night); } #shelfCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
-  #shelf .bar { position: absolute; inset: 0 0 auto; padding: 8px calc(22px + var(--room)) 14px 12px; display: flex; align-items: center; gap: 16px; pointer-events: none; transition: opacity .25s; background: linear-gradient(rgba(16, 11, 39, .85) 60%, transparent); } #shelf .bar button { pointer-events: auto; align-self: flex-start; }
+  #shelf .bar { position: absolute; inset: 0 0 auto; padding: 8px calc(10px + var(--sr) + var(--room)) 14px var(--sl); display: flex; align-items: center; gap: 16px; pointer-events: none; transition: opacity .25s; background: linear-gradient(rgba(16, 11, 39, .85) 60%, transparent); } #shelf .bar button { pointer-events: auto; align-self: flex-start; }
   #shelf h1 { font-size: 44px; text-shadow: 0 4px 0 var(--wine); }
   #shelfNote { margin-left: auto !important; background: var(--cream); color: var(--night) !important; padding: 6px 14px; font-size: 16px !important; box-shadow: inset 0 -3px 0 rgba(115, 45, 114, .3); }
   #shelf.held .bar { opacity: 0; } #shelf.held .bar button { pointer-events: none; }
@@ -183,7 +183,7 @@
   @media (min-width: 761px) and (min-height: 481px) { #dock { flex-wrap: nowrap; gap: 6px; } #dock .btn { padding: 0 8px; min-width: 40px; white-space: nowrap; } }   /* док в один ряд */
   @media (min-width: 761px) and (max-width: 1179px) and (min-height: 481px) { #dock .btn { flex-direction: column; gap: 2px; height: 52px; min-width: 48px; font-size: 13px; letter-spacing: 0; } }   /* узко: подпись под значком */
   @media (max-width: 760px) {   /* телефон */
-    #shelf .bar { flex-wrap: wrap; gap: 8px 12px; padding: 8px calc(20px + var(--room)) 10px 12px; } #shelf h1 { font-size: 28px !important; } #shelf .bar .btn[data-act=bring] { padding: 0 10px; font-size: 15px; } #shelfNote { flex: none; width: max-content; box-sizing: border-box; max-width: calc(100vw - 24px) !important; order: 1; margin: 0 !important; font-size: 14px !important; }
+    #shelf .bar { flex-wrap: wrap; gap: 8px 12px; padding: 8px calc(8px + var(--sr) + var(--room)) 10px var(--sl); } #shelf h1 { font-size: 28px !important; } #shelf .bar .btn[data-act=bring] { padding: 0 10px; font-size: 15px; } #shelfNote { flex: none; width: max-content; box-sizing: border-box; max-width: calc(100vw - 24px) !important; order: 1; margin: 0 !important; font-size: 14px !important; }
     #menu nav { display: grid; grid-template-columns: 1fr 1fr; } #menu nav .btn { min-width: 128px; padding: 0 8px; white-space: nowrap; font-size: clamp(16px, 5vw, 21px); }   /* два на два: столбик закрывал лист */
     #menu .title { padding-top: 68px; }   /* название ниже кнопок в углу */
     #stepNum .long { display: none; } #stepNum .short { display: inline; } #dock .btn svg { width: 19px; height: 19px; flex: none; } :root[lang=ru] #dock .btn { font-size: clamp(9px, 2.5vw, 11.5px) !important; line-height: 1.05; }
@@ -202,7 +202,8 @@
     #win #winStars i { width: 24px; height: 24px; } #win #winStars i:nth-child(2) { transform: none; } #winText, #winFact { font-size: 13px !important; line-height: 1.25; } #win .link { font-size: 13px; min-height: 0; padding: 4px 0; } #win .card2 > :last-child { white-space: nowrap; }
   }
   @media (max-height: 480px) and (min-width: 560px) {   /* телефон боком: стол слева во всю высоту, всё остальное столбцом справа */
-    body:not(.title) #app { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 272px; gap: 6px 10px; max-width: none; padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); }
+    :root { --sl: max(10px, env(safe-area-inset-left)); --sr: max(10px, env(safe-area-inset-right)); }
+    body:not(.title) #app { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 272px; gap: 6px 10px; max-width: none; padding: 8px var(--sr) 8px var(--sl); }
     #stage { grid-area: 1 / 1 / 4 / 2; } #hud { grid-area: 1 / 2; flex-wrap: wrap; gap: 6px; } #hud small { display: none; }
     #hud [data-act=restart] { margin-left: auto; } #hud::before { content: ''; order: 1; flex: 0 0 100%; height: 0; margin-top: -6px; } #hud .title { order: 2; flex: 0 1 auto; } #hud b { font-size: 16px !important; line-height: 1.1; } #tokens { order: 3; flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-end; gap: 3px; } #tokens i { width: 10px; height: 10px; }
     #bubble small, #bubble:has(#tip:empty) b { display: block; -webkit-line-clamp: none; overflow: visible; } #bubble { overflow: hidden; align-content: start; }   /* имя — своей строкой с ходом сгибов: рядом с кнопками от него оставалось три буквы */
@@ -211,11 +212,11 @@
     #bubble { padding: 5px 12px; } #bubble small { margin-top: 0; } :root[lang=ru] #dock .btn { font-size: 9px !important; } #dock [data-act=hint] { line-height: 1; } #dock [data-act=hint] svg { width: 13px !important; height: 13px !important; }
     #dock { grid-area: 3 / 2; gap: 5px; } #dock .btn { flex: 0 0 calc(25% - 5px); min-width: 0; height: 38px; padding: 0 2px; flex-direction: column; gap: 1px; font-size: 10px; letter-spacing: 0; } #dock .btn svg { width: 18px; height: 18px; }
     #menu .title { padding-top: 14px; } #menu h1 { font-size: clamp(42px, 7.6vw, 60px); } #menu nav { display: flex; flex-wrap: nowrap; } #menu nav .btn { min-width: 0; padding: 0 clamp(8px, 1.9vw, 18px); font-size: clamp(14px, 2.4vw, 20px); }
-    #hud { margin-inline: 0; } #corner { right: max(10px, env(safe-area-inset-right)); }
-    #app:has(#win:not([hidden])) #hud, body:has(#win:not([hidden])) #corner { display: none; } #win { inset: auto max(10px, env(safe-area-inset-right)) 8px auto; width: 256px; padding: 0; }
+    #hud { margin-inline: 0; }
+    #app:has(#win:not([hidden])) #hud, body:has(#win:not([hidden])) #corner { display: none; } #win { inset: auto var(--sr) 8px auto; width: 256px; padding: 0; }
   }
   #settings { position: fixed; z-index: 40; } #settings .card2 { position: relative; text-align: left; display: flex; flex-direction: column; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); } #settings h2 { padding-right: 40px; }
-  #setMain, #about, #keys { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; padding: 4px; margin: 0 -4px; } #about { gap: 4px; }
+  #setMain, #about, #keys { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; overflow-y: auto; min-height: 0; padding: 4px; margin: 0 -4px; } #about { gap: 4px; }   /* не flex: после «К настройкам» айфон ставит кнопки не там, где потом ловит нажатие */
   #settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } #settings legend, #about h3, #keys h3 { padding: 0; margin: 0 0 6px; color: var(--orchid); font-size: 15px; font-weight: 700; } #about h3 { margin: 8px 0 0; color: var(--peach); } #keys h3 { color: var(--peach); }
   #keys dl { display: grid; grid-template-columns: minmax(84px, 38%) 1fr; gap: 6px 12px; margin: 0; font-size: 15px; line-height: 1.35; } #keys dt { font-weight: 700; } #keys dd { margin: 0; color: var(--cream); }
   #keysKeys dl, #keysShelf dl { grid-template-columns: 84px 1fr; align-items: baseline; }

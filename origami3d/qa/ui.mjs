@@ -467,6 +467,36 @@ ok('телефон: без горизонтальной прокрутки', (aw
   ok('телефон: тап по углу, тап по цели, «Сложить» — сгиб без протяжки', btn && (await p.ev("ori.posOn('dog')")) === 2 && (await p.ev('ori.desk.n')) === 2);
 }
 await shot(p, 'phone', 390, 844);
+// 23.12, эмуляторы: плашка вставала по камере на влёте — на айфоне поверх названия, на Android за экран
+{
+  await p.ev("ori.go('play', 0, true)"); await takeSheet(p); await tick(p, 120);
+  const D = await p.ev(`(() => { const q = ori.desk.hole.flat(), m = k => (Math.min(...q.map(p => p[k])) + Math.max(...q.map(p => p[k]))) / 2; return [ori.toScreen([0, 0]), ori.toScreen([m(0), m(1)], true), ori.toScreen([m(0), Math.min(...q.map(p => p[1]))], true)]; })()`);
+  await drag(p, D[0], [D[0][0] + (D[1][0] - D[0][0]) * 0.7, D[0][1] + (D[1][1] - D[0][1]) * 0.7], 30);
+  const f = await p.ev("(() => { const a = document.querySelector('#fill'), b = a.getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect(); return { on: !a.hidden, y: b.top, in: b.left >= s.left && b.right <= s.right && b.bottom <= s.bottom }; })()");
+  ok('телефон: «Заполнено N %» под дыркой и целиком на столе', f.on && f.in && f.y > D[2][1] - 40, JSON.stringify({ ...f, hole: D[2][1] }));
+}
+{   // 23.12: короткий шаг подводил камеру за её ближнюю плоскость, и стол пропадал (голова птицы, журавлика, лебедя)
+  await p.ev('ori.table.zoom({ x: 0, y: 0, k: 99 })'); await tick(p, 90); const z = await p.ev('ori.table.camera.position.z');
+  ok('подсказка не приближает камеру дальше, чем она рисует', z > 0.6 && z < 1, z); await p.ev('ori.table.zoom(null)');
+}
+{   // мельче 16 px айфон приближает страницу под поле и так и оставляет
+  const f = await p.ev("[...document.querySelectorAll('input:not([type]), textarea')].map(e => [e.id, parseFloat(getComputedStyle(e).fontSize)]).filter(e => e[1] < 16)");
+  ok('поля для текста не мельче 16 px', !f.length, JSON.stringify(f));
+}
+{   // телефон с вырезом, лёжа: верхний ряд не под вырезом и кнопки не друг на друге
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 956, height: 400, deviceScaleFactor: 1, mobile: true }); await p.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 62, right: 62 } });
+  const bad = [];
+  for (const [m, box] of [['menu', '#menu'], ['levels', '#levelsScr'], ['shelf', '#shelf']]) { await p.ev(`ori.go('${m}')`); await tick(p, 20);
+    bad.push(...await p.ev(`(() => { const E = [...document.querySelectorAll('${box} .btn, #corner .btn, #shelfNote')].filter(e => !e.closest('[inert]') && e.checkVisibility() && e.getBoundingClientRect().top < 60).map(e => [e.dataset.act || e.dataset.go || e.id, e.getBoundingClientRect()]);
+      return E.flatMap(([n, a], i) => [a.left < 62 || a.right > innerWidth - 62 ? '${m}: ' + n + ' под вырезом' : '', ...E.slice(i + 1).map(([k, b]) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? '${m}: ' + n + ' на ' + k : '')]).filter(Boolean); })()`)); }
+  ok('телефон лёжа: верхний ряд не под вырезом и не друг на друге', !bad.length, bad.join('; '));
+  await p.send('Emulation.setSafeAreaInsetsOverride', { insets: {} }); await p.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await tick(p, 10);
+}
+{   // у пальца клавиш нет: ни одна подсказка уровня их не называет
+  const coarse = await p.ev("matchMedia('(pointer: coarse)').matches"), bad = [];
+  for (let i = 0; i < LEVELS.length; i++) { await p.ev(`ori.go('play', ${i})`); await tick(p, 2); const s = await p.ev("document.querySelector('#tip').textContent"); if (/(^|[ (])[A-Z]([ ),]|$)/.test(s)) bad.push(`${LEVELS[i]}: ${s}`); }
+  ok('телефон: в подсказках уровней нет клавиш', coarse && !bad.length, coarse ? bad.join('; ') : 'не coarse');
+}
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
 {   // «Свободно» на телефоне: тап по углу, тап мимо магнитов, «Сложить» — угол лёг в точку второго тапа
   const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });

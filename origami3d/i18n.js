@@ -107,7 +107,7 @@ const EN = {
   'Домик': 'House', 'Удвоение': 'Doubling', 'Гайка': 'Nut', 'Блинчик': 'Blintz', 'Расплющи': 'Squash', 'Лепесток': 'Petal',
   'Тюльпан': 'Tulip', 'Пёс': 'Dog', 'Стакан': 'Cup', 'Кот': 'Cat', 'Шапка': 'Hat', 'Змей': 'Kite', 'Самолёт': 'Plane', 'Журавлик': 'Crane',
   'Чайка': 'Gull', 'Лебедь': 'Swan',
-  'Q и E поворачивают лист на 45°. Тяни за середину — лист едет': 'Q and E turn the sheet 45°. Drag its middle to move it',
+  'Круглые стрелки (Q и E) поворачивают лист на 45°. Тяни за середину — лист едет': 'The round arrows (Q and E) turn the sheet 45°. Drag its middle to move it',
   'Дырка — зеркало листа, поворотом не попасть. Переверни (F)': 'The hole is the sheet’s mirror image, turning won’t do. Flip it (F)',
   'Тяни край туда, где он должен лечь: складка пройдёт ровно посередине': 'Drag an edge to where it should land: the crease falls right in between',
   'Угол на угол, потом поверни треугольник остриём вниз': 'Corner onto corner, then turn the triangle point down',
