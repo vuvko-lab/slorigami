@@ -77,6 +77,13 @@ export function soften(st, o = SOFT, x = null) {
   return { st, m, n, o, opening: to.size ? 0 : 1, x: pos, v: new Float64Array(n * 3), prev: new Float64Array(n * 3), edges: Float64Array.from(edges), hinges, high, bars, rods: new Float64Array(0), side, lay, up, nf: F.length, own: m.owners.map(l => new Set(l)), pairs: [], face: F.map((_, f) => m.tris.find(t => t[3] === f)), hand: null, first: true, calm: 0, bad: 0 };
 }
 
+// Плоская фигурка чуть раскрывается сама: каждый прижатый сгиб отходит до доли k своего угла. Там, где сходятся
+// несколько складок, ровно k у всех не бывает — бумага делит разницу.
+export function ease(S, k = 0.95) {
+  for (const c of S.hinges) if (c.seam && Math.abs(c.flat) > 2) c.to = c.flat * k;
+  S.opening = 0;
+}
+
 // Угол шарнира (как в sim.hingeAt) и его градиенты по четырём вершинам: g[0..2] — a, b, p, q
 const G = new Float64Array(12);
 function hinge(x, a, b, p, q) {

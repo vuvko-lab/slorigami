@@ -82,6 +82,8 @@
   #dock .btn.on { background: var(--mint); color: var(--night); box-shadow: inset 0 -4px 0 var(--teal); }
   #dock .btn.no { opacity: .45; }
   .put, .spreading .fin, body:not(.spreading) #dock [data-act=share] { display: none; } .spreading .put { display: inline; }   /* «Готово» — фигурка встала, тогда «На полку» и «Выложить свою» */
+  #unfold { box-sizing: border-box; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(440px, calc(100% - 28px)); display: none; align-items: center; gap: 10px; padding: 0 14px; height: 44px; background: var(--cream); color: var(--night); font-size: 14px; font-weight: 800; box-shadow: inset 0 -4px 0 rgba(115, 45, 114, .25); z-index: 2; }
+  .spreading #unfold:not([hidden]) { display: flex; } .spreading:has(#unfold:not([hidden])) #toast { bottom: 68px; } .spreading #dock .btn { flex: 0 0 auto; min-width: 100px; } #unfold input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--wine); cursor: grab; }
   .spreading #dock .btn:not([data-act=undo], [data-act=toShelf], [data-act=share]) { display: none; }   /* фигурку расправляют: только «Назад» и «На полку» */
   #toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 10px); background: var(--night); color: var(--cream); padding: 9px 16px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92%; text-align: center; }
   #toast.show { opacity: .95; transform: translate(-50%, 0); }
@@ -314,6 +316,7 @@
       <div id="paperGrid"></div>
     </div></div>
     <div id="choose" class="pop" hidden><div class="card2"><h2>Выбери лист</h2><div class="three"></div></div></div>
+    <label id="unfold" hidden><span>Лист</span><input id="unfoldAt" type="range" min="0" max="1000" value="1000" aria-label="Развернуть фигурку до листа"><span>Фигурка</span></label>
     <div id="toast" role="status"></div>
     <div id="loupe" hidden><canvas width="240" height="240"></canvas><span>примагничено</span></div>
     <button id="foldBtn" class="btn primary" data-act="doFold" hidden>Сложить</button>

@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, overlap, covers, shapeKey } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
@@ -285,7 +285,7 @@ function say() {
   $('#stepText').textContent = desk.done && m ? t('Готово!') : h ? (h.i == null ? t('Ушёл от рецепта — «Назад» вернёт') : h.s ? (h.full || h.s.flip ? sayTurned(t(h.s.say ?? ''), tk) : t('Бери там, где мигает')) : m ? t(desk.co?.btn === 'flip' ? (keyed() ? 'Переверни лист: F или мигающая кнопка' : 'Переверни лист мигающей кнопкой') : desk.co?.btn ? (keyed() ? 'Поверни лист: Q, E или мигающая кнопка' : 'Поверни лист мигающей кнопкой') : par(m) ? 'Сложено — положи в дырку' : 'Положи лист в дырку') : t('{0} готов', t(M.name)))
     : t(m ? (par(m) ? 'Сложи и положи в дырку' : 'Положи лист в дырку') : 'Тяни уголок туда, куда его положить');
   document.body.classList.toggle('spreading', !!desk.spread); $('#dock [data-act=toShelf]').classList.toggle('primary', desk.n > 0 && !desk.spread);
-  if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t('Тяни за бумагу, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
+  if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t(desk.spread.flat ? 'Ползунок вправо до конца — снова фигурка' : 'Тяни за бумагу, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
   else $('#tip').textContent = desk.done && table.soft ? t('Потяни за бумагу, чтобы расправить') : h || desk.done || desk.co ? '' : t(m ? (desk.n ? (keyed() ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : 'Тяни за середину листа — едет. Повернуть и перевернуть — кнопками внизу') : m.tip || 'Не знаешь как — включи подсказку') : keyed() ? 'Пустой стол — покрутить, колесо — ближе' : 'Двумя пальцами — покрутить и приблизить');
   $('#tip').textContent = bare($('#tip').textContent); fitHint();
   const k = m ? par(m) : 0;
@@ -411,6 +411,7 @@ function tickDesk(dt) {
     mv.f(e * e * (3 - 2 * e));
     if (e >= 1) { desk.move = null; mv.done(); }
   }
+  table.fan(!desk.done && !d?.move);   // кладут в дырку — стопка ровная: силуэт должен совпасть
   if (d?.goal) {                                  // бумага догоняет руку плавно, а не прыгает за мышью
     d.shown += (d.goal.t - d.shown) * (1 - Math.exp(-dt * 20));
     table.pose(desk.st, d.goal.next, d.shown);
@@ -495,7 +496,7 @@ function toggleHint() {
 // сгиба нет. В «Свободно» сгиб где угодно: магниты там ближе, мимо них угол ложится, где отпустил; Alt — совсем без
 // магнитов. Радиусы — в пикселях экрана.
 const edgesOf = st => st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
-const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, sureFree: 6 };   // sure — насколько магнит рецепта главнее соседних
+const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, sureFree: 6, latch: 18, latchTouch: 26 };   // sure — насколько магнит рецепта главнее соседних
 const foldR = touch => (mode === 'free' ? (touch ? PX.freeTouch : PX.freeFold) : touch ? PX.foldTouch : PX.fold);
 function perPx(p, onTable = false) {   // единиц стола на пиксель экрана у точки p
   const w = onTable ? p : onTab(p), s0 = table.toScreen(w, true), s1 = table.toScreen([w[0] + 0.05, w[1]], true), s2 = table.toScreen([w[0], w[1] + 0.05], true);
@@ -546,6 +547,34 @@ function pickCand(d, x, y, R) {
     if (c.pv) return c;
   }
   return null;
+}
+// Рука свободна, пока далеко от магнита: лист идёт за ней. Рядом (latch) — прилипает и держит, пока не отведёшь в полтора
+// раза дальше: между двумя магнитами не дрожит. Магниты тесно — радиус меньше, треть до соседа, чтобы было где вести свободно.
+const latchR = (d, c) => {
+  const touch = d.touch, r = mode === 'free' ? foldR(touch) : touch ? PX.latchTouch : PX.latch;
+  if (c.gap === undefined) c.gap = d.cands.reduce((m, o) => { const l = Math.hypot(o.at[0] - c.at[0], o.at[1] - c.at[1]); return l > 6 && l < m ? l : m; }, Infinity);
+  return Math.max(c.s ? (touch ? 24 : 18) : touch ? 12 : 8, Math.min(r, c.gap / 3));   // место по рецепту ловит и в тесноте
+};
+function latch(d, x, y) {
+  const off = c => Math.hypot(c.at[0] - x, c.at[1] - y);
+  const home = Math.hypot(d.home[0] - x, d.home[1] - y), near = d.cands.filter(c => off(c) < latchR(d, c) && off(c) < home);   // угол вернули к началу — отлип
+  const own = near.some(c => c.s) && pickCand({ ...d, cands: near.filter(c => c.s) }, x, y, Infinity);   // место по рецепту перебивает соседей
+  if (own) return own;
+  if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
+  return pickCand({ ...d, cands: near }, x, y, Infinity);
+}
+// Куда угол ляжет, если отпустить на уровне: щедрый радиус, как раньше. Ближе к началу, чем к магниту, — передумал, не сгиб
+function landing(d, x, y) {
+  const c = mode === 'free' ? null : pickCand(d, x, y, foldR(d.touch));
+  return c && Math.hypot(c.at[0] - x, c.at[1] - y) < Math.hypot(d.home[0] - x, d.home[1] - y) ? c : null;
+}
+// «Сгибается слоёв: 1 из 4» — в стопке под взятым углом; лист в один слой — ничего
+function layersOf(from, to, next) {
+  const L = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, p = [from[0] + (to[0] - from[0]) / L * 0.03, from[1] + (to[1] - from[1]) / L * 0.03];
+  const inside = (f, q) => covers({ poly: f.poly, m: [1, 0, 0, 1, 0, 0] }, q), all = desk.st.facets.filter(f => covers(f, p));
+  if (all.length < 2) return '';
+  const n = all.filter(f => { const m = f.m, k = m[0] * m[3] - m[1] * m[2], x = p[0] - m[4], y = p[1] - m[5], q = [(m[3] * x - m[1] * y) / k, (m[0] * y - m[2] * x) / k], g = next.facets.find(o => inside(o, q)); return g && g.m.some((v, i) => Math.abs(v - m[i]) > 1e-6); }).length;
+  return n ? t('Сгибается слоёв: {0} из {1}', n, all.length) : '';
 }
 const limit = () => par(model()) + 1;   // лимит сгибов на уровне: норма и один про запас
 // Перенос: тянешь за тело — поделка едет за рукой, её углы и середины краёв липнут к таким же точкам дырки.
@@ -651,7 +680,7 @@ tc.addEventListener('pointerdown', ev => {
   if (desk.id && desk.n >= limit()) { desk.msg = `<span class="bad">${t('Сгибы кончились: «Назад» или «Заново»')}</span>`; sfx.miss(); return say(); }
   if (ops && !ops.length) { desk.msg = `<span class="bad">${WHY.open()}</span>`; sfx.miss(); return say(); }
   desk.drag = {
-    from: p, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: ops ? [] : candidates(p), kind: desk.kind,
+    from: p, home: at, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: ops ? [] : candidates(p), kind: desk.kind,
     // особый шаг рецепта жестом по его стрелке; выворот — только с включённым «Внутрь», и тогда только он
     recs: ring ? [ring] : ops ?? variants().filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
   };
@@ -709,18 +738,22 @@ tc.addEventListener('pointermove', ev => {
   }
   if (d.kind === 'open') return;   // тянет не по стрелке — лист ждёт
   d.rec = null;
-  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита на уровне лист только показывает, как
-  // лёг бы, а в «Свободно» так и складывается
-  const c = mode === 'free' && ev.altKey ? null : pickCand(d, ...d.at, foldR(d.touch));
+  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — в «Свободно»
+  // ляжет так, на уровне — к магниту поблизости (land), он отмечен кольцом
+  const c = mode === 'free' && ev.altKey ? null : latch(d, ...d.at), land = c ? null : landing(d, ...d.at);
+  d.land = land;
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
   const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
-  const bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : [], pv = c ? c.pv : rv && !bad.length ? rv : null;
+  let bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : []; let pv = c ? c.pv : rv && !bad.length ? rv : null;
+  if (!pv && land) { pv = land.pv; bad = []; }   // так, как держит рука, не согнуть, а рядом есть куда — показываем сразу его
   d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? t('Так не сложить')}</span>` : '';
   d.free = mode === 'free' && far && pv;
-  table.marker(c ? c.to : d.touch ? hand : null);   // на телефоне точка видна всегда: палец её закрывает
+  table.marker(c ? c.to : d.touch ? hand : null, land?.to);   // на телефоне точка видна всегда: палец её закрывает
   if (c) d.at = c.at;
   table.hint(desk.st, bad.length && far ? { from: d.from, to: hand, bad: true } : null);
   desk.preview = pv;
+  const lay = pv && far ? layersOf(d.from, hand, pv) : '';   // стопка: сколько слоёв берёт рука
+  if (lay !== (d.lay ?? '')) { d.lay = lay; $('#tip').textContent = lay; fitHint(); }
   if (d.kind === 'inside') $('[data-act="inside"]').classList.toggle('no', far && !pv);   // этот клапан внутрь не уйдёт — чип серый
   table.model(pv || desk.st, colors());
   if (pv) d.goal = { next: pv, t: LIFT / Math.PI };
@@ -743,7 +776,8 @@ tc.addEventListener('pointerup', ev => {
     sfx.miss(); desk.msg = `<span class="bad">${t('Тяни дальше, до конца стрелки')}</span>`;
     return d.next ? animate(desk.st, d.next, d.shown, 0, 0.3, redraw) : redraw();
   }
-  if (d.cand) return d.cand.s ? doStep(d.cand.s, d.shown) : commit(d.cand.pv, d.shown, 0.3);
+  const to = d.cand ?? d.land;
+  if (to) { if (!d.cand) sfx.tap(); return to.s ? doStep(to.s, d.shown) : commit(to.pv, d.shown, 0.3); }
   if (d.free) return commit(pv, d.shown, 0.3);
   // телефон: тап по углу без протяжки — угол выбран; дальше тап туда, куда его положить, и «Сложить»
   if (ev.pointerType === 'touch' && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 8) {
@@ -780,31 +814,12 @@ addEventListener('keydown', ev => {
 // У фигур Андрея вместо модели — дырка в пенке, в которую лист должен лечь.
 // Лист в 2D, как на схеме: грани по слоям, ровная сторона и узор бумаги идут по граням; целиком в рамку [x, y, w, h]
 // (span — не крупнее листа такого размера). Отдаёт P — точка листа → холст — и масштаб k. flat — силуэтом, как дырка.
-// Стопка, как её рисуют в книгах: нижние слои чуть выглядывают. Верхние стоят на месте (по ним линии и стрелки), у каждого слоя
-// под ними — свой сдвиг, а на сгибе слои сходятся: вершина листа одна и едет не дальше верхней из своих граней — бумага не рвётся,
-// верхний слой не кривится, выглядывают только свободные углы и края.
-// Куда сдвигать — туда, где из-под верхних выглянет больше углов. → Map(грань → многоугольник в координатах листа)
-const fans = new WeakMap();
+// Стопка, как её рисуют в книгах: нижние слои чуть выглядывают (paper.fan). → Map(грань → многоугольник в координатах листа)
 function layersOut(st, R, step) {
-  if (!fans.has(st)) {
-    const F = [...st.facets].sort((a, b) => b.layer - a.layer), put = f => f.poly.map(p => ap(f.m, p)), Q = new Map(F.map(f => [f, put(f)])), deep = new Map(), own = new Map(), key = p => `${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`;
-    F.forEach((f, i) => { let d = 0; for (let j = 0; j < i; j++) if (deep.get(F[j]) + 1 > d && overlap(f, F[j])) d = deep.get(F[j]) + 1; deep.set(f, d); });
-    // клапан, который виден хотя бы серединой, стоит на месте: выглядывают только спрятанные слои
-    for (const f of F) { const q = Q.get(f), c = [0, 1].map(i => q.reduce((n, p) => n + p[i], 0) / q.length); if (deep.get(f) && !F.some(o => o.layer > f.layer && covers(o, c))) deep.set(f, 0); }
-    for (const f of F) f.poly.forEach((p, i) => { const k = key(p), q = Q.get(f)[i], seen = !F.some(o => o.layer > f.layer && covers(o, q)); if (!own.has(k)) own.set(k, []); own.get(k).push(seen ? 0 : Math.min(2, deep.get(f))); });   // угол на виду не трогаем: за него берутся
-    const gap = p => Math.min(...own.get(key(p)));
-    let best = null;
-    for (const a of [-0.35, 0.35, 0, 0.5, -0.5, 1, -0.7, 0.7].map(x => (x - 0.5) * Math.PI)) {
-      const dir = [Math.cos(a), Math.sin(a)]; let n = 0;
-      for (const f of F) if (deep.get(f)) Q.get(f).forEach((p, i) => { const g = gap(f.poly[i]) * 0.03, q = [p[0] + dir[0] * g, p[1] + dir[1] * g]; if (g > 0 && !F.some(o => o.layer > f.layer && covers(o, q))) n++; });
-      if (!best || n > best.n + 1) best = { n, dir };
-    }
-    fans.set(st, { F, gap, dir: best.dir });
-  }
-  const { F, gap, dir } = fans.get(st), w = [R[0] * dir[0] + R[2] * dir[1], R[1] * dir[0] + R[3] * dir[1]];
-  return new Map(F.map(f => { const m = f.m, d = m[0] * m[3] - m[1] * m[2], v = [(m[3] * w[0] - m[1] * w[1]) / d, (m[0] * w[1] - m[2] * w[0]) / d]; return [f, f.poly.map(p => { const g = gap(p) * step; return [p[0] + v[0] * g, p[1] + v[1] * g]; })]; }));
+  const { dir, gap } = fan(st), w = [R[0] * dir[0] + R[2] * dir[1], R[1] * dir[0] + R[3] * dir[1]];
+  return new Map(st.facets.map(f => { const m = f.m, d = m[0] * m[3] - m[1] * m[2], v = [(m[3] * w[0] - m[1] * w[1]) / d, (m[0] * w[1] - m[2] * w[0]) / d]; return [f, f.poly.map(p => { const g = gap(p) * step; return [p[0] + v[0] * g, p[1] + v[1] * g]; })]; }));
 }
-function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [], scale = 0, at = null, fan = 0 } = {}) {   // fan — раздвинуть слои на столько точек (layersOut); scale — свой масштаб вместо «во весь ящик», at — и место: [k, ox, oy]
+function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = false, axis = false, span = 0, more = [], scale = 0, at = null, layers = 0 } = {}) {   // layers — раздвинуть слои на столько точек (layersOut); scale — свой масштаб вместо «во весь ящик», at — и место: [k, ox, oy]
     // more — ещё точки, которые должны влезть
   const c = Math.cos(angle), s = Math.sin(angle), R = [c, -s, s, c];   // поворот как в ap: [x·c − y·s, x·s + y·c]
   const pts = [...st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))), ...more].map(p => rot(R, p)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -812,7 +827,7 @@ function drawState(g, st, [bx, by, bw, bh], { pp = paper, angle = 0, flat = fals
   const k = at?.[0] ?? (scale || Math.min(bw, bh) / Math.max(x1 - x0, y1 - y0, span)), ox = at?.[1] ?? bx + bw / 2 - (x0 + x1) / 2 * k, oy = at?.[2] ?? by + bh / 2 + (y0 + y1) / 2 * k;
   const ink = flat ? '#331541' : patternIn(g, pp, UVK, axis);
   g.lineJoin = 'round';
-  const out = fan ? layersOut(st, R, Math.min(fan, Math.max(x1 - x0, y1 - y0) * k / 45) / k) : null;
+  const out = layers ? layersOut(st, R, Math.min(layers, Math.max(x1 - x0, y1 - y0) * k / 45) / k) : null;
   for (const f of [...st.facets].sort((a, b) => a.layer - b.layer)) {
     const m = mul(R, f.m);
     g.setTransform(k * m[0], -k * m[2], k * m[1], -k * m[3], ox + k * m[4], oy - k * m[5]);
@@ -996,11 +1011,19 @@ function toShelf() {
   const theirs = desk.by && shapeMatch(was, flatOf(desk.by)) >= WIN ? MODELS[desk.by] : null;   // сложил по рецепту — имя его, а чужую из Net ещё и голос вместо «Выложить»
   desk.spread = { cur: st, known, src: theirs?.src, name: theirs?.name ?? (known ? MODELS[known].name : 'Своя модель') };
   document.body.classList.toggle('netted', !!theirs?.src); if (theirs?.src) markVotes(theirs.src);
+  const path = [...desk.hist.map(h => h[0]), was, st].filter((s, i, a) => s !== a[i - 1]);
+  desk.spread.path = path; $('#unfoldAt').value = 1000;
   desk.done = true; redraw();
   table.showcase(st, known ? MODELS[known].rot - spin(known, was) : 0, true, true);
 }
+// «Лист — фигурка»: ползунок распускает готовую фигурку по её же сгибам и складывает обратно
+$('#unfoldAt').oninput = ev => {
+  if (!desk.spread) return;
+  const flat = desk.spread.flat; desk.spread.flat = +ev.target.value < 1000;
+  table.unfold(desk.spread.path, ev.target.value / 1000, TOP); if (flat !== desk.spread.flat) say();
+};
 function endSpread() {
-  desk.spread = null; desk.done = false;
+  desk.spread = null; desk.done = false; table.unhand();   // ползунок отпускает лист, даже если стоял на полпути
   table.resetView(TOP); table.model(desk.st, colors()); redraw();
 }
 // ---------- «Выложить»: в галерею; себе — PDF-инструкция или код уровня (freestyle Андрея) ----------
@@ -1319,7 +1342,7 @@ async function makePdf(data) {
   symbolKey(g, 1618);
   const cells = steps.flatMap((s, j) => (s.parts && !bothSides(s) ? [{ s, j, no: `${j + 1}a`, half: 0 }, { s, j, no: `${j + 1}b`, half: 1 }] : [{ s, j, no: `${j + 1}` }]));
   cells.push({ j: n, no: '✓' });
-  const turned = Math.abs(spin) > 0.1, look = { pp, axis, scale, fan: 6 };
+  const turned = Math.abs(spin) > 0.1, look = { pp, axis, scale, layers: 6 };
   cells.forEach(({ s, j, no, half }, i) => {
     if (i % 6 === 0) {
       g = page(); g.fillStyle = '#331541';
@@ -1333,7 +1356,7 @@ async function makePdf(data) {
     g.font = '600 26px Nunito, sans-serif'; textIn(g, text, x + (half == null ? 56 : 70), y + 34, 450, 32);
     if (half === 1) return drawHalf(g, sts[j], sts[j + 1], s, box, look);
     const one = s && bothSides(s) ? { ...s, parts: s.parts.filter(p => !p.mountain) } : s;
-    const at = drawState(g, sts[j], box, { ...look, more: half === 0 ? [] : hands(s), angle: s ? 0 : spin, fan: s ? look.fan : 0 });
+    const at = drawState(g, sts[j], box, { ...look, more: half === 0 ? [] : hands(s), angle: s ? 0 : spin, layers: s ? look.layers : 0 });
     if (half === 0) for (const p of s.parts) for (const l of foldLines(sts[j], sts[j + 1], p)) foldLine(g, at.P(l.a), at.P(l.b), false, l.hidden);
     else if (moves(s) && !zoomIn(g, sts[j], sts[j + 1], one, at, [x, y + 100, 540, 410], { pp, axis })) marks(g, sts[j], sts[j + 1], one, at.P);
     if (s?.flip) turnOver(g, x + 465, y + 465, 130);

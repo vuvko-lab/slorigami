@@ -375,6 +375,29 @@ function hinge(x, fd, angle) {
 // поэтому высота одна на всю грань, и слои не протыкают друг друга нигде. Зависит только от граней: поза с другими
 // углами сгибов (фигурку расправляют) берёт готовое.
 const hcache = new WeakMap();
+// Веер стопки: спрятанные слои чуть выглядывают из-под верхних, чтобы было видно, что их несколько. Верхние стоят на месте,
+// угол на виду — тоже (за него берутся), а на сгибе слои сходятся: точка листа едет не дальше верхней из своих граней.
+// → { dir — куда, gap(p) — на сколько слоёв (0…2) сдвинута точка листа p }. Только картинка: сама раскладка не меняется
+const fcache = new WeakMap();
+export function fan(st) {
+  if (fcache.has(st.facets)) return fcache.get(st.facets);
+  const F = [...st.facets].sort((a, b) => b.layer - a.layer), Q = F.map(f => f.poly.map(p => ap(f.m, p))), deep = F.map(() => 0), seen = new Map();
+  const above = (i, q) => { for (let j = 0; j < i; j++) if (F[j].layer > F[i].layer && covers(F[j], q)) return true; return false; };
+  F.forEach((f, i) => { for (let j = 0; j < i; j++) if (deep[j] + 1 > deep[i] && overlap(f, F[j])) deep[i] = deep[j] + 1; });
+  F.forEach((f, i) => { if (deep[i] && !above(i, [0, 1].map(k => Q[i].reduce((n, p) => n + p[k], 0) / Q[i].length))) deep[i] = 0; });   // виден хотя бы серединой — стоит
+  const gap = p => {
+    const key = Math.round(p[0] * 1e5) + ',' + Math.round(p[1] * 1e5); if (seen.has(key)) return seen.get(key);
+    let g = Infinity; F.forEach((f, i) => { if (g && inPoly(f.poly, p)) g = Math.min(g, above(i, ap(f.m, p)) ? Math.min(2, deep[i]) : 0); });
+    g = Number.isFinite(g) ? g : 0; seen.set(key, g); return g;
+  };
+  let best = { n: -1, dir: [0, -1] };   // куда сдвигать — туда, где выглянет больше углов; при равенстве — вниз
+  if (deep.some(Boolean)) for (const a of [-0.35, 0.35, 0, 0.5, -0.5, 1, -0.7, 0.7].map(x => (x - 0.5) * Math.PI)) {
+    const dir = [Math.cos(a), Math.sin(a)]; let n = 0;
+    F.forEach((f, i) => { if (deep[i]) Q[i].forEach((p, k) => { const g = gap(f.poly[k]) * 0.03; if (g && !above(i, [p[0] + dir[0] * g, p[1] + dir[1] * g])) n++; }); });
+    if (n > best.n + 1) best = { n, dir };
+  }
+  const out = { dir: best.dir, gap }; fcache.set(st.facets, out); return out;
+}
 export function heights(st) {
   if (hcache.has(st.facets)) return hcache.get(st.facets);
   const F = st.facets, order = F.map((_, i) => i).sort((a, b) => F[a].layer - F[b].layer), h = new Map();
