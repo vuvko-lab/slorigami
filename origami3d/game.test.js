@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
 import { MODELS, LEVELS, sayTurned, sayFlipped, par, difficulty } from './models.js';
 import { DICT } from './i18n.js';
+import { GRAPHS } from './graphs.js';
+import { orders } from './qa/graphs.mjs';
 
 const total = st => st.facets.reduce((s, f) => s + area(f.poly), 0);
 
@@ -244,6 +246,15 @@ test('«Внутрь»: обратный сгиб — тот же силуэт, 
   assert.ok(shapeMatch(valley, inside) > 0.999 && shapeKey(valley) !== shapeKey(inside));
   assert.equal(shapeKey(inside), shapeKey(path.at(-1)), 'рецепт — обратный сгиб');
   assert.deepEqual(check(inside), []);
+});
+
+test('порядки в graphs.js — от нынешних рецептов (поменял шаги — node qa/graphs.mjs)', () => {
+  assert.deepEqual(Object.keys(GRAPHS), Object.keys(MODELS));
+  for (const [id, m] of Object.entries(MODELS)) {
+    assert.deepEqual(GRAPHS[id], orders(m), id);
+    const path = pathOf(m), a = recipeGraph(m.steps, path), b = recipeGraph(m.steps, path, GRAPHS[id]);
+    assert.deepEqual([...b].map(([k, st]) => [k, shapeKey(st)]), [...a].map(([k, st]) => [k, shapeKey(st)]), id);
+  }
 });
 
 // Кирилл, 22.12: пёс — нос раньше ушей рецепт не узнавал, а нос рукой складывался одним слоем

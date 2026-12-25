@@ -4,6 +4,7 @@ import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
 import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
+import { GRAPHS } from './graphs.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
 import { sfx } from './audio.js';
 import { t, plural, lang, next, setLang, translate } from './i18n.js';
@@ -67,8 +68,16 @@ const viaPath = (id, i) => (vias[id + i] ||= MODELS[id].steps[i].via.reduce((a, 
 const graphs = {};
 function graphOf(id) {
   if (graphs[id]) return graphs[id];
-  const path = pathOf(id), nodes = recipeGraph(MODELS[id].steps, path), masks = [...nodes.keys()].filter(m => !Number.isInteger(Math.log2(m + 1)));
+  const path = pathOf(id), nodes = recipeGraph(MODELS[id].steps, path, GRAPHS[id]), masks = [...nodes.keys()].filter(m => !Number.isInteger(Math.log2(m + 1)));
   return (graphs[id] = { nodes, masks, alt: [path[0], ...masks.map(m => nodes.get(m))] });
+}
+// «Свободно» сверяет лист со всеми рецептами: их листы складываются заранее, по модели за раз, пока руки свободны, — иначе
+// первое касание ждало бы всех сразу
+let warming = false;
+function warm() {
+  const id = FREE.find(k => !graphs[k]); warming = !!id && mode === 'free'; if (!warming) return;
+  if (!desk.drag && !desk.anim && !desk.move) graphOf(id);
+  setTimeout(warm, 60);
 }
 const done = (m, k) => Math.floor(m / 2 ** k) % 2 === 1;
 // шаги, которые можно сделать следующими из узла t: в порядке рецепта, первый — тот, что подскажет подсказка
@@ -412,7 +421,7 @@ function tickDesk(dt) {
     mv.f(e * e * (3 - 2 * e));
     if (e >= 1) { desk.move = null; mv.done(); }
   }
-  table.fan(!desk.done && !d?.move);   // кладут в дырку — стопка ровная: силуэт должен совпасть
+  table.fan(!!d && !d.move && !desk.done);   // слои выглядывают, только пока складывают: у лежащего листа ровный сгиб должен и выглядеть ровным
   if (d?.goal) {                                  // бумага догоняет руку плавно, а не прыгает за мышью
     d.shown += (d.goal.t - d.shown) * (1 - Math.exp(-dt * 20));
     table.pose(desk.st, d.goal.next, d.shown);
@@ -564,9 +573,9 @@ function latch(d, x, y) {
   if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
   return pickCand({ ...d, cands: near }, x, y, Infinity);
 }
-// Куда угол ляжет, если отпустить на уровне: щедрый радиус, как раньше. Ближе к началу, чем к магниту, — передумал, не сгиб
+// Куда угол ляжет, если отпустить: радиус щедрее, чем у latch, иначе палец кладёт сгиб чуть мимо. Ближе к началу, чем к магниту, — передумал, не сгиб
 function landing(d, x, y) {
-  const c = mode === 'free' ? null : pickCand(d, x, y, foldR(d.touch));
+  const c = pickCand(d, x, y, foldR(d.touch));
   return c && Math.hypot(c.at[0] - x, c.at[1] - y) < Math.hypot(d.home[0] - x, d.home[1] - y) ? c : null;
 }
 // «Сгибается слоёв: 1 из 4» — в стопке под взятым углом; лист в один слой — ничего
@@ -740,9 +749,9 @@ tc.addEventListener('pointermove', ev => {
   }
   if (d.kind === 'open') return;   // тянет не по стрелке — лист ждёт
   d.rec = null;
-  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — в «Свободно»
-  // ляжет так, на уровне — к магниту поблизости (land), он отмечен кольцом
-  const c = mode === 'free' && ev.altKey ? null : latch(d, ...d.at), land = c ? null : landing(d, ...d.at);
+  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — ляжет
+  // к магниту поблизости (land), он отмечен кольцом; в «Свободно» без магнита рядом — так, как держит рука
+  const alone = mode === 'free' && ev.altKey, c = alone ? null : latch(d, ...d.at), land = c || alone ? null : landing(d, ...d.at);
   d.land = land;
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
   const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
@@ -1525,19 +1534,24 @@ function show(m, n, intro) {
   if (m === 'play') return startLevel(n ?? Math.max(0, LEVELS.findIndex(id => !stars[id])), intro);
   paper = paperById(store.get('origami.paper', 'red')); markPaper();   // в «Свободно» — бумага игрока
   if (freeDesk) { Object.assign(desk, freeDesk); showDesk(); } else start(null);
+  if (!warming) { warming = true; setTimeout(warm, 300); }
   if (was === 'menu') { table.resetView([2.4, -3.3, 3.1]); table.flyTo(TOP); }   // с титула — камера влетает сбоку: видно, что стол объёмный
 }
 
+const lens = document.createElement('canvas'); let lensOf = null;
 const lp = $('#loupe'), lg = lp.querySelector('canvas').getContext('2d');
 function loupe() {   // 2.4×: 50 px вокруг поднятой точки на 120 px лупы; лупа в углу подальше от пальца
   const d = desk.drag, on = !!(d?.touch && d.at);
   if (lp.hidden === on) lp.hidden = !on;
-  if (!on) return;
-  const r = tc.getBoundingClientRect(), k = tc.width / r.width, W = lg.canvas.width, S = 50 * k;
+  if (!on) { lensOf = null; return; }
+  const r = tc.getBoundingClientRect(), k = tc.width / r.width, W = lg.canvas.width, S = Math.round(50 * k);
   lp.classList.toggle('r', d.at[0] - r.left < r.width / 2);
   lp.querySelector('span').hidden = !d.cand;
-  lg.imageSmoothingEnabled = false; lg.fillStyle = '#100b27'; lg.fillRect(0, 0, W, W);
-  lg.drawImage(tc, (d.at[0] - r.left) * k - S / 2, (d.at[1] - r.top) * k - S / 2, S, S, 0, 0, W, W);
+  if (lensOf !== d) { lensOf = d; lg.fillStyle = '#100b27'; lg.fillRect(0, 0, W, W); }   // новый палец — старая картинка не мелькает
+  const img = table.peek(Math.round((d.at[0] - r.left) * k - S / 2), Math.round((d.at[1] - r.top) * k - S / 2), S); if (!img) return;
+  if (lens.width !== S) lens.width = lens.height = S;
+  lens.getContext('2d').putImageData(img, 0, 0);
+  lg.imageSmoothingEnabled = false; lg.fillStyle = '#100b27'; lg.fillRect(0, 0, W, W); lg.drawImage(lens, 0, 0, W, W);
 }
 let last = performance.now();
 function frame(now) {
@@ -1546,7 +1560,7 @@ function frame(now) {
   tickDesk(dt);
   if (onShelf()) shelf3d?.tick(dt);
   if (mode === 'menu') { demoTick(dt); table.render(now / 1000); }
-  if (mode === 'play' || mode === 'free') { table.render(now / 1000); loupe(); }
+  if (mode === 'play' || mode === 'free') { table.render(now / 1000, !desk.drag?.touch); loupe(); }   // ничего не сдвинулось — кадр тот же, не рисуем; лупе нужен свежий
 }
 window.ori = { livePoints, desk, table, go, doStep, undo, toggleHint, nexts, posOn, pathOf, hintAt, coach, faceOf, fit, spinPiece, doFlip, toScreen: table.toScreen,
   paper: () => paper, loose: () => loose, shelf3d: () => shelf3d, demo: () => ({ i: demo.i, n: MODELS[demo.id].steps.length }),

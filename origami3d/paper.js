@@ -358,12 +358,14 @@ function puffed(x, { puff: { o, ux, uy, W }, wall, zone }, angle) {
 
 // Поворот точки вокруг линии сгиба (лежит в плоскости стола) на угол сгиба. Выворот идёт иначе: ребро кончика
 // поворачивается в плоскости фигурки, а половинки раскрываются вокруг ребра, как лодочка, и смыкаются с другой стороны.
+const trig = { a: NaN, c: 0, s: 0 }, SIN_PI = Math.sin(Math.PI);   // за кадр один и тот же угол идёт в сотни поворотов
 function hinge(x, fd, angle) {
   const s = fd.mountain ? -1 : 1, d = [s * fd.n[1], -s * fd.n[0]];
   if (fd.puff) return puffed(x, fd, angle);
   if (fd.rib) { const { f, e } = swing(fd.rib, angle / Math.PI); return aboutRib(x, fd.rib, s * e, f); }
   const v = [x[0] - fd.n[0] * fd.c, x[1] - fd.n[1] * fd.c, x[2]];
-  const cos = Math.cos(angle), sin = Math.sin(angle), dv = (d[0] * v[0] + d[1] * v[1]) * (1 - cos);
+  if (angle !== trig.a) { trig.a = angle; trig.c = Math.cos(angle); trig.s = Math.sin(angle); }
+  const cos = angle === Math.PI ? -1 : trig.c, sin = angle === Math.PI ? SIN_PI : trig.s, dv = (d[0] * v[0] + d[1] * v[1]) * (1 - cos);
   return [
     fd.n[0] * fd.c + v[0] * cos + d[1] * v[2] * sin + d[0] * dv,
     fd.n[1] * fd.c + v[1] * cos - d[0] * v[2] * sin + d[1] * dv,
@@ -570,7 +572,12 @@ const inPoly = (poly, p) => {
 // Углы складок состояния st на сетке финального состояния fin (грани fin мельче граней st или равны им).
 // Ключ "u,v" — ребро сетки, слева от u→v; угол со знаком: долина +, гора −, ±π — сложено плашмя
 // (знак плашмя — по слоям: лицевые стороны смотрят друг на друга — долина).
-export const ownersIn = (st, fin) => fin.facets.map(f => { const c = centroid(f.poly); return st.facets.find(g => inPoly(g.poly, c)); });
+const ocache = new WeakMap();   // пока тянут, та же пара спрашивается каждый кадр
+export function ownersIn(st, fin) {
+  if (!ocache.has(fin.facets)) ocache.set(fin.facets, new WeakMap());
+  const c = ocache.get(fin.facets); if (!c.has(st.facets)) c.set(st.facets, fin.facets.map(f => { const m = centroid(f.poly); return st.facets.find(g => inPoly(g.poly, m)); }));
+  return c.get(st.facets);
+}
 
 // Куда «рука» ведёт лист на шаге: вершины сетки fin по граням st при углах сгибов angles. Вершина на шве
 // получает среднее по своим граням — на середине составного сгиба грани расходятся, физика это сшивает.
@@ -652,6 +659,7 @@ export function foldTargets(st, from) {
   const segs = st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
   const V = [...new Map(segs.map(([a]) => [a.map(v => Math.round(v * 1e4)).join(), a])).values()];
   for (const [a, b] of segs) { add(a); add([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
+  if (st.facets.length === 1) add([0, 1].map(k => V.reduce((n, v) => n + v[k], 0) / V.length));   // чистый лист: углы к центру
   for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
     const a = V[i], d = [V[j][0] - a[0], V[j][1] - a[1]], L = Math.hypot(d[0], d[1]);
     if (L < 0.05) continue;
@@ -744,7 +752,13 @@ export function onPath(path, st, all = false) {   // all: true — все сто
 // Порядки рецепта: шаги, которые друг другу не мешают (уши и нос у пса), складываются в любом порядке. Узел — набор
 // сделанных шагов (маска) и лист после них; годится, если остальные шаги в порядке рецепта приводят к тому же финалу.
 // Переворот, поза и шаг с via — стены: всё, что до них, делается до них, всё, что после, — после.
-export function recipeGraph(steps, path) {
+// known — готовые узлы [набор, последний шаг] (graphs.js): искать их у журавлика — полсекунды, на телефоне несколько секунд
+export function recipeGraph(steps, path, known = null, by = null) {   // by — сюда пишется, каким шагом найден узел (qa/graphs.mjs)
+  if (known) {
+    const nodes = new Map(path.map((st, i) => [2 ** i - 1, st]));
+    for (const [m, k] of known) nodes.set(m, step(nodes.get(m - 2 ** k), steps[k]));
+    return nodes;
+  }
   const n = steps.length, full = 2 ** n - 1, nodes = new Map(), wall = s => s.flip || s.open || s.via;
   // поза в хвосте рецепта (расправить крылья): лист перед ней сверяется ещё и в 3D — поза на нём та же, что у рецепта
   // (paper.openAs: стакан, где задний клапан ушёл раньше переднего, — тот же плоский лист, но клапаны не отогнуть)
@@ -777,7 +791,7 @@ export function recipeGraph(steps, path) {
       })) continue;
       for (let j = 0; j < pose && s; j++) if (j !== k && !has(m, j)) s = step(s, steps[j]);
       if (!s || shapeKey(s) !== fin || (pose < n && k < pose && !posedOk(s))) continue;
-      nodes.set(m + bit(k), next); queue.push(m + bit(k));
+      nodes.set(m + bit(k), next); by?.set(m + bit(k), k); queue.push(m + bit(k));
     }
   }
   return nodes;
@@ -882,10 +896,14 @@ export function pull(ps, qs, e) {
 // Какие клетки сетки N×N с шагом h и центром (cx, cy) накрыты многоугольниками. Грани выпуклые: в строке одна полоса.
 function raster(P, h, cx, cy, N) {
   const m = new Uint8Array(N * N), col = x => (x - cx) / h + N / 2 - 0.5;
-  for (const poly of P) for (let r = 0; r < N; r++) {
+  for (const poly of P) {
+    let y0 = Infinity, y1 = -Infinity; for (const p of poly) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const row = y => (y - cy) / h + N / 2 - 0.5, r1 = Math.min(N - 1, Math.ceil(row(y1)) + 1);   // строки мимо многоугольника не смотрим
+    for (let r = Math.max(0, Math.floor(row(y0)) - 1); r <= r1; r++) {
     const y = cy + (r - N / 2 + 0.5) * h, xs = [];
     poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
     if (xs.length > 1) m.fill(1, r * N + Math.max(0, Math.ceil(col(Math.min(...xs)))), r * N + Math.min(N - 1, Math.floor(col(Math.max(...xs)))) + 1);
+    }
   }
   return m;
 }

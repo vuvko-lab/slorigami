@@ -108,36 +108,43 @@ const wrap = d => (d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.P
 // грани она держится ещё на hold: в стопке края совпадают, и вершина то над гранью, то на волос мимо. Ушла дальше — сторона
 // та, где она на деле.
 function contacts(S) {
-  const { x, m, n, side, lay, up, nf, own, o, high } = S, T = m.tris, r = o.near, c = 0.15, grid = new Map(), cell = (a, b, d) => ((a + 64) * 128 + b + 64) * 128 + d + 64, W = new Float64Array(nf), D = new Float64Array(nf), hit = new Int32Array(nf).fill(-1), fs = [], keep = [];
-  T.forEach((t, i) => {
-    const lo = [0, 0, 0], hi = [0, 0, 0];
-    for (let k = 0; k < 3; k++) { const a = x[t[0] * 3 + k], b = x[t[1] * 3 + k], d = x[t[2] * 3 + k]; lo[k] = Math.floor((Math.min(a, b, d) - r) / c); hi[k] = Math.floor((Math.max(a, b, d) + r) / c); }
-    for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let d = lo[2]; d <= hi[2]; d++) { const e = cell(a, b, d), l = grid.get(e); if (l) l.push(i); else grid.set(e, [i]); }
-  });
+  const { x, m, n, side, lay, up, nf, own, o, high } = S, r = o.near, c = 0.15, W = new Float64Array(nf), D = new Float64Array(nf), hit = new Int32Array(nf).fill(-1), keep = new Uint8Array(nf), fs = new Int32Array(nf);
+  const T = S.tri ??= Int32Array.from(m.tris.flatMap(t => t.slice(0, 4))), mine = S.mine ??= Uint8Array.from({ length: n * nf }, (_, i) => +own[Math.floor(i / nf)].has(i % nf)), N = T.length / 4;
+  const low = [Infinity, Infinity, Infinity], top = [-Infinity, -Infinity, -Infinity], span = new Int32Array(N * 6); let cap = 0;
+  for (let i = 0; i < x.length; i++) { const k = i % 3; if (x[i] < low[k]) low[k] = x[i]; if (x[i] > top[k]) top[k] = x[i]; }
+  const l0 = Math.floor((low[0] - r) / c), l1 = Math.floor((low[1] - r) / c), l2 = Math.floor((low[2] - r) / c), n1 = Math.floor((top[1] + r) / c) - l1 + 1, n2 = Math.floor((top[2] + r) / c) - l2 + 1;
+  for (let i = 0; i < N; i++) {
+    let size = 1;
+    for (let k = 0; k < 3; k++) { const a = x[T[i * 4] * 3 + k], b = x[T[i * 4 + 1] * 3 + k], d = x[T[i * 4 + 2] * 3 + k], lo = span[i * 6 + k] = Math.floor((Math.min(a, b, d) - r) / c), hi = span[i * 6 + 3 + k] = Math.floor((Math.max(a, b, d) + r) / c); size *= hi - lo + 1; }
+    cap += size;
+  }
+  // клетки: в каждой — номера треугольников по порядку (head — первый, next — дальше)
+  const head = new Int32Array((Math.floor((top[0] + r) / c) - l0 + 1) * n1 * n2).fill(-1), tail = new Int32Array(head.length), next = new Int32Array(cap).fill(-1), val = new Int32Array(cap); let len = 0;
+  for (let i = 0; i < N; i++) { const q = i * 6; for (let a = span[q]; a <= span[q + 3]; a++) for (let b = span[q + 1]; b <= span[q + 4]; b++) for (let d = span[q + 2]; d <= span[q + 5]; d++) { const e = ((a - l0) * n1 + b - l1) * n2 + d - l2; val[len] = i; if (head[e] < 0) head[e] = len; else next[tail[e]] = len; tail[e] = len++; } }
   const pairs = [], inside = i => Math.min(B[0] * high[i * 3], B[1] * high[i * 3 + 1], B[2] * high[i * 3 + 2]);
   for (let v = 0; v < n; v++) {
-    const X = x[v * 3], Y = x[v * 3 + 1], Z = x[v * 3 + 2], l = grid.get(cell(Math.floor(X / c), Math.floor(Y / c), Math.floor(Z / c)));
-    if (!l) continue;
-    fs.length = 0; const mine = own[v];
-    for (const i of l) {
-      const f = T[i][3]; if (mine.has(f) || !bary(x, X, Y, Z, T[i][0], T[i][1], T[i][2])) continue;
-      const w = inside(i), dist = B[3];
-      if (Math.abs(dist) > r || w < -r || (hit[f] === v && w <= W[f])) continue;
-      if (hit[f] !== v) { hit[f] = v; fs.push(f); }
+    const X = x[v * 3], Y = x[v * 3 + 1], Z = x[v * 3 + 2], first = head[((Math.floor(X / c) - l0) * n1 + Math.floor(Y / c) - l1) * n2 + Math.floor(Z / c) - l2], row = v * nf; let nfs = 0;
+    for (let z = first; z >= 0; z = next[z]) {
+      const i = val[z], f = T[i * 4 + 3]; if (mine[row + f] || away(x, X, Y, Z, T[i * 4], T[i * 4 + 1], T[i * 4 + 2], r) || !bary(x, X, Y, Z, T[i * 4], T[i * 4 + 1], T[i * 4 + 2])) continue;
+      const dist = B[3]; if (Math.abs(dist) > r) continue;
+      const w = inside(i);
+      if (w < -r || (hit[f] === v && w <= W[f])) continue;
+      if (hit[f] !== v) { hit[f] = v; fs[nfs++] = f; }
       W[f] = w; D[f] = dist;
     }
-    for (const f of fs) { const e = v * nf + f; if ((!side[e] && Math.abs(D[f]) > 1e-3) || ((S.first ? W[f] > 0 : W[f] < -o.hold) && Math.abs(D[f]) > 4e-3)) side[e] = Math.sign(D[f]); }
+    if (!nfs) continue;
+    for (let s = 0; s < nfs; s++) { const f = fs[s], e = row + f; if ((!side[e] && Math.abs(D[f]) > 1e-3) || ((S.first ? W[f] > 0 : W[f] < -o.hold) && Math.abs(D[f]) > 4e-3)) side[e] = Math.sign(D[f]); }
     // держат ближние слои сверху и снизу, дальние за ними удержатся сами; первыми — те, за которые вершина уже зашла
-    keep.length = 0;
-    for (const dir of [1, -1]) for (let q = 0; q < 3; q++) {
+    for (let dir = 1; dir >= -1; dir -= 2) for (let q = 0; q < 3; q++) {
       let best = -1, min = Infinity;
-      for (const f of fs) { const e = v * nf + f, d = Math.max(0, side[e] * D[f]) + 2e-5 * lay[e] + (W[f] < 0 ? -W[f] : 0); if (side[e] * up[f] === dir && d < min && !keep.includes(f)) { min = d; best = f; } }
-      if (best < 0) break; keep.push(best);
+      for (let s = 0; s < nfs; s++) { const f = fs[s], e = row + f; if (side[e] * up[f] !== dir || keep[f]) continue; const d = Math.max(0, side[e] * D[f]) + 2e-5 * lay[e] + (W[f] < 0 ? -W[f] : 0); if (d < min) { min = d; best = f; } }
+      if (best < 0) break; keep[best] = 1;
     }
-    for (const i of l) {
-      const t = T[i], f = t[3], s = side[v * nf + f]; if (!s || !keep.includes(f) || !bary(x, X, Y, Z, t[0], t[1], t[2])) continue;
-      if (inside(i) > -r / 2 && Math.abs(B[3]) <= r) pairs.push(v, t[0], t[1], t[2], s, i);
+    for (let z = first; z >= 0; z = next[z]) {
+      const i = val[z], f = T[i * 4 + 3], s = side[row + f], a = T[i * 4], b = T[i * 4 + 1], d = T[i * 4 + 2]; if (!s || !keep[f] || away(x, X, Y, Z, a, b, d, r) || !bary(x, X, Y, Z, a, b, d)) continue;
+      if (inside(i) > -r / 2 && Math.abs(B[3]) <= r) pairs.push(v, a, b, d, s, i);
     }
+    for (let s = 0; s < nfs; s++) keep[fs[s]] = 0;
   }
   S.pairs = Int32Array.from(pairs); S.first = false; S.at = Float64Array.from(x);
   crossings(S);
@@ -155,33 +162,51 @@ function rod(x, a, b, c, d) {
   R[0] = (uw * wp - ww * up) / q; R[1] = (uu * wp - uw * up) / q; R[2] = px * nx + py * ny + pz * nz; R[3] = nx; R[4] = ny; R[5] = nz; R[6] = L;
   return true;
 }
+// Рёбра простыми массивами, один раз на фигурку: концы, грани по обе стороны (одна — дважды), край ли, треугольник
+function flatBars(S) {
+  const N = S.bars.length, b = { a: new Int32Array(N), b: new Int32Array(N), f: new Int32Array(N), g: new Int32Array(N), t: new Int32Array(N), rim: new Uint8Array(N) };
+  S.bars.forEach(([p, q, fs, rim, t], i) => { b.a[i] = p; b.b[i] = q; b.f[i] = fs[0]; b.g[i] = fs[1] ?? fs[0]; b.t[i] = t; b.rim[i] = rim ? 1 : 0; });
+  return b;
+}
 function crossings(S) {
-  const { x, bars, st, up, o, m } = S, F = st.facets, r = o.near, c = 0.1, grid = new Map(), old = new Map(), out = [], N = bars.length, seen = new Int32Array(N).fill(-1), box = new Float64Array(N * 6), N3 = new Float64Array(m.tris.length * 3);
+  const { x, bars, st, up, o, m } = S, F = st.facets, r = o.near, c = 0.1, old = new Map(), out = [], N = bars.length, seen = new Int32Array(N).fill(-1), box = new Float64Array(N * 6), N3 = new Float64Array(m.tris.length * 3);
+  const { a: Pa, b: Pb, f: F0, g: F1, t: Tr, rim } = S.flat ??= flatBars(S), was = S.rods;
   m.tris.forEach((t, i) => { if (bary(x, 0, 0, 0, t[0], t[1], t[2])) N3.set(B.subarray(4, 7), i * 3); });
   // прошлые нормали и стороны — из рабочего массива: за кадры они могли повернуться
-  for (let i = 0; i < S.rods.length; i += 9) old.set(S.rods[i + 8], S.rods.subarray(i + 4, i + 8));
-  bars.forEach(([a, b], i) => { for (let k = 0; k < 3; k++) { box[i * 6 + k] = Math.min(x[a * 3 + k], x[b * 3 + k]) - r * 0.35; box[i * 6 + 3 + k] = Math.max(x[a * 3 + k], x[b * 3 + k]) + r * 0.35; } });
+  for (let i = 0; i < was.length; i += 9) old.set(was[i + 8], i);
+  const low = [Infinity, Infinity, Infinity], top = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) {
+    const p = x[Pa[i] * 3 + k], q = x[Pb[i] * 3 + k], l = box[i * 6 + k] = Math.min(p, q) - r * 0.35, h = box[i * 6 + 3 + k] = Math.max(p, q) + r * 0.35;
+    if (l < low[k]) low[k] = l; if (h > top[k]) top[k] = h;
+  }
+  // клетки: в каждой — номера рёбер в порядке добавления (head — первый, next — дальше). Внутреннему ребру нужны только
+  // края листа и складки: у них свой список
+  const l0 = Math.floor(low[0] / c), l1 = Math.floor(low[1] / c), l2 = Math.floor(low[2] / c), n1 = Math.floor(top[1] / c) - l1 + 1, n2 = Math.floor(top[2] / c) - l2 + 1, size = (Math.floor(top[0] / c) - l0 + 1) * n1 * n2;
+  let cap = 0; for (let i = 0; i < N; i++) { const q = i * 6; cap += (Math.floor(box[q + 3] / c) - Math.floor(box[q] / c) + 1) * (Math.floor(box[q + 4] / c) - Math.floor(box[q + 1] / c) + 1) * (Math.floor(box[q + 5] / c) - Math.floor(box[q + 2] / c) + 1); }
+  const head = new Int32Array(size * 2).fill(-1), tail = new Int32Array(size * 2), next = new Int32Array(cap * 2), val = new Int32Array(cap * 2); let n = 0;
+  const add = (e, i) => { val[n] = i; next[n] = -1; if (head[e] < 0) head[e] = n; else next[tail[e]] = n; tail[e] = n++; };
   for (let i = 0; i < N; i++) {
-    const [a, b, fa, edge, ti] = bars[i], q = i * 6;
-    for (let p = Math.floor(box[q] / c); p <= Math.floor(box[q + 3] / c); p++) for (let g = Math.floor(box[q + 1] / c); g <= Math.floor(box[q + 4] / c); g++) for (let h = Math.floor(box[q + 2] / c); h <= Math.floor(box[q + 5] / c); h++) {
-      const e = ((p + 64) * 128 + g + 64) * 128 + h + 64, l = grid.get(e); if (!l) { grid.set(e, [i]); continue; }
-      for (const j of l) {
-        if (seen[j] === i) continue; seen[j] = i; const w = j * 6;
-        if (box[q] > box[w + 3] || box[w] > box[q + 3] || box[q + 1] > box[w + 4] || box[w + 1] > box[q + 4] || box[q + 2] > box[w + 5] || box[w + 2] > box[q + 5]) continue;
-        const [k, d, fb, rim, tj] = bars[j]; if (!edge && !rim) continue;
-        if (a === k || a === d || b === k || b === d || fa.some(f => fb.includes(f)) || !rod(x, a, b, k, d)) continue;
-        if (R[0] < -0.3 || R[0] > 1.3 || R[1] < -0.3 || R[1] > 1.3 || Math.abs(R[2]) > r * 0.7) continue;
-        if (!(edge && rim) && Math.abs(N3[ti * 3] * N3[tj * 3] + N3[ti * 3 + 1] * N3[tj * 3 + 1] + N3[ti * 3 + 2] * N3[tj * 3 + 2]) > 0.94) continue;
-        const key = i * N + j, was = old.get(key); let sg = 0;
-        if (was) sg = was[3] * Math.sign(was[0] * R[3] + was[1] * R[4] + was[2] * R[5]);
+    const a = Pa[i], b = Pb[i], edge = rim[i], f0 = F0[i], f1 = F1[i], ti = Tr[i] * 3, q = i * 6, x0 = box[q], y0 = box[q + 1], z0 = box[q + 2], x1 = box[q + 3], y1 = box[q + 4], z1 = box[q + 5], u0 = N3[ti], u1 = N3[ti + 1], u2 = N3[ti + 2];
+    const g0 = Math.floor(y0 / c), g1 = Math.floor(y1 / c), h0 = Math.floor(z0 / c), h1 = Math.floor(z1 / c), p1 = Math.floor(x1 / c);
+    for (let p = Math.floor(x0 / c); p <= p1; p++) for (let g = g0; g <= g1; g++) for (let h = h0; h <= h1; h++) {
+      const e = ((p - l0) * n1 + g - l1) * n2 + h - l2;
+      for (let z = head[edge ? e : e + size]; z >= 0; z = next[z]) {
+        const j = val[z]; if (seen[j] === i) continue; seen[j] = i; const w = j * 6;
+        if (x0 > box[w + 3] || box[w] > x1 || y0 > box[w + 4] || box[w + 1] > y1 || z0 > box[w + 5] || box[w + 2] > z1) continue;
+        const k = Pa[j], d = Pb[j], f2 = F0[j], f3 = F1[j], tj = Tr[j] * 3;
+        if (a === k || a === d || b === k || b === d || f2 === f0 || f2 === f1 || f3 === f0 || f3 === f1) continue;
+        if (!(edge && rim[j]) && Math.abs(u0 * N3[tj] + u1 * N3[tj + 1] + u2 * N3[tj + 2]) > 0.94) continue;
+        if (!rod(x, a, b, k, d) || R[0] < -0.3 || R[0] > 1.3 || R[1] < -0.3 || R[1] > 1.3 || Math.abs(R[2]) > r * 0.7) continue;
+        const key = i * N + j, w0 = old.get(key); let sg = 0;
+        if (w0 !== undefined) sg = was[w0 + 7] * Math.sign(was[w0 + 4] * R[3] + was[w0 + 5] * R[4] + was[w0 + 6] * R[5]);
         else if (Math.abs(R[2]) > 1e-3) sg = Math.sign(R[2]);
         else {   // лежат вплотную: кто выше, говорит порядок слоёв
-          const la = fa.map(f => F[f].layer), lb = fb.map(f => F[f].layer), over = Math.min(...la) > Math.max(...lb) ? 1 : Math.max(...la) < Math.min(...lb) ? -1 : 0, t = S.face[fa[0]];
-          if (over && bary(x, 0, 0, 0, t[0], t[1], t[2])) sg = over * up[fa[0]] * Math.sign(B[4] * R[3] + B[5] * R[4] + B[6] * R[5]);
+          const a0 = F[f0].layer, a1 = F[f1].layer, b0 = F[f2].layer, b1 = F[f3].layer, over = Math.min(a0, a1) > Math.max(b0, b1) ? 1 : Math.max(a0, a1) < Math.min(b0, b1) ? -1 : 0, t = S.face[f0];
+          if (over && bary(x, 0, 0, 0, t[0], t[1], t[2])) sg = over * up[f0] * Math.sign(B[4] * R[3] + B[5] * R[4] + B[6] * R[5]);
         }
         if (sg) out.push(a, b, k, d, R[3], R[4], R[5], sg, key);
       }
-      l.push(i);
+      add(e, i); if (edge) add(e + size, i);
     }
   }
   S.rods = Float64Array.from(out);
@@ -199,6 +224,21 @@ function bary(x, X, Y, Z, a, b, c) {
   return true;
 }
 
+// Точка не ближе gap к плоскости треугольника с нужной стороны (или он вырожден) — слой не давит. Без корней и делений: почти
+// все пары такие. Запас в тысячную — на округление: у границы ответ даёт полный счёт (bary)
+function clear(x, q, a, b, c, sg, gap) {
+  a *= 3; b *= 3; c *= 3;
+  const ax = x[a], ay = x[a + 1], az = x[a + 2], ux = x[b] - ax, uy = x[b + 1] - ay, uz = x[b + 2] - az, wx = x[c] - ax, wy = x[c + 1] - ay, wz = x[c + 2] - az;
+  const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, k = nx * nx + ny * ny + nz * nz, d = sg * ((x[q] - ax) * nx + (x[q + 1] - ay) * ny + (x[q + 2] - az) * nz);
+  return d > 0 && d * d > gap * gap * 1.002 * k;
+}
+// Точка заведомо дальше r от плоскости треугольника (или он вырожден): тот же отсев, что в clear, в обе стороны
+function away(x, X, Y, Z, a, b, c, r) {
+  a *= 3; b *= 3; c *= 3;
+  const ax = x[a], ay = x[a + 1], az = x[a + 2], ux = x[b] - ax, uy = x[b + 1] - ay, uz = x[b + 2] - az, wx = x[c] - ax, wy = x[c + 1] - ay, wz = x[c + 2] - az;
+  const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, d = (X - ax) * nx + (Y - ay) * ny + (Z - az) * nz;
+  return d * d > r * r * 1.002 * (nx * nx + ny * ny + nz * nz);
+}
 // Кадр. Рука (grab) тянет взятую точку к лучу o + d·s от камеры через палец; как далеко от камеры ей быть, решает бумага.
 export function tick(S) {
   const was = Float64Array.from(S.x);
@@ -210,7 +250,7 @@ export function tick(S) {
   // список соседей живёт, пока никто не ушёл на треть расстояния, с которого слои следят друг за другом
   let far = S.at ? 0 : 1; for (let i = 0; S.at && i < x.length; i++) far = Math.max(far, Math.abs(x[i] - S.at[i]));
   if (far > o.near / 3) contacts(S);
-  const P = S.pairs, Q = S.rods;
+  const P = S.pairs, Q = S.rods, gap = o.gap;
   if (S.calm > 90 && !S.hand) return void v.fill(0);   // улеглась — спит
   S.calm = S.hand || S.opening < 1 ? 0 : S.calm + 1; const damp = o.damp * Math.max(0, 1 - S.calm / 60);   // отпустили — за секунду успокаивается
   for (let s = 0; s < o.subs; s++) {
@@ -225,15 +265,16 @@ export function tick(S) {
       const e = wrap(th - c.rest);
       if (c.seam && Math.abs(e) > o.yield && (S.opening === 1 || c.to === undefined)) c.rest = wrap(th - Math.sign(e) * o.yield);
       let den = 0; for (let k = 0; k < 12; k++) den += G[k] * G[k];
-      const lam = -e / (den + 1 / ((S.opening < 1 && c.to !== undefined ? o.open : c.k) * dt * dt)), ids = [c.a, c.b, c.p, c.q];
-      for (let k = 0; k < 4; k++) { const i = ids[k] * 3; x[i] += lam * G[k * 3]; x[i + 1] += lam * G[k * 3 + 1]; x[i + 2] += lam * G[k * 3 + 2]; }
+      const lam = -e / (den + 1 / ((S.opening < 1 && c.to !== undefined ? o.open : c.k) * dt * dt)), A = c.a * 3, E = c.b * 3, C = c.p * 3, D = c.q * 3;
+      x[A] += lam * G[0]; x[A + 1] += lam * G[1]; x[A + 2] += lam * G[2]; x[E] += lam * G[3]; x[E + 1] += lam * G[4]; x[E + 2] += lam * G[5];
+      x[C] += lam * G[6]; x[C + 1] += lam * G[7]; x[C + 2] += lam * G[8]; x[D] += lam * G[9]; x[D + 1] += lam * G[10]; x[D + 2] += lam * G[11];
     }
     if (S.hand) pull(S);
     let bad = 0;
     for (let it = 0; it < 2 && (!it || bad > o.gap + o.slip); it++) {   // второй проход — когда слои продавлены
       for (let i = 0; i < P.length; i += 6) {
-        const q = P[i] * 3, h = P[i + 5] * 3; if (!bary(x, x[q], x[q + 1], x[q + 2], P[i + 1], P[i + 2], P[i + 3])) continue;
-        const sg = P[i + 4]; let d = o.gap - sg * B[3]; if (d <= 0) continue;
+        const q = P[i] * 3, h = P[i + 5] * 3, sg = P[i + 4]; if (clear(x, q, P[i + 1], P[i + 2], P[i + 3], sg, gap) || !bary(x, x[q], x[q + 1], x[q + 2], P[i + 1], P[i + 2], P[i + 3])) continue;
+        let d = gap - sg * B[3]; if (d <= 0) continue;
         let wa = B[0], wb = B[1], wc = B[2]; if (wa * high[h] < -o.rim || wb * high[h + 1] < -o.rim || wc * high[h + 2] < -o.rim) continue;
         if (it === 0 && d > bad && wa > 0.02 && wb > 0.02 && wc > 0.02) bad = d; d = Math.min(d, o.shove);
         if (wa < 0 || wb < 0 || wc < 0) { wa = Math.max(0, wa); wb = Math.max(0, wb); wc = Math.max(0, wc); const g = wa + wb + wc; wa /= g; wb /= g; wc /= g; }
@@ -280,7 +321,8 @@ function keepStill(S, was) {
   const { x, n, v } = S, w = new Float64Array(n), d = new Float64Array(n * 3); let c, u = [0, 0, 0], om = [0, 0, 0];
   for (let i = 0; i < d.length; i++) d[i] = x[i] - was[i];
   for (let it = 0; it < 4; it++) {
-    const e = Float64Array.from(w, (_, i) => { if (!c) return Math.hypot(d[i * 3], d[i * 3 + 1], d[i * 3 + 2]); const p = [was[i * 3] - c[0], was[i * 3 + 1] - c[1], was[i * 3 + 2] - c[2]]; return Math.hypot(d[i * 3] - u[0] - om[1] * p[2] + om[2] * p[1], d[i * 3 + 1] - u[1] - om[2] * p[0] + om[0] * p[2], d[i * 3 + 2] - u[2] - om[0] * p[1] + om[1] * p[0]); });
+    const e = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const j = i * 3; if (!c) { e[i] = Math.hypot(d[j], d[j + 1], d[j + 2]); continue; } const p0 = was[j] - c[0], p1 = was[j + 1] - c[1], p2 = was[j + 2] - c[2]; e[i] = Math.hypot(d[j] - u[0] - om[1] * p2 + om[2] * p1, d[j + 1] - u[1] - om[2] * p0 + om[0] * p2, d[j + 2] - u[2] - om[0] * p1 + om[1] * p0); }
     const mid = Float64Array.from(e).sort()[n >> 1] + 1e-7; let W = 0; for (let i = 0; i < n; i++) W += w[i] = 1 / (1 + (e[i] / mid) ** 2) ** 2;
     c = [0, 0, 0]; u = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { c[k] += w[i] * was[i * 3 + k] / W; u[k] += w[i] * d[i * 3 + k] / W; }
     let xx = 1e-9, yy = 1e-9, zz = 1e-9, xy = 0, xz = 0, yz = 0, L = [0, 0, 0];
