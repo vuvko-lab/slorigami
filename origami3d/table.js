@@ -333,7 +333,7 @@ export function makeTable(canvas) {
     });
     for (const o of dotsG.children) if (o.userData.pin) { pinTo(o, o.userData.pin, P.S.x, 0.004); o.scale.setScalar(o.userData.k); }
   }
-  let fanOn = true; const FAN = 0.026;   // на столько выглядывает каждый слой (сторона листа — около 1.4)
+  let fanOn = false, fanK = 0; const FAN = 0.026;   // на столько выглядывает каждый слой (сторона листа — около 1.4); fanK — насколько веер раскрыт сейчас
   const anglesOf = st => { if (!P.ang.has(st)) P.ang.set(st, creaseAngles(st, P.fin, P.m)); return P.ang.get(st); };
 
   // Куда вести лист: шаг prev → next на доле t (prev === next — лист лежит).
@@ -385,10 +385,11 @@ export function makeTable(canvas) {
       if (P.hotOn && !hot && (prev === next ? P.lastT : t) > 0.9) P.flash = 1;
       P.hotOn = hot; P.lastT = t; pose.dirty = false; P.still = 0;
     }
+    fanK += (fanOn - fanK) * 0.25;
     // веер стопки (paper.fan): сдвиг каждой вершины на экране, физика о нём не знает. Лёг по-новому — слои доезжают плавно
     if (P.fanOf !== pose.prev || P.fanOn !== fanOn) {
       const f = fan(pose.prev), k = fanOn ? FAN : 0; P.fanTo = Float32Array.from(P.m.verts.flatMap(p => { const g = f.gap(p) * k; return [f.dir[0] * g, f.dir[1] * g]; }));
-      P.fan ??= Float32Array.from(P.fanTo); P.fanOf = pose.prev; P.fanOn = fanOn; P.still = Math.min(P.still, 60);
+      P.fan ??= P.fanTo.map(v => v * fanK); P.fanOf = pose.prev; P.fanOn = fanOn; P.still = Math.min(P.still, 60);
     }
     if (P.still > 90 && !P.mix) return;   // лист улёгся — не считаем
     simStep(S, 1);
@@ -843,5 +844,5 @@ export function makeTable(canvas) {
     if (!fit || standTo || box.every((v, i) => Math.abs(v - fit[i]) < 0.02)) return;
     fit = box; placeCam(true);
   }
-  return { fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, reframe, relook: () => { mat.material.map = matTexture(); }, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { fanned: () => (P?.fan ? P.fan.reduce((m, v) => Math.max(m, Math.abs(v)), 0) : 0), fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, reframe, relook: () => { mat.material.map = matTexture(); }, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

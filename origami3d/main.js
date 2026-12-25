@@ -412,7 +412,7 @@ function tickDesk(dt) {
     mv.f(e * e * (3 - 2 * e));
     if (e >= 1) { desk.move = null; mv.done(); }
   }
-  table.fan(!desk.done && !d?.move);   // кладут в дырку — стопка ровная: силуэт должен совпасть
+  table.fan(!desk.done && !!(d ? !d.move : desk.pick));   // слои выглядывают, пока держат угол: видно, сколько их под рукой. Отпустил — стопка ровная, иначе точный сгиб кажется кривым
   if (d?.goal) {                                  // бумага догоняет руку плавно, а не прыгает за мышью
     d.shown += (d.goal.t - d.shown) * (1 - Math.exp(-dt * 20));
     table.pose(desk.st, d.goal.next, d.shown);
@@ -564,9 +564,10 @@ function latch(d, x, y) {
   if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
   return pickCand({ ...d, cands: near }, x, y, Infinity);
 }
-// Куда угол ляжет, если отпустить на уровне: щедрый радиус, как раньше. Ближе к началу, чем к магниту, — передумал, не сгиб
+// Куда угол ляжет, если отпустить: щедрый радиус, как раньше. В «Свободно» тоже: на телефоне точки стоят тесно, latch сжимается
+// до 12 px, и палец промахивался — сгиб ложился криво. Ближе к началу, чем к магниту, — передумал, не сгиб
 function landing(d, x, y) {
-  const c = mode === 'free' ? null : pickCand(d, x, y, foldR(d.touch));
+  const c = pickCand(d, x, y, foldR(d.touch));
   return c && Math.hypot(c.at[0] - x, c.at[1] - y) < Math.hypot(d.home[0] - x, d.home[1] - y) ? c : null;
 }
 // «Сгибается слоёв: 1 из 4» — в стопке под взятым углом; лист в один слой — ничего
@@ -740,9 +741,9 @@ tc.addEventListener('pointermove', ev => {
   }
   if (d.kind === 'open') return;   // тянет не по стрелке — лист ждёт
   d.rec = null;
-  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — в «Свободно»
-  // ляжет так, на уровне — к магниту поблизости (land), он отмечен кольцом
-  const c = mode === 'free' && ev.altKey ? null : latch(d, ...d.at), land = c ? null : landing(d, ...d.at);
+  // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — ляжет
+  // к магниту поблизости (land), он отмечен кольцом; нет такого — в «Свободно» ляжет так
+  const loose = mode === 'free' && ev.altKey, c = loose ? null : latch(d, ...d.at), land = c || loose ? null : landing(d, ...d.at);
   d.land = land;
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
   const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });

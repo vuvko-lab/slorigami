@@ -498,6 +498,37 @@ await shot(p, 'phone', 390, 844);
   ok('телефон: в подсказках уровней нет клавиш', coarse && !bad.length, coarse ? bad.join('; ') : 'не coarse');
 }
 await p.ev("ori.go('free')"); await tick(p, 10); await shot(p, 'phone-free', 390, 844);
+{   // отзыв с itch, 24.12: «каждый сгиб чуть неровный» — слои выглядывают, только пока держат угол
+  const q = await open(U + '#free', 390, 844); await q.send('Emulation.setTouchEmulationEnabled', { enabled: true }); await tick(q, 30);
+  const T = (type, pts) => q.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) }), fanned = () => q.ev('ori.table.fanned()');
+  const side = (i, s) => q.ev(`import('./paper.js').then(({ ap }) => ori.toScreen(ori.desk.st.facets.flatMap(f => f.poly.map(v => ap(f.m, v))).sort((a, b) => ${s} * (a[${i}] - b[${i}]))[0]))`), held = [], rest = [];
+  for (const i of [1, 0, 1]) {   // пополам, ещё раз пополам, и ещё угол стопки
+    const A = await side(i, i ? 1 : -1), B = await side(i, i ? -1 : 1);
+    await T('touchStart', [A]); await tick(q, 2);
+    for (let k = 1; k <= 12; k++) { await T('touchMove', [[A[0] + (B[0] - A[0]) * k / 12, A[1] + (B[1] + 72 - A[1]) * k / 12]]); await tick(q, 2); }
+    held.push(await fanned()); await T('touchEnd', []); await tick(q, 60); rest.push(await fanned());
+  }
+  const n = await q.ev('ori.desk.hist.length'); await shot(q, 'phone-even', 390, 844); await q.close();
+  ok('телефон: держишь угол стопки — слои выглядывают, отпустил — лежат ровно', n === 3 && held[2] > 0.02 && rest.every(v => v < 1e-4), `сгибов ${n}, в руке ${held.map(v => v.toFixed(3))}, лежит ${rest.map(v => v.toFixed(5))}`);
+}
+{   // тот же отзыв: палец промахнулся на 14 px — угол всё равно ложится в точку, и на мелкой стопке тоже
+  const q = await open(U + '#free', 390, 844); await q.send('Emulation.setTouchEmulationEnabled', { enabled: true }); await tick(q, 30);
+  for (const s of (await steps(q, 'crane')).slice(0, 4).keys()) { await q.ev(`import('./models.js').then(m => { ori.doStep(m.MODELS.crane.steps[${s}]); })`); await tick(q, 60); }
+  const r = await q.ev(`import('./paper.js').then(({ foldTargets, ap }) => {
+    const c = document.querySelector('#table'), st = ori.desk.st, res = [0, 0]; c.setPointerCapture = () => {};
+    const fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0, buttons: 1, clientX: x, clientY: y }));
+    for (const from of [...new Map(st.facets.flatMap(f => f.poly.map(v => ap(f.m, v))).map(v => [v.map(x => x.toFixed(3)).join(), v])).values()].slice(0, 5)) {
+      const A = ori.toScreen(from), all = foldTargets(st, from).map(v => ori.toScreen(v)).filter(v => Math.hypot(v[0] - A[0], v[1] - A[1]) > 60 && v[0] > 20 && v[0] < 370 && v[1] > 60 && v[1] < 700);
+      for (let i = 0; i < all.length; i += Math.ceil(all.length / 8)) {
+        const B = [all[i][0] + 14 * Math.cos(2.7), all[i][1] + 14 * Math.sin(2.7) + 72]; fire('pointerdown', ...A);
+        if (ori.desk.drag?.from) { for (const k of [0.5, 1]) fire('pointermove', A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k); const d = ori.desk.drag; if (d.cand || d.land || d.rec) { res[0]++; res[1]++; } else if (d.cands.some(o => o.pv !== null && Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1]) < 28)) res[1]++; }   // pv === null — туда бумагу не согнуть, это не промах
+       
+        fire('pointercancel', ...B);
+      }
+    }
+    return res; })`);
+  await q.close(); ok('телефон, «Свободно»: промах пальца на 14 px — сгиб точный и на мелкой стопке', r[1] > 15 && r[0] === r[1], `${r[0]} из ${r[1]}`);
+}
 {   // «Свободно» на телефоне: тап по углу, тап мимо магнитов, «Сложить» — угол лёг в точку второго тапа
   const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
   const [c0, to] = await offMagnet(p);
