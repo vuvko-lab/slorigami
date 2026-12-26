@@ -193,10 +193,24 @@ export function fold(st, from, to, o = {}) {
       poly: f.poly, m: refl(f.m), hinges: [...f.hinges, k],
       layer: o.mountain ? bot - 1 - (f.layer - lo) : top + 1 + (hi - f.layer),
     }));
+    if (!o.sel && angle === Math.PI) settle(out, whole, o.mountain ? -1 : 1);
   }
   const facets = rerank(whole.concat(out));
-  rib?.pages?.forEach((s, i) => { facets[i].page = { k, s }; });
+  rib?.pages?.forEach((s, i) => { facets[i].page = { k, s, nest: rib.nested?.get(i) }; });
   return { facets, folds, ...(thick && { thick }), ...(extra && { extra }) };
+}
+// Клапан отогнули обратно — складка снова плоская, и бумага за ней — тот же слой, что и до неё, а не новый поверх стопки.
+// Без этого «согнул, разогнул, вывернул по той же складке» (так начинаются почти все цветы) — «слои пересекутся». Слой
+// берётся у соседа через разогнутую складку; если так лёг бы не туда (под чужой слой, не в том порядке), всё остаётся сверху
+function settle(out, still, up) {
+  const all = [...out, ...still], S = seams({ facets: all }), L = new Map(still.map(f => [f, f.layer])), flat = (f, g) => det(f.m) * det(g.m) > 0;
+  for (let grow = true; grow;) {
+    grow = false;
+    for (const [i, j] of S) for (const [f, g] of [[all[i], all[j]], [all[j], all[i]]]) if (!L.has(f) && L.has(g) && flat(f, g)) { L.set(f, L.get(g)); grow = true; }
+  }
+  if (out.some(f => !L.has(f))) return;
+  if (out.some(f => still.some(g => overlap(f, g) && up * (L.get(f) - g.layer) <= 0) || out.some(g => g !== f && overlap(f, g) && Math.sign(L.get(f) - L.get(g)) !== Math.sign(f.layer - g.layer)))) return;
+  for (const f of out) f.layer = L.get(f);
 }
 const strip = f => ({ poly: f.poly, m: f.m, layer: f.layer, hinges: f.hinges });
 
@@ -247,8 +261,28 @@ function ribOf(moved, body, isBack, n, c, folds) {
       ...page.cover.flat().map(s));
     if (page && s0 < s1 - 1e-3) rib.flex = { s0, s1 }; else page = null;
   }
+  if (!page) page = pocket();
   if (page) rib.pages = new Map([...page].map(([i, s]) => [i - T, s]));
   return rib;
+  // Второй выворот у базы: между страницами книги лежит уже вывернутый клапан, и он обязан раскрыться вместе с ними. Цепочка
+  // страница — половинка — половинка — страница, все швы через точку p: половинка поворачивается вокруг своего шва так, что ребро
+  // между половинками остаётся в плоскости фигурки (nested). Точное решение — складка в вершине из жёстких граней
+  function pocket() {
+    if (folds?.some((fd, k) => fd.rib && moved.some(f => f.hinges.includes(k)))) return null;
+    const hit = s => adj.filter(([i, j]) => tip(i) !== tip(j) && isBack(moved[Math.min(i, j)]) === s).map(([i, j]) => Math.max(i, j)), F = new Set(hit(false)), B = new Set(hit(true));
+    if (F.size !== 1 || B.size !== 1 || body.length !== 4) return null;
+    const [a] = F, [b] = B, seam = (i, j) => adj.filter(([x, y]) => (x === i && y === j) || (x === j && y === i)), rest = body.map((_, i) => i + T).filter(i => i !== a && i !== b);
+    const n1 = rest.find(i => seam(a, i).length), n2 = rest.find(i => i !== n1);
+    if (a === b || n1 === undefined || !seam(n1, n2).length || !seam(n2, b).length || seam(a, n2).length || seam(n1, b).length) return null;
+    const ray = (i, j) => {   // шов целиком на луче из p: его направление
+      const q = seam(i, j).flatMap(([x, , u, v]) => [ap(all.facets[x].m, u), ap(all.facets[x].m, v)]), e = q.reduce((m, z) => (Math.hypot(...sub(z, p)) > Math.hypot(...sub(m, p)) ? z : m)), L = Math.hypot(...sub(e, p)), d = sub(e, p).map(x => x / L);
+      return q.every(z => Math.abs(cross2(d, sub(z, p))) < 1e-6 && dot(d, sub(z, p)) > -1e-6) ? d : null;
+    };
+    const c1 = ray(a, n1), c2 = ray(n2, b), q = ray(n1, n2);
+    if (!c1 || !c2 || !q || Math.hypot(...sub(c1, c2)) > 1e-6 || Math.abs(cross2(c1, q)) < 1e-6) return null;
+    rib.nested = new Map([[n1 - T, { c: c1, q }], [n2 - T, { c: c1, q }]]);
+    return new Map([[a, 1], [n1, 1], [n2, -1], [b, -1]]);
+  }
 }
 
 // Выворот на доле t: f — на сколько повернулось ребро, e — раскрытие половинок кончика, w — страниц.
@@ -258,11 +292,28 @@ const WAY = 60;
 function swing(rib, t) {
   if (!rib.pages) return { f: 2 * rib.al * t, e: Math.PI * t, w: 0 };
   const f = w => 2 * Math.atan(Math.tan(rib.al) * Math.cos(w)), w = i => Math.PI / 2 * (1 - i / WAY);
+  if (rib.nested) {   // ребро вложенного клапана у раскрытой книги бежит быстрее всего: доли пути — по самой быстрой из частей
+    const [nest] = rib.nested.values(), tip = [rib.p[0] + nest.q[0], rib.p[1] + nest.q[1], 0], N = 4 * WAY, at = i => { const o = Math.sin(Math.PI * i / N), W = Math.PI / 2 * Math.min(1, o); return i <= N / 2 ? { f: 0, e: W, w: W } : { f: f(W), e: Math.PI - W, w: W }; };
+    if (!rib.way) {
+      const pt = i => aboutRib(unnest(tip, rib, nest, at(i).w), rib, at(i).w); let d = 0;
+      rib.way = [0]; for (let i = 0; i < N; i++) { const a = at(i), b = at(i + 1), p = pt(i), q = pt(i + 1); d += Math.max(Math.hypot(b.f - a.f, b.w - a.w), Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); rib.way.push(d); }
+    }
+    const go = t * rib.way.at(-1), i = Math.max(0, Math.min(N - 1, rib.way.findLastIndex(d => d <= go)));
+    return at(i + (go - rib.way[i]) / (rib.way[i + 1] - rib.way[i]));
+  }
   rib.way ||= Array.from({ length: WAY }, (_, i) => Math.hypot(f(w(i + 1)) - f(w(i)), w(i + 1) - w(i))).reduce((a, d) => [...a, a.at(-1) + d], [Math.PI / 2]);
   const go = t * rib.way.at(-1);
   if (go < Math.PI / 2) return { f: 0, e: go, w: go };
   const i = Math.min(WAY - 1, rib.way.findLastIndex(d => d <= go)), W = w(i + (go - rib.way[i]) / (rib.way[i + 1] - rib.way[i]));
   return { f: f(W), e: Math.PI - W, w: W };
+}
+// Половинка вложенного клапана: страница повернётся вокруг ребра на w, а половинка — ещё и вокруг своего шва c, на столько, чтобы
+// ребро q между половинками осталось в плоскости фигурки: A·cos δ + B·sin δ = −K, ветка — та, что из нуля
+function unnest(x, { p, m }, { c, q }, w) {
+  const u0 = [-c[1], c[0]], sg = Math.sign(dot(u0, q)), u = [u0[0] * sg, u0[1] * sg], cb = dot(q, c), sb = dot(q, u);
+  const A = sb * dot(u, m) * Math.sin(w), B = sb * Math.cos(w), K = cb * dot(c, m) * Math.sin(w), R = Math.hypot(A, B), d = Math.atan2(B, A) - Math.acos(Math.max(-1, Math.min(1, -K / R)));
+  const v = sub(x, p), a = dot(v, c), b = dot(v, u), h = b * Math.cos(d) - x[2] * Math.sin(d);
+  return [p[0] + c[0] * a + u[0] * h, p[1] + c[1] * a + u[1] * h, b * Math.sin(d) + x[2] * Math.cos(d)];
 }
 // Повернуть точку вокруг ребра на e (от бумаги к зрителю), затем само ребро — в плоскости фигурки на f.
 function aboutRib(x, { p, r, m }, e, f = 0) {
@@ -559,7 +610,8 @@ function turnPage(st, f, x, angles) {
   if (!f.page || !angles) return x;
   const { rib } = st.folds[f.page.k], fl = rib.flex;
   const g = fl ? Math.min(1, Math.max(0, (dot(sub(x, rib.p), rib.r) - fl.s0) / (fl.s1 - fl.s0))) : 1;
-  return aboutRib(x, rib, f.page.s * g * swing(rib, angles[f.page.k] / Math.PI).w);
+  const w = f.page.s * g * swing(rib, angles[f.page.k] / Math.PI).w;
+  return aboutRib(f.page.nest ? unnest(x, rib, f.page.nest, w) : x, rib, w);
 }
 const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -678,7 +730,7 @@ export function foldTargets(st, from) {
   if (V.length <= 40) for (const [a, b] of segs) {   // ponytail: у сложной модели (журавлик) таких точек тысячи — там шаги ведёт рецепт
     const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] * d[0] + d[1] * d[1];
     for (const P of V) {
-      const w = [a[0] - P[0], a[1] - P[1]], r2 = (from[0] - P[0]) ** 2 + (from[1] - P[1]) ** 2, B = w[0] * d[0] + w[1] * d[1], D = B * B - L2 * (w[0] * w[0] + w[1] * w[1] - r2);
+      const w = [a[0] - P[0], a[1] - P[1]], r2 = (from[0] - P[0]) ** 2 + (from[1] - P[1]) ** 2, B = w[0] * d[0] + w[1] * d[1], D0 = B * B - L2 * (w[0] * w[0] + w[1] * w[1] - r2), D = Math.abs(D0) < 1e-10 ? 0 : D0;   // касание: корень из шума (1e-16) — уже 1e-8, через сгиб 1e-4, и углы расползаются
       if (r2 > 1e-8 && D >= 0) for (const t of [(-B - Math.sqrt(D)) / L2, (-B + Math.sqrt(D)) / L2]) if (t > -1e-9 && t < 1 + 1e-9) add([a[0] + d[0] * t, a[1] + d[1] * t]);
     }
   }
@@ -1075,6 +1127,27 @@ function petalAt(st, p0) {
 }
 
 // что можно раскрыть, взяв бумагу в точке p: [{ op, from, to, parts, next }]
+// Куда ляжет точка from, если согнуть по складке, которая уже есть и сейчас разогнута: «согнул, разогнул, согнул по ней же»
+export function creaseTargets(st, from) {
+  return seams(st).filter(([i, j]) => det(st.facets[i].m) * det(st.facets[j].m) > 0).map(([i, , a, b]) => mirrorAt(from, lineOf(...onTable(st, i, a, b))))
+    .filter((q, i, all) => Math.hypot(q[0] - from[0], q[1] - from[1]) > 0.02 && !all.slice(0, i).some(r => Math.hypot(q[0] - r[0], q[1] - r[1]) < 1e-6));
+}
+// «Внутрь» рукой: уходит верхний клапан, как у обычного сгиба едет верхний слой, — у квадратной базы их у каждого угла два, и
+// цветы заправляют их по одному («повтори сзади»); один не вышел — больше слоёв, потом все. Кончик бывает общий у двух
+// клапанов рядом (ноги журавлика) — какой взяли, по нему не понять: пробуем каждый по той же линии, чуть отойдя от кончика вглубь его граней
+export function tuck(st, from, to, by = fold) {   // by — чем складывать: игра передаёт свой fold, он запоминает шаг
+  const l = line(from, to); if (!l) return null;
+  const at = (a, b) => { for (const layers of [1, 2, 3, undefined]) { const o = { place: 'inside', ...(layers && { layers }) }, v = by(st, a, b, o); if (v && v.folds.length === st.folds.length + 2 && !check(v).length) return v; } return null; };
+  const v = at(from, to); if (v) return v;
+  const seen = new Set();
+  for (const f of st.facets) {
+    const P = f.poly.map(p => ap(f.m, p)); if (!P.some(p => Math.hypot(p[0] - from[0], p[1] - from[1]) < 1e-3)) continue;
+    const c = [0, 1].map(k => P.reduce((n, p) => n + p[k], 0) / P.length), L = Math.hypot(c[0] - from[0], c[1] - from[1]), q = [0, 1].map(k => from[k] + (c[k] - from[k]) / L * Math.min(0.08, L / 2)), key = q.map(x => x.toFixed(3)).join();
+    if (seen.has(key) || seen.size > 5) continue; seen.add(key);
+    const k = 2 * (l.n[0] * q[0] + l.n[1] * q[1] - l.c), w = at(q, [q[0] - k * l.n[0], q[1] - k * l.n[1]]); if (w) return w;
+  }
+  return null;
+}
 // Выйдет ли op, если взять лист за точку p: 'open' — «Раскрыть», 'inside' — «Внутрь» (уголок уходит внутрь хоть в
 // какую-то сторону: пробы веером к середине листа, на две глубины). Долго, поэтому зовёт её воркер points.js.
 export function canOp(st, op, p) {

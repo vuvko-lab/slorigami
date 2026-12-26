@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff, line, openPoints } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff, line, openPoints, tuck, creaseTargets, covers } from './paper.js';
 import { MODELS, LEVELS, sayTurned, sayFlipped, par, difficulty } from './models.js';
 import { DICT } from './i18n.js';
 import { GRAPHS } from './graphs.js';
@@ -382,7 +382,7 @@ test('шаг рецепта складывается рукой, без само
     M.steps.forEach((s, i) => {
       const next = step(st, s);
       if (s.from && s.to && !s.parts && !s.mountain && !s.open) {
-        const { n, c } = line(s.from, s.to), one = q => { const k = 2 * (n[0] * q[0] + n[1] * q[1] - c), to = [q[0] - k * n[0], q[1] - k * n[1]]; if (s.place) return fold(st, q, to, { place: 'inside' }); const f = fold(st, q, to, { layers: 1 }); return bad(f) ? fold(st, q, to) : f; };
+        const { n, c } = line(s.from, s.to), one = q => { const k = 2 * (n[0] * q[0] + n[1] * q[1] - c), to = [q[0] - k * n[0], q[1] - k * n[1]]; if (s.place) return tuck(st, q, to); const f = fold(st, q, to, { layers: 1 }); return bad(f) ? fold(st, q, to) : f; };
         if (!keyPoints(st).some(q => { if (Math.hypot(q[0] - s.from[0], q[1] - s.from[1]) > 0.3) return false; const f = one(q); return !bad(f) && shapeKey(f) === shapeKey(next); })) miss.push(`${id}:${i + 1}`);
       }
       st = next;
@@ -399,4 +399,21 @@ test('точки «Раскрыть»: по одной на сгиб, за ка�
     assert.equal(pts.length, count, `шаг ${n}`); assert.ok(pts.every(p => openings(st, p).length)); assert.deepEqual(all(pts), all(keyPoints(st)));
   }
   assert.equal([...openPoints(sheet())].filter(Boolean).length, 0);
+});
+
+// Так начинаются лилия, ирис, восьмилепестковый цветок: край клапана к середине, разогнуть, вывернуть внутрь по складке;
+// другая сторона; перевернуть и повторить. Клапан уходит один, готовая складка — среди магнитов, точность не плывёт
+test('«Внутрь» по готовой складке: квадратная база, все четыре клапана, по одному', () => {
+  const k = (Math.SQRT2 - 1) * Math.SQRT1_2, goal = [0, -k];
+  const count = (s, x) => s.facets.filter(f => covers(f, [x * 0.98, -0.49])).length, ok = s => (assert.ok(s && !check(s).length), s);
+  let st = fold(sheet(), [0, 1], [0, -1]); st = ok(tuck(st, [1, 0], [0, -1])); st = ok(tuck(st, [-1, 0], [0, -1]));   // и сама база — двумя выворотами
+  for (const left of [2, 0]) {
+    for (const x of [0.5, -0.5]) {
+      const c = [x, -0.5]; let s = ok(fold(st, c, goal, { layers: 1 })); s = ok(fold(s, goal, c, { layers: 1 }));   // согнул и разогнул
+      assert.ok(creaseTargets(s, c).some(q => Math.hypot(q[0] - goal[0], q[1] - goal[1]) < 1e-9), 'складка — магнит');
+      const near = foldTargets(s, c).filter(q => Math.hypot(q[0] - goal[0], q[1] - goal[1]) < 5e-3); assert.equal(near.length, 1, 'магнит один'); assert.ok(Math.hypot(near[0][0] - goal[0], near[0][1] - goal[1]) < 1e-12);
+      st = ok(tuck(s, c, near[0])); assert.equal(count(st, x), left, 'ушёл один клапан');
+    }
+    st = step(st, { flip: true });
+  }
 });

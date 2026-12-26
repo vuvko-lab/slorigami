@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey, line, centres } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey, line, centres, tuck, creaseTargets } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { GRAPHS } from './graphs.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
@@ -562,8 +562,10 @@ function candidates(from) {
     const { n, c } = line(s.from, s.to), k = 2 * (n[0] * from[0] + n[1] * from[1] - c), to = [from[0] - k * n[0], from[1] - k * n[1]];
     if (!out.some(o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]) < 1e-3)) out.push({ from, to });
   } else for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s });
-  const mid = mode === 'free' ? centres(desk.st) : [];   // середину листа ищут чаще всего — в тесноте она главнее соседей
-  return out.map(c => ({ ...c, at: table.toScreen(c.to), mid: mid.some(q => Math.hypot(q[0] - c.to[0], q[1] - c.to[1]) < 1e-6) }));
+  // середину листа и готовую складку ищут чаще всего — в тесноте они главнее соседей
+  const mid = mode === 'free' ? [...centres(desk.st), ...creaseTargets(desk.st, from)] : [];
+  for (const q of mid.slice(0)) if (Math.hypot(q[0] - from[0], q[1] - from[1]) > 0.02 && !out.some(o => Math.hypot(o.to[0] - q[0], o.to[1] - q[1]) < 1e-3)) out.push({ from, to: q });
+  return out.map(c => ({ ...c, at: table.toScreen(c.to), mid: mid.some(q => Math.hypot(q[0] - c.to[0], q[1] - c.to[1]) < 1e-3) }));
 }
 const spoiled = st => !st || check(st).length;
 function foldBest(from, to) {   // рука берёт верхний слой, пришитая к нему бумага едет следом; верхний один не согнуть — всё, что под рукой
@@ -573,19 +575,7 @@ function foldBest(from, to) {   // рука берёт верхний слой, 
   return spoiled(all) ? null : all;
 }
 // ближайший к руке магнит, по которому сгиб возможен; рецепт при равенстве важнее
-// кончик бывает общий у двух клапанов рядом (ноги журавлика) — какой взяли, по нему не понять: не вышло — пробуем каждый по
-// той же линии, чуть отойдя от кончика вглубь его граней
-function insideFold(from, to) {
-  const v = fold(desk.st, from, to, { place: 'inside' }), l = line(from, to); if (!spoiled(v)) return v; if (!l) return null;
-  const seen = new Set();
-  for (const f of desk.st.facets) {
-    const P = f.poly.map(p => ap(f.m, p)); if (!P.some(p => Math.hypot(p[0] - from[0], p[1] - from[1]) < 1e-3)) continue;
-    const c = [0, 1].map(k => P.reduce((n, p) => n + p[k], 0) / P.length), L = Math.hypot(c[0] - from[0], c[1] - from[1]), q = [0, 1].map(k => from[k] + (c[k] - from[k]) / L * Math.min(0.08, L / 2)), key = q.map(x => x.toFixed(3)).join();
-    if (seen.has(key) || seen.size > 5) continue; seen.add(key);
-    const k = 2 * (l.n[0] * q[0] + l.n[1] * q[1] - l.c), w = fold(desk.st, q, [q[0] - k * l.n[0], q[1] - k * l.n[1]], { place: 'inside' }); if (!spoiled(w)) return w;
-  }
-  return null;
-}
+const insideFold = (from, to) => tuck(desk.st, from, to, fold);   // свой fold помнит шаг — иначе фигурку не выложить
 function pickCand(d, x, y, R) {
   const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => a[0] - b[0]);
   for (const [, c] of list.slice(0, 8)) {
@@ -606,7 +596,7 @@ function latch(d, x, y) {
   const home = Math.hypot(d.home[0] - x, d.home[1] - y), near = d.cands.filter(c => off(c) < latchR(d, c) && off(c) < home);   // угол вернули к началу — отлип
   const own = near.some(c => c.s) && pickCand({ ...d, cands: near.filter(c => c.s) }, x, y, Infinity);   // место по рецепту перебивает соседей
   if (own) return own;
-  const mid = near.find(c => c.mid && near.every(o => off(c) - PX.mid <= off(o))), m = mid && pickCand({ ...d, cands: [mid] }, x, y, Infinity);
+  const mid = near.filter(c => c.mid && near.every(o => off(c) - PX.mid <= off(o))), m = mid.length && pickCand({ ...d, cands: mid }, x, y, Infinity);
   if (m) return m;
   if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
   return pickCand({ ...d, cands: near }, x, y, Infinity);
@@ -912,7 +902,7 @@ function toast(html) {
 // выбранной; полка «сложить ещё раз» — в той, что на снимке (nextPaper). В «Свободно» — снова выбранная игроком.
 // лицо листа не розовое (горошек, стрелы): на розовом столе лист пропадает
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
-  blintz: 'dragon', inside: 'carpet', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
+  blintz: 'dragon', inside: 'carpet', crease: 'dots', base: 'asanoha', bell: 'sakura', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
   cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', dart: 'asanoha', glider: 'sasa', whale: 'newton',
   penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum', elephant: 'dots', fighter: 'yagasuri', heart: 'red',
   fish: 'koi', lion: 'shippo', panda: 'ink', butterfly: 'sunset', frog: 'teal', mantis: 'kikko' };
