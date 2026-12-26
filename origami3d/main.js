@@ -538,6 +538,22 @@ function grabSnap(p, edge) {
   if (!best && edge) for (const [a, b] of segs) at(near(p, a, b), PX.grabEdge);
   return best || p;
 }
+// На уровне рука, взявшая бумагу в RING пикселях от начала шага, берёт сам угол: иначе она держит точку края рядом с ним, места
+// по рецепту для неё нет, и угол, доведённый ровно до цели, ложится к соседней точке (пёс, первое ухо — отзыв на itch, 26.12).
+// Ближний угол листа (PX.grab) главнее; за тело листа — перенос, если только коуч не показывает этот шаг.
+const shownStep = () => hintAt()?.s ?? (desk.co && !desk.co.move ? desk.co.s : null);
+const sameStep = (a, b) => !!a?.from && !!b?.from && Math.hypot(a.from[0] - b.from[0], a.from[1] - b.from[1], a.to[0] - b.to[0], a.to[1] - b.to[1]) < 1e-6;
+function startNear(ev, g) {
+  if (mode === 'free' || moving || desk.kind === 'open') return null;
+  const show = shownStep(), body = g.h && !atEdge(g.p), key = grabSnap(g.p);
+  let best = null, e = RING;
+  for (const s of variants()) {
+    if (!!s.place !== (desk.kind === 'inside') || (body && !sameStep(s, show)) || (key !== g.p && Math.hypot(key[0] - s.from[0], key[1] - s.from[1]) > 1e-3)) continue;
+    const q = table.toScreen(s.from), k = Math.hypot(q[0] - ev.clientX, q[1] - ev.clientY);
+    if (k < e) { e = k; best = s.from; }
+  }
+  return best;
+}
 // У точки или края силуэта рука складывает, по телу листа дальше PX.body от них — переносит поделку.
 function atEdge(p) {
   const r = PX.body * perPx(p), d = q => Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -561,7 +577,7 @@ function candidates(from) {
     if (s.flip || !s.to || (desk.kind === 'inside' ? !s.place : special(s)) || Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) > 0.3) continue;
     const { n, c } = line(s.from, s.to), k = 2 * (n[0] * from[0] + n[1] * from[1] - c), to = [from[0] - k * n[0], from[1] - k * n[1]];
     if (!out.some(o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]) < 1e-3)) out.push({ from, to });
-  } else for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s });
+  } else for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s, shown: sameStep(s, shownStep()) });
   // середину листа и готовую складку ищут чаще всего — в тесноте они главнее соседей
   const mid = mode === 'free' ? [...centres(desk.st), ...creaseTargets(desk.st, from)] : [];
   for (const q of mid.slice(0)) if (Math.hypot(q[0] - from[0], q[1] - from[1]) > 0.02 && !out.some(o => Math.hypot(o.to[0] - q[0], o.to[1] - q[1]) < 1e-3)) out.push({ from, to: q });
@@ -574,10 +590,11 @@ function foldBest(from, to) {   // рука берёт верхний слой, 
   const all = fold(desk.st, from, to);
   return spoiled(all) ? null : all;
 }
-// ближайший к руке магнит, по которому сгиб возможен; рецепт при равенстве важнее
+// ближайший к руке магнит, по которому сгиб возможен; рецепт при равенстве важнее, а место, которое игра сейчас показывает
+// кольцом, — первым: промах мимо него не уводит угол к соседней точке. На саму соседнюю точку положить можно — её ловит latch
 const insideFold = (from, to) => tuck(desk.st, from, to, fold);   // свой fold помнит шаг — иначе фигурку не выложить
 function pickCand(d, x, y, R) {
-  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => a[0] - b[0]);
+  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => !!b[1].shown - !!a[1].shown || a[0] - b[0]);
   for (const [, c] of list.slice(0, 8)) {
     if (c.pv === undefined) c.pv = (d.kind === 'inside' ? !c.s && insideFold(c.from, c.to) : c.s ? step(desk.st, c.s) : foldBest(c.from, c.to)) || null;
     if (c.pv) return c;
@@ -706,8 +723,8 @@ tc.addEventListener('pointerdown', ev => {
   // у кольца подсказки — шаг рецепта целиком, любой, не только особый: бумага идёт за рукой ровно по нему
   const ring = atRing(ev), g = ring ? { p: ring.from, w: ring.from, z: table.z } : grabAt(ev);
   if (!g) return;
-  const p = ring ? ring.from : grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? openings(desk.st, p) : null;
-  if (!ring && !ops?.length && (moving || folded() || !atEdge(g.p))) {   // по телу листа (сложенную или с «Двигать» — за что угодно) — перенос, мимо бумаги и краёв — ничего
+  const start = ring ? null : startNear(ev, g), p = ring ? ring.from : start ?? grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? openings(desk.st, p) : null;
+  if (!ring && !start && !ops?.length && (moving || folded() || !atEdge(g.p))) {   // по телу листа (сложенную или с «Двигать» — за что угодно) — перенос, мимо бумаги и краёв — ничего
     if (!g.h && !atEdge(g.p)) return;
     const w = table.onTable(ev);
     if (!w) return;
@@ -762,7 +779,9 @@ tc.addEventListener('pointermove', ev => {
   // за кольцо бумага и так идёт ровно по стрелке: палец ведут прямо по ней, а вынос на 72 px уводил короткий шаг вбок
   const e = d.ring ? ev : lifted(ev, d), hand = handAt(e, d.grab);
   if (!hand) return;
-  d.touch = ev.pointerType === 'touch'; d.at = [e.clientX + d.off[0], e.clientY + d.off[1]];
+  // взял угол с промахом — за первые 40 px протяжки он приходит под руку: лист идёт за указателем, магниты меряют от него же
+  const slip = Math.max(0, 1 - Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) / 40);
+  d.touch = ev.pointerType === 'touch'; d.at = [e.clientX + d.off[0] * slip, e.clientY + d.off[1] * slip];
   const v = [hand[0] - d.from[0], hand[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
   d.to = hand;
   // рука у конца простого шага рецепта — он, а не особый шаг другой модели по той же стрелке (нос пса — не «задний
