@@ -455,6 +455,29 @@ await click(p, '[data-act=restart]'); await tick(p, 10);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 }],
+// 26.12, отзыв на itch: первое ухо пса не прилипло, с подсказкой второе встало. Взял в 30 px от кончика (палец — столько же),
+// довёл ровно до цели — рука держала точку края, и ухо ложилось к соседней точке. Сдвиг хвата не идёт и в отпускание
+['хват мимо угла: пёс без подсказки', async (open, ok) => {
+for (const touch of [false, true]) {
+  const p = await open(U + '#play=dog', touch ? 390 : 1280, touch ? 844 : 800); if (touch) await p.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  await tick(p, 60); if (await shown(p, '#choose')) await takeSheet(p); await tick(p, 90);
+  const S = await steps(p, 'dog'); await p.ev('ori.doStep(ori.nexts()[0])'); await tick(p, 90);
+  for (const [i, side] of [[1, 1], [2, -1]]) {
+    const miss = [];
+    for (const [dx, dy] of [[30 * side, 0], [21 * side, 21], [0, 30], [-21 * side, -21], [0, -18]]) {   // по бумаге и мимо неё
+      const A = await at(p, S[i].from), B = await at(p, S[i].to), a = [A[0] + dx, A[1] + dy], n0 = await p.ev('ori.desk.n');
+      if (touch) { await T('touchStart', [a]); await tick(p, 1); for (let k = 1; k <= 8; k++) { await T('touchMove', [[a[0] + (B[0] - a[0]) * k / 8, a[1] + (B[1] + 72 - a[1]) * k / 8]]); await tick(p, 1); } await T('touchEnd', []); await tick(p, 60); }
+      else await drag(p, a, B, 60, 8);
+      if ((await p.ev("ori.posOn('dog')")) !== i + 1) miss.push(`${dx},${dy}`);
+      if ((await p.ev('ori.desk.n')) > n0) { await p.ev('ori.undo()'); await tick(p, 90); }
+    }
+    ok(`${touch ? 'палец' : 'мышь'}: ухо ${i} взято в 18–30 px от угла и отпущено на цели — легло по рецепту`, !miss.length, miss.join(' ') || undefined);
+    await p.ev('ori.doStep(ori.nexts()[0])'); await tick(p, 90);
+  }
+  ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}
+}],
 ['телефон, коуч, английский, «Поделиться»', async (open, ok) => {
 let p;
 // телефон: всё влезает, жест пальцем складывает
