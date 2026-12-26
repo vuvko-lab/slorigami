@@ -2,6 +2,49 @@
 // куда их отогнули, слои упираются друг в друга. Решатель — XPBD мелкими шагами (Macklin и др., 2016 и 2019).
 // Складывают лист по-прежнему жёсткие грани (paper.js, sim.js); сюда он приходит уже сложенным.
 import { mesh, guide, creaseAngles } from './paper.js';
+import { CORE } from './softcore.js';
+
+// Горячая часть решателя — ещё и на WebAssembly (qa/soft.c): те же числа до бита, но быстрая с первого кадра. Пока не
+// загрузилась или нельзя — считает код ниже. core: { mem, f — функции, S — чья фигурка сейчас в памяти, a — её массивы }
+let core = null;
+export const ready = (async () => { try { const { instance: { exports: f } } = await WebAssembly.instantiate(Uint8Array.from(atob(CORE), c => c.charCodeAt(0))); core = { mem: f.memory, f, S: null }; } catch { /* останется JS */ } return !!core; })();
+let fast = true; export const useCore = on => { fast = on; };   // сверка в soft.test.js
+
+const KINDS = { x: Float64Array, v: Float64Array, prev: Float64Array, ea: Int32Array, len: Float64Array, ha: Int32Array, rest: Float64Array, inv: Float64Array, seam: Uint8Array, high: Float64Array, P: Int32Array, Q: Float64Array, tri: Int32Array, ba: Int32Array, rim: Uint8Array, side: Int8Array, lay: Int16Array, up: Int8Array, mine: Uint8Array, layer: Int32Array, face: Int32Array, at: Float64Array, si: Int32Array, sk: Float64Array };
+function views(S) {   // память выросла — старые массивы пусты
+  const n = S.n, nf = S.nf, nt = S.m.tris.length, ne = S.edges.length / 3, nh = S.hinges.length, nb = S.bars.length;
+  const size = [n * 3, n * 3, n * 3, ne * 2, ne, nh * 4, nh, nh, nh, nt * 3, 360000, 360000, nt * 4, nb * 5, nb, n * nf, n * nf, nf, n * nf, nf, nf * 3, n * 3, n, n];
+  core.buf = core.mem.buffer; const at = new Uint32Array(core.buf, core.at, size.length); core.a = {};
+  Object.entries(KINDS).forEach(([k, T], i) => { core.a[k] = new T(core.buf, at[i], size[i]); });
+}
+const fresh = S => { if (core.buf !== core.mem.buffer) views(S); return core.a; };
+function load(S) {   // фигурка — в память: всё, что за кадры не меняется
+  const { n, m, edges, hinges, bars, nf } = S, F = S.st.facets, flat = S.flat ??= flatBars(S);
+  core.S = core.pairs = core.rods = null; core.at = core.f.begin(n, m.tris.length, edges.length / 3, hinges.length, bars.length, nf, n); if (!core.at) return false;
+  views(S); const a = core.a; S.tri ??= Int32Array.from(m.tris.flatMap(t => t.slice(0, 4))); S.mine ??= Uint8Array.from({ length: n * nf }, (_, i) => +S.own[Math.floor(i / nf)].has(i % nf));
+  for (let i = 0; i < edges.length; i += 3) { a.ea[i / 3 * 2] = edges[i] * 3; a.ea[i / 3 * 2 + 1] = edges[i + 1] * 3; a.len[i / 3] = edges[i + 2]; }
+  hinges.forEach((c, i) => { a.ha.set([c.a * 3, c.b * 3, c.p * 3, c.q * 3], i * 4); a.seam[i] = c.seam ? (c.to === undefined ? 1 : 2) : 0; });
+  a.high.set(S.high); a.tri.set(S.tri); a.mine.set(S.mine); a.lay.set(S.lay); a.up.set(S.up); a.rim.set(flat.rim);
+  for (let i = 0; i < bars.length; i++) a.ba.set([flat.a[i], flat.b[i], flat.f[i], flat.g[i], flat.t[i]], i * 5);
+  F.forEach((f, i) => { a.layer[i] = f.layer; a.face.set(S.face[i].slice(0, 3), i * 3); });
+  core.S = S; return true;
+}
+function near(S) {   // contacts и crossings; false — не поместились, ищет JS
+  const a = fresh(S), o = S.o, Q = S.rods; a.side.set(S.side); a.Q.set(Q); core.f.count(0, Q.length / 9);
+  const np = core.f.contacts(o.near, o.hold, S.first ? 1 : 0); fresh(S); if (np < 0) return false;
+  const nr = core.f.crossings(o.near); const b = fresh(S); if (nr < 0) return false;
+  S.side.set(b.side); core.pairs = S.pairs = b.P.slice(0, np * 6); core.rods = S.rods = b.Q.slice(0, nr * 9); S.at = b.at.slice(); S.first = false; return true;
+}
+function steps(S, damp) {   // все шаги решателя за кадр
+  const { o, hinges, hand: h } = S, dt = 1 / o.subs, nh = hinges.length; let a = fresh(S);
+  a.v.set(S.v); if (core.pairs !== S.pairs) { a.P.set(S.pairs); core.pairs = S.pairs; } if (core.rods !== S.rods) { a.Q.set(S.rods); core.rods = S.rods; } core.f.count(S.pairs.length / 6, S.rods.length / 9);
+  for (let i = 0; i < nh; i++) { const c = hinges[i]; a.rest[i] = c.rest; a.inv[i] = 1 / ((S.opening < 1 && c.to !== undefined ? o.open : c.k) * dt * dt); }
+  const H = core.f.hand(), d = new Float64Array(core.buf, H, 11), g = new Int32Array(core.buf, H + 88, 6); g[3] = h ? 1 : 0;
+  if (h) { d.set(h.w); if (h.o) { d.set(h.o, 3); d.set(h.d, 6); } d[9] = h.k; d[10] = h.base ?? NaN; g.set(h.t); g[4] = h.o ? 1 : 0; g[5] = h.spot.length; h.spot.forEach(([i, k], s) => { a.si[s] = i; a.sk[s] = k; }); }
+  S.bad = core.f.solve(o.subs, damp, o.gap, o.slip, o.yield, o.rim, o.shove, o.speed, o.pull, S.opening === 1 ? 1 : 0, S.bad);
+  S.x.set(a.x); S.v.set(a.v); S.rods.set(a.Q.subarray(0, S.rods.length)); for (let i = 0; i < nh; i++) hinges[i].rest = a.rest[i];
+  if (h) { h.k = d[9]; h.base = d[10]; }
+}
 
 // h — длина ребра сетки; subs — шагов за кадр; bend, crease — жёсткость листа и складки; open — складка, которую сейчас раскрывают; yield — насколько складка пружинит,
 // прежде чем запомнит новый угол; near — с какого расстояния слои следят друг за другом; gap — зазор между ними;
@@ -15,6 +58,7 @@ export function refine(m, h = SOFT.h) {
   if (fine.has(m)) return fine.get(m);
     const verts = m.verts.map(p => [...p]), owners = m.owners.map(o => [...o]), tris = m.tris.map(t => [...t]);
   const len = (a, b) => Math.hypot(verts[a][0] - verts[b][0], verts[a][1] - verts[b][1]), key = (a, b) => (a < b ? a * 65536 + b : b * 65536 + a);
+  const long = new Map(), size = e => { let d = long.get(e); if (d === undefined) long.set(e, d = len(Math.floor(e / 65536), e % 65536)); return d; };   // вершины не ездят — длина считается раз
   const E = new Map(), add = i => { for (let k = 0; k < 3; k++) { const e = key(tris[i][k], tris[i][(k + 1) % 3]); if (!E.has(e)) E.set(e, []); E.get(e).push(i); } };
   const del = i => { for (let k = 0; k < 3; k++) { const e = key(tris[i][k], tris[i][(k + 1) % 3]), l = E.get(e).filter(j => j !== i); if (l.length) E.set(e, l); else E.delete(e); } };
   tris.forEach((_, i) => add(i));
@@ -34,7 +78,7 @@ export function refine(m, h = SOFT.h) {
   };
   flips();
   for (;;) {
-    let e = -1, L = h; for (const k of E.keys()) { const d = len(Math.floor(k / 65536), k % 65536); if (d > L + 1e-9) { L = d; e = k; } }
+    let e = -1, L = h; for (const k of E.keys()) { const d = size(k); if (d > L + 1e-9) { L = d; e = k; } }
     if (e < 0) break;
     const a = Math.floor(e / 65536), b = e % 65536, l = E.get(e), n = verts.length;
     verts.push([(verts[a][0] + verts[b][0]) / 2, (verts[a][1] + verts[b][1]) / 2]); owners.push([...new Set(l.map(i => tris[i][3]))]);
@@ -48,7 +92,7 @@ export function refine(m, h = SOFT.h) {
 // Лист в позе st (сложен, крылья могут быть уже отогнуты) → мягкая модель. x — готовые положения вершин, если есть.
 export function soften(st, o = SOFT, x = null) {
   const m = refine(mesh(st), o.h), n = m.verts.length, F = st.facets, up = F.map(f => Math.sign(f.m[0] * f.m[3] - f.m[1] * f.m[2]));
-  const angle = creaseAngles(st, st, m), left = new Map(), fold = (a, b) => { const A = new Set(F[a].hinges), B = new Set(F[b].hinges); return Math.max(-1, ...[...A].filter(k => !B.has(k)), ...[...B].filter(k => !A.has(k))); };
+  const angle = creaseAngles(st, st, m), left = new Map(), own = F.map(f => new Set(f.hinges)), fold = (a, b) => { const A = own[a], B = own[b]; return Math.max(-1, ...[...A].filter(k => !B.has(k)), ...[...B].filter(k => !A.has(k))); };
   m.tris.forEach((t, i) => { for (let k = 0; k < 3; k++) left.set(t[k] * n + t[(k + 1) % 3], [i, t[(k + 2) % 3]]); });
   const edges = [], hinges = [], bars = [], L = (a, b) => Math.hypot(m.verts[a][0] - m.verts[b][0], m.verts[a][1] - m.verts[b][1]);
   for (const [e, [i, p]] of left) {
@@ -65,8 +109,8 @@ export function soften(st, o = SOFT, x = null) {
   const side = new Int8Array(n * F.length), lay = new Int16Array(n * F.length);   // lay — через сколько слоёв
   for (let v = 0; v < n; v++) for (let f = 0; f < F.length; f++) {
     if (m.owners[v].includes(f)) continue;
-    const ls = m.owners[v].map(g => F[g].layer - F[f].layer);
-    lay[v * F.length + f] = Math.min(...ls.map(Math.abs)); side[v * F.length + f] = ls.every(d => d > 0) ? up[f] : ls.every(d => d < 0) ? -up[f] : 0;
+    let min = Infinity, over = true, under = true; for (const g of m.owners[v]) { const d = F[g].layer - F[f].layer; min = Math.min(min, Math.abs(d)); over &&= d > 0; under &&= d < 0; }
+    lay[v * F.length + f] = min; side[v * F.length + f] = over ? up[f] : under ? -up[f] : 0;
   }
   const high = Float64Array.from(m.tris.flatMap((t, i) => { const [A, B, C] = t.slice(0, 3).map(v => m.verts[v]), s = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])); return [s / L(t[1], t[2]), s / L(t[2], t[0]), s / L(t[0], t[1])]; }));   // высоты треугольников: вес точки × высота = сколько до ребра
   const last = Math.max(1, ...hinges.map(c => c.fold)); for (const c of hinges) if (c.seam) c.k *= 1 + o.old * (1 - c.fold / last);   // старые сгибы прижаты сильнее: тянешь стенку — раскрывается тело, а не уголок на ней
@@ -80,6 +124,7 @@ export function soften(st, o = SOFT, x = null) {
 // Плоская фигурка чуть раскрывается сама: каждый прижатый сгиб отходит до доли k своего угла. Там, где сходятся
 // несколько складок, ровно k у всех не бывает — бумага делит разницу.
 export function ease(S, k = 0.95) {
+  if (core?.S === S) core.S = null;   // цель складок сменилась — загрузить заново
   for (const c of S.hinges) if (c.seam && Math.abs(c.flat) > 2) c.to = c.flat * k;
   S.opening = 0;
 }
@@ -249,10 +294,12 @@ export function tick(S) {
   }
   // список соседей живёт, пока никто не ушёл на треть расстояния, с которого слои следят друг за другом
   let far = S.at ? 0 : 1; for (let i = 0; S.at && i < x.length; i++) far = Math.max(far, Math.abs(x[i] - S.at[i]));
-  if (far > o.near / 3) contacts(S);
-  const P = S.pairs, Q = S.rods, gap = o.gap;
+  const quick = fast && core && (core.S === S || load(S)); if (quick) fresh(S).x.set(x);
+  if (far > o.near / 3 && !(quick && near(S))) contacts(S);
   if (S.calm > 90 && !S.hand) return void v.fill(0);   // улеглась — спит
   S.calm = S.hand || S.opening < 1 ? 0 : S.calm + 1; const damp = o.damp * Math.max(0, 1 - S.calm / 60);   // отпустили — за секунду успокаивается
+  if (quick) { steps(S, damp); return keepStill(S, was); }
+  const P = S.pairs, Q = S.rods, gap = o.gap;
   for (let s = 0; s < o.subs; s++) {
     prev.set(x);
     for (let i = 0; i < x.length; i++) x[i] += v[i] *= damp;
@@ -287,7 +334,7 @@ export function tick(S) {
         Q[i + 4] = n0; Q[i + 5] = n1; Q[i + 6] = n2;
         if (u < 0 || u > 1 || t < 0 || t > 1) { if ((u < -0.1 || u > 1.1 || t < -0.1 || t > 1.1) && Math.abs(R[2]) > 4e-3) Q[i + 7] = Math.sign(R[2]); continue; }
         let d = o.gap - Q[i + 7] * R[2]; if (d <= 0) continue; if (it === 0 && d > bad) bad = d; d = Math.min(d, o.shove);
-        const k = Q[i + 7] * d / ((1 - u) ** 2 + u * u + (1 - t) ** 2 + t * t);
+        const k = Q[i + 7] * d / ((1 - u) * (1 - u) + u * u + (1 - t) * (1 - t) + t * t);
         push3(x, Q[i] * 3, k * (1 - u), n0, n1, n2); push3(x, Q[i + 1] * 3, k * u, n0, n1, n2); push3(x, Q[i + 2] * 3, k * (t - 1), n0, n1, n2); push3(x, Q[i + 3] * 3, -k * t, n0, n1, n2);
       }
     }
@@ -342,7 +389,7 @@ export function grab(S, t, w) {
 }
 function pull(S) {
   const { t, w, spot, o: O, d } = S.hand, x = S.x, p = [0, 1, 2].map(k => w[0] * x[t[0] * 3 + k] + w[1] * x[t[1] * 3 + k] + w[2] * x[t[2] * 3 + k]); if (!O) return;
-  const a = (p[0] - O[0]) * d[0] + (p[1] - O[1]) * d[1] + (p[2] - O[2]) * d[2], g = [0, 1, 2].map(k => O[k] + a * d[k] - p[k]), q = Math.min(1, S.hand.k * S.o.pull / (Math.hypot(...g) || 1));
+  const a = (p[0] - O[0]) * d[0] + (p[1] - O[1]) * d[1] + (p[2] - O[2]) * d[2], g = [0, 1, 2].map(k => O[k] + a * d[k] - p[k]), q = Math.min(1, S.hand.k * S.o.pull / (Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1));
   for (const [i, k] of spot) { x[i] += q * k * g[0]; x[i + 1] += q * k * g[1]; x[i + 2] += q * k * g[2]; }
 }
 // Поза на полку: положения вершин по 16 бит и отпечаток сетки — сетка с тех пор стала другой, и поза не применяется.

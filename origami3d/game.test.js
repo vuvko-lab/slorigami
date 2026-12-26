@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff, line, openPoints } from './paper.js';
 import { MODELS, LEVELS, sayTurned, sayFlipped, par, difficulty } from './models.js';
 import { DICT } from './i18n.js';
 import { GRAPHS } from './graphs.js';
@@ -367,4 +367,36 @@ test('словари: испанский и японский закрывают 
   }
   assert.deepEqual([...new Set(bad)], []);
   assert.equal(sayTurned(DICT.ja['Левый верхний угол к середине'], [0, -1, 1, 0]), '左下の角を中央へ');
+});
+// Углы к центру — и на второй, и на пятый раз (Андрей, 25.12: «не прилипает к центру листа»)
+test('середина листа — магнит на любом шаге, и после переворота', () => {
+  let st = sheet(); const has = (s, from) => foldTargets(s, from).some(t => Math.hypot(...t) < 1e-6);
+  for (const c of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { assert.ok(has(st, c), `угол ${c}`); st = fold(st, c, [0, 0]); }
+  st = step(st, { flip: true }); const far = keyPoints(st).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0]; assert.ok(has(st, far));
+});
+// «Свободно» только подсказывает место: согни обычным сгибом (или «Внутрь») по линии рецепта — выйдет тот же лист
+test('шаг рецепта складывается рукой, без самого рецепта', () => {
+  const bad = s => !s || check(s).length, miss = [];
+  for (const id in MODELS) {
+    const M = MODELS[id]; if (M.hole) continue; let st = (M.pre ?? []).reduce(step, sheet(M.paper));
+    M.steps.forEach((s, i) => {
+      const next = step(st, s);
+      if (s.from && s.to && !s.parts && !s.mountain && !s.open) {
+        const { n, c } = line(s.from, s.to), one = q => { const k = 2 * (n[0] * q[0] + n[1] * q[1] - c), to = [q[0] - k * n[0], q[1] - k * n[1]]; if (s.place) return fold(st, q, to, { place: 'inside' }); const f = fold(st, q, to, { layers: 1 }); return bad(f) ? fold(st, q, to) : f; };
+        if (!keyPoints(st).some(q => { if (Math.hypot(q[0] - s.from[0], q[1] - s.from[1]) > 0.3) return false; const f = one(q); return !bad(f) && shapeKey(f) === shapeKey(next); })) miss.push(`${id}:${i + 1}`);
+      }
+      st = next;
+    });
+  }
+  assert.deepEqual(miss, ['dog:4', 'cat:2', 'kabuto:4', 'mantis:9'], 'эти шаги берут другие слои — их ведёт кольцо подсказки');
+});
+// «Раскрыть» отмечает по точке на раскрытие, а не всё, за что клапан берётся (Андрей, 26.12); ни одно раскрытие не теряется
+test('точки «Раскрыть»: по одной на сгиб, за каждую он и берётся', () => {
+  const C = MODELS.crane, key = o => o.op + shapeKey(o.next);
+  for (const [n, count] of [[2, 1], [3, 3], [4, 2], [5, 3], [7, 3]]) {
+    const st = C.steps.slice(0, n).reduce(step, sheet(C.paper)), pts = [...openPoints(st)].filter(Boolean);
+    const all = ps => [...new Set(ps.flatMap(p => openings(st, p).map(key)))].sort();
+    assert.equal(pts.length, count, `шаг ${n}`); assert.ok(pts.every(p => openings(st, p).length)); assert.deepEqual(all(pts), all(keyPoints(st)));
+  }
+  assert.equal([...openPoints(sheet())].filter(Boolean).length, 0);
 });

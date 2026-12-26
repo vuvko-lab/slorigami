@@ -628,7 +628,8 @@ export const anglesAt = (st, from, t, prev) => st.folds.map(({ angle, rate = 1 }
 
 export function creaseAngles(st, fin, m = mesh(fin)) {
   const own = ownersIn(st, fin);
-  const front = f => {
+  const fronts = new Map(), front = f => { if (!fronts.has(f)) fronts.set(f, facing(f)); return fronts.get(f); };
+  const facing = f => {
     const c = centroid(f.poly), ccw = area(f.poly) > 0, a = f.poly[ccw ? 0 : 1], b = f.poly[ccw ? 1 : 0], o = pos3(st, f, c);
     return unit3(cross3(sub3(pos3(st, f, a), o), sub3(pos3(st, f, b), o)));
   };
@@ -651,6 +652,14 @@ export function creaseAngles(st, fin, m = mesh(fin)) {
 }
 
 // Точки привязки для свободного складывания: вершины и середины рёбер граней на столе.
+// Середина листа — там, где она сейчас на столе (на складке граней несколько, а точка одна): углы к центру, и так сколько
+// угодно раз. Центр тяжести всех граней в развёртке от сгибов не меняется
+export function centres(st) {
+  let S = 0, X = 0, Y = 0;
+  for (const { poly } of st.facets) { const g = area(poly) < 0 ? -1 : 1; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], w = g * (p[0] * q[1] - q[0] * p[1]); S += w; X += w * (p[0] + q[0]) / 3; Y += w * (p[1] + q[1]) / 3; }); }
+  const c = [X / S, Y / S];
+  return st.facets.filter(f => covers({ poly: f.poly, m: SYM[0] }, c)).map(f => ap(f.m, c));
+}
 // Магниты сгиба: куда может лечь взятая точка from. Углы и середины рёбер; отражения from в прямых через два угла
 // (сгиб по линии между точками, в том числе по старой складке); точки рёбер, куда from кладёт сгиб через угол
 // (край к линии). Точки на самом from — не сгиб.
@@ -659,7 +668,7 @@ export function foldTargets(st, from) {
   const segs = st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
   const V = [...new Map(segs.map(([a]) => [a.map(v => Math.round(v * 1e4)).join(), a])).values()];
   for (const [a, b] of segs) { add(a); add([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
-  if (st.facets.length === 1) add([0, 1].map(k => V.reduce((n, v) => n + v[k], 0) / V.length));   // чистый лист: углы к центру
+  for (const c of centres(st)) add(c);
   for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
     const a = V[i], d = [V[j][0] - a[0], V[j][1] - a[1]], L = Math.hypot(d[0], d[1]);
     if (L < 0.05) continue;
@@ -1077,6 +1086,23 @@ export function canOp(st, op, p) {
   }));
 }
 export const openings = (st, p) => [squashAt(st, p), petalAt(st, p)].filter(Boolean);
+// Точки «Раскрыть» на листе: по одной на каждое раскрытие, и это угол, который поедет. Клапан открывается за любое место,
+// но отмечать их все — путать: у журавлика 36 точек звали на один и тот же сгиб (Андрей, 26.12). Генератор: воркер идёт по шагам,
+// даёт точку или null. Если за сам угол берётся другой клапан, у этого — ближайшая к углу точка, за которую берётся он
+export function* openPoints(st) {
+  const seen = new Map(), key = o => o.op + shapeKey(o.next), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (const p of keyPoints(st)) {
+    let out = null;
+    for (const o of openings(st, p)) {
+      const k = key(o), g = seen.get(k);
+      if (g) { if (!g.own && dist(p, o.from) < dist(g.p, o.from)) g.p = p; continue; }
+      const own = openings(st, o.from).some(x => key(x) === k); seen.set(k, { own, p: own ? o.from : p });
+      if (own) { if (out) yield out; out = o.from; }
+    }
+    yield out;
+  }
+  for (const g of seen.values()) if (!g.own) yield g.p;
+}
 
 // ---------- проверка физики: бумага не рвётся и не проходит сквозь себя ----------
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];

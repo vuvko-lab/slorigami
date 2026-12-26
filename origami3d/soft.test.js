@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { sheet, step } from './paper.js';
 import { MODELS } from './models.js';
 import { POSES } from './poses.js';
-import { soften, tick, grab, pack, unpack, strain } from './soft.js';
+import { soften, tick, grab, pack, unpack, strain, ease, ready, useCore } from './soft.js';
+import { OF } from './softcore.js';
+import { createHash } from 'node:crypto'; import { readFileSync } from 'node:fs';
 const opens = Object.keys(MODELS).filter(id => MODELS[id].steps?.some(s => s.open && !s.puff)), at = (S, i) => [S.x[i * 3], S.x[i * 3 + 1], S.x[i * 3 + 2]];
 const sub = (a, b) => a.map((v, k) => v - b[k]), dot = (a, b) => a.reduce((s, v, k) => s + v * b[k], 0), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // насколько отрезок pq прошёл сквозь треугольник грани: глубина ближнего конца, но не больше, чем до края грани (rim)
@@ -67,4 +69,23 @@ for (const id of ['gull', 'kabuto', 'frog', 'dart']) test(`${id}: рывками
 for (const [id, k] of [['dart', 4], ['glider', 5], ['fighter', 4]]) test(`${id}: корпус остаётся сложен`, () => {
   const S = soften(MODELS[id].steps.reduce(step, sheet(MODELS[id].paper))); for (let i = 0; i < 160; i++) tick(S);
   const h = S.hinges.filter(h => h.seam && h.fold === k); assert.ok(h.length && h.every(h => bent(S, h)), 'корпус распластался');
+});
+
+// Две записи одного решателя: soft.js и qa/soft.c. Меняешь одну — меняй и другую, потом node qa/wasm.mjs
+test('WebAssembly считает то же, что JS, до бита', async () => {
+  assert.equal(OF, createHash('sha256').update(readFileSync(new URL('qa/soft.c', import.meta.url))).digest('hex'), 'softcore.js не из этого soft.c: node qa/wasm.mjs');
+  assert.ok(await ready, 'WebAssembly не загрузился');
+  try {
+    for (const id of ['dog', 'dart', 'crane']) for (const free of [false, true]) {
+      const st = MODELS[id].steps.reduce(step, sheet(MODELS[id].paper)), pair = [0, 1].map(() => soften(st));
+      for (let i = 0; i < 70; i++) {
+        if (free && i === 5) pair.forEach(S => ease(S));   // на ходу: память обязана перечитаться
+        if (i === 30) pair.forEach(S => { const h = grab(S, S.m.tris[S.m.tris.length >> 1].slice(0, 3), [0.3, 0.3, 0.4]); h.o = [0.4, -0.2, 3]; h.d = [0.05, 0.1, -0.99]; });
+        if (i > 30 && i < 55) pair.forEach(S => { S.hand.o = [0.4 + (i - 30) * 0.02, -0.2 + (i - 30) * 0.01, 3]; });
+        if (i === 55) pair.forEach(S => { S.hand = null; });
+        pair.forEach((S, k) => { useCore(!!k); tick(S); });
+        for (const k of ['x', 'v', 'pairs', 'rods', 'side']) assert.ok(Buffer.from(pair[0][k].buffer, pair[0][k].byteOffset, pair[0][k].byteLength).equals(Buffer.from(pair[1][k].buffer, pair[1][k].byteOffset, pair[1][k].byteLength)), `${id}: ${k} разошлись на кадре ${i}`);
+      }
+    }
+  } finally { useCore(true); }
 });

@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey, line, centres } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { GRAPHS } from './graphs.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
@@ -83,7 +83,10 @@ const done = (m, k) => Math.floor(m / 2 ** k) % 2 === 1;
 // шаги, которые можно сделать следующими из узла t: в порядке рецепта, первый — тот, что подскажет подсказка
 const nextKs = (id, t) => { const m = t.mask ?? 2 ** t.i - 1, G = graphOf(id).nodes; return MODELS[id].steps.flatMap((_, k) => (!done(m, k) && G.has(m + 2 ** k) ? [k] : [])); };
 const restOf = (id, t) => MODELS[id].steps.filter((_, k) => (t.mask === undefined ? k >= t.i : !done(t.mask, k)));
-function tracks(id, st = desk.st) {   // все стороны, в которые лист на рецепте: [{ i, g, gs, mask?, via?, flip? }], [] — ушёл
+// Лист не меняется — сгиб делает новый, — поэтому ответ о нём считается один раз
+const once = f => { const seen = new WeakMap(); return (id, st) => { if (!seen.has(st)) seen.set(st, {}); const m = seen.get(st); return id in m ? m[id] : (m[id] = f(id, st)); }; };
+const tracks = (id, st = desk.st) => tracksOnce(id, st);
+const tracksOnce = once((id, st) => {   // все стороны, в которые лист на рецепте: [{ i, g, gs, mask?, via?, flip? }], [] — ушёл
   const M = MODELS[id], { masks, alt } = graphOf(id);
   // лист с одним правым углом — и «левый угол» рецепта в зеркале, и «правый угол» не по порядку: годятся оба,
   // подсказка — по первому (по рецепту), а сложить можно шаг любого
@@ -96,7 +99,7 @@ function tracks(id, st = desk.st) {   // все стороны, в которы�
     if (v.length) return v.map(t => ({ ...t, i, via: t.i }));
   }
   return on(step(st, { flip: true })).map(t => ({ ...t, flip: true }));   // и готовый: перевернуть, чтобы влез, — можно
-}
+});
 const track = (id, st = desk.st) => tracks(id, st)[0] ?? null;   // { i, g, gs, via?, flip? } или null — лист ушёл от рецепта
 const posOn = (id, st = desk.st) => track(id, st)?.i ?? null;   // сколько шагов рецепта сделано
 const folded = () => { const i = desk.id ? posOn(desk.id) : null; return i != null && MODELS[desk.id].steps.slice(i).every(s => s.open); };   // складывать больше нечего: лист только едет к дырке
@@ -249,11 +252,25 @@ function faceOf(st) {
   return null;
 }
 // готовая фигурка в позе: лист на рецепте и остались только позы (расправить крылья) — они делаются сами
-function posed(st, id) {
+const posed = (st, id) => posedOnce(id, st);
+const posedOnce = once((id, st) => {
   const t = track(id, st), rest = !t || t.via || t.flip ? [] : restOf(id, t);
   if (!rest.length || rest.some(s => !s.open)) return st;
   const R = pathOf(id)[t.i];   // сложил не по порядку — сгибы позы ищутся по граням (paper.openAs)
   return rest.reduce((a, s) => a && openAs(a, R, s, t.g), st) ?? st;
+});
+// чей это силуэт
+const looksLike = once((id, st) => shapeMatch(st, flatOf(id)) >= WIN), knownAs = st => FREE.find(id => looksLike(id, st));
+// Фигурка полежала — всё, что нужно, чтобы она встала (узнать, раскрыть, сделать мягкой), считается заранее, по кусочку за
+// кадр: иначе «Готово» ждёт всё сразу, на телефоне — треть секунды
+const ahead = { st: null, t: 0, i: 0 };
+function prepare(dt) {
+  if (mode !== 'free' || !desk.n || desk.spread || busy()) { ahead.t = 0; return; }
+  if (ahead.st !== desk.st) Object.assign(ahead, { st: desk.st, t: 0, i: 0 });
+  const n = FREE.length; if ((ahead.t += dt) < 0.6 || ahead.i > n + 2) return;
+  const { st } = ahead, k = ahead.i++; if (k < n) { if (looksLike(FREE[k], st)) ahead.i = n; return; }
+  const id = knownAs(st); if (!id) return;
+  const up = posed(st, id); if (k > n) table.ready(up, k > n + 1);   // своя фигурка раскрывается сама — модель делается по «Готово»
 }
 
 // ---------- стол ----------
@@ -506,7 +523,7 @@ function toggleHint() {
 // сгиба нет. В «Свободно» сгиб где угодно: магниты там ближе, мимо них угол ложится, где отпустил; Alt — совсем без
 // магнитов. Радиусы — в пикселях экрана.
 const edgesOf = st => st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
-const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, sureFree: 6, latch: 18, latchTouch: 26 };   // sure — насколько магнит рецепта главнее соседних
+const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, mid: 8, latch: 18, latchTouch: 26 };   // sure — насколько магнит рецепта главнее соседних
 const foldR = touch => (mode === 'free' ? (touch ? PX.freeTouch : PX.freeFold) : touch ? PX.foldTouch : PX.fold);
 function perPx(p, onTable = false) {   // единиц стола на пиксель экрана у точки p
   const w = onTable ? p : onTab(p), s0 = table.toScreen(w, true), s1 = table.toScreen([w[0] + 0.05, w[1]], true), s2 = table.toScreen([w[0], w[1] + 0.05], true);
@@ -538,8 +555,15 @@ const variants = () => recipes().flatMap(id => tracks(id).flatMap(t => {
 function candidates(from) {
   const out = foldTargets(desk.st, from).map(to => ({ from, to }));
   for (const q of desk.holeSnaps ?? []) out.push({ from, to: table.local(q) });
-  for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s });
-  return out.map(c => ({ ...c, at: table.toScreen(c.to) }));
+  // «Свободно»: рецепт за игрока не складывает — только подсказывает место: куда ляжет взятый угол, если согнуть по линии
+  // рецепта. Слои берёт рука, как при любом сгибе, и другой сгиб рядом ничем не хуже (Андрей, 25.12)
+  if (mode === 'free') for (const s of variants()) {
+    if (s.flip || !s.to || (desk.kind === 'inside' ? !s.place : special(s)) || Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) > 0.3) continue;
+    const { n, c } = line(s.from, s.to), k = 2 * (n[0] * from[0] + n[1] * from[1] - c), to = [from[0] - k * n[0], from[1] - k * n[1]];
+    if (!out.some(o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]) < 1e-3)) out.push({ from, to });
+  } else for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s });
+  const mid = mode === 'free' ? centres(desk.st) : [];   // середину листа ищут чаще всего — в тесноте она главнее соседей
+  return out.map(c => ({ ...c, at: table.toScreen(c.to), mid: mid.some(q => Math.hypot(q[0] - c.to[0], q[1] - c.to[1]) < 1e-6) }));
 }
 const spoiled = st => !st || check(st).length;
 function foldBest(from, to) {   // рука берёт верхний слой, пришитая к нему бумага едет следом; верхний один не согнуть — всё, что под рукой
@@ -549,9 +573,21 @@ function foldBest(from, to) {   // рука берёт верхний слой, 
   return spoiled(all) ? null : all;
 }
 // ближайший к руке магнит, по которому сгиб возможен; рецепт при равенстве важнее
-const insideFold = (from, to) => { const v = fold(desk.st, from, to, { place: 'inside' }); return spoiled(v) ? null : v; };
+// кончик бывает общий у двух клапанов рядом (ноги журавлика) — какой взяли, по нему не понять: не вышло — пробуем каждый по
+// той же линии, чуть отойдя от кончика вглубь его граней
+function insideFold(from, to) {
+  const v = fold(desk.st, from, to, { place: 'inside' }), l = line(from, to); if (!spoiled(v)) return v; if (!l) return null;
+  const seen = new Set();
+  for (const f of desk.st.facets) {
+    const P = f.poly.map(p => ap(f.m, p)); if (!P.some(p => Math.hypot(p[0] - from[0], p[1] - from[1]) < 1e-3)) continue;
+    const c = [0, 1].map(k => P.reduce((n, p) => n + p[k], 0) / P.length), L = Math.hypot(c[0] - from[0], c[1] - from[1]), q = [0, 1].map(k => from[k] + (c[k] - from[k]) / L * Math.min(0.08, L / 2)), key = q.map(x => x.toFixed(3)).join();
+    if (seen.has(key) || seen.size > 5) continue; seen.add(key);
+    const k = 2 * (l.n[0] * q[0] + l.n[1] * q[1] - l.c), w = fold(desk.st, q, [q[0] - k * l.n[0], q[1] - k * l.n[1]], { place: 'inside' }); if (!spoiled(w)) return w;
+  }
+  return null;
+}
 function pickCand(d, x, y, R) {
-  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? (mode === 'free' ? PX.sureFree : PX.sure) : 0), c]).filter(([e]) => e < R).sort((a, b) => a[0] - b[0]);
+  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => a[0] - b[0]);
   for (const [, c] of list.slice(0, 8)) {
     if (c.pv === undefined) c.pv = (d.kind === 'inside' ? !c.s && insideFold(c.from, c.to) : c.s ? step(desk.st, c.s) : foldBest(c.from, c.to)) || null;
     if (c.pv) return c;
@@ -563,13 +599,15 @@ function pickCand(d, x, y, R) {
 const latchR = (d, c) => {
   const touch = d.touch, r = mode === 'free' ? foldR(touch) : touch ? PX.latchTouch : PX.latch;
   if (c.gap === undefined) c.gap = d.cands.reduce((m, o) => { const l = Math.hypot(o.at[0] - c.at[0], o.at[1] - c.at[1]); return l > 6 && l < m ? l : m; }, Infinity);
-  return Math.max(c.s ? (touch ? 24 : 18) : touch ? 12 : 8, Math.min(r, c.gap / 3));   // место по рецепту ловит и в тесноте
+  return Math.max(c.s || c.mid ? (touch ? 24 : 18) : touch ? 12 : 8, Math.min(r, c.gap / 3));   // место по рецепту ловит и в тесноте
 };
 function latch(d, x, y) {
   const off = c => Math.hypot(c.at[0] - x, c.at[1] - y);
   const home = Math.hypot(d.home[0] - x, d.home[1] - y), near = d.cands.filter(c => off(c) < latchR(d, c) && off(c) < home);   // угол вернули к началу — отлип
   const own = near.some(c => c.s) && pickCand({ ...d, cands: near.filter(c => c.s) }, x, y, Infinity);   // место по рецепту перебивает соседей
   if (own) return own;
+  const mid = near.find(c => c.mid && near.every(o => off(c) - PX.mid <= off(o))), m = mid && pickCand({ ...d, cands: [mid] }, x, y, Infinity);
+  if (m) return m;
   if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
   return pickCand({ ...d, cands: near }, x, y, Infinity);
 }
@@ -647,7 +685,7 @@ function overPaper(ev) {
   if (atRing(ev) || table.pick(ev)) return true;
   const w = table.toWorld(ev);
   if (!w) return false;
-  if (nexts().some(s => Math.hypot(w[0] - s.from[0], w[1] - s.from[1]) < 0.3)) return true;
+  if (mode !== 'free' && nexts().some(s => Math.hypot(w[0] - s.from[0], w[1] - s.from[1]) < 0.3)) return true;
   return keyPoints(desk.st).some(k => Math.hypot(k[0] - w[0], k[1] - w[1]) < 0.09) || grabSnap(w, true) !== w;   // у кромки — тоже бумага
 }
 // решаем при нажатии, до OrbitControls (он слушает сам холст): на тачскрине наведения не бывает
@@ -691,8 +729,9 @@ tc.addEventListener('pointerdown', ev => {
   if (ops && !ops.length) { desk.msg = `<span class="bad">${WHY.open()}</span>`; sfx.miss(); return say(); }
   desk.drag = {
     from: p, home: at, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: ops ? [] : candidates(p), kind: desk.kind,
-    // особый шаг рецепта жестом по его стрелке; выворот — только с включённым «Внутрь», и тогда только он
-    recs: ring ? [ring] : ops ?? variants().filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
+    // особый шаг рецепта жестом по его стрелке; выворот — только с включённым «Внутрь», и тогда только он.
+    // «Песочница»: обычный хват — всегда обычный сгиб, «Внутрь» — любой выворот: рецепт руку не перехватывает; по его стрелке — только за кольцо подсказки
+    recs: ring ? [ring] : ops ?? (mode === 'free' ? [] : variants()).filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
   };
   desk.msg = ''; say();
   tc.setPointerCapture(ev.pointerId); sfx.grab();
@@ -754,7 +793,7 @@ tc.addEventListener('pointermove', ev => {
   const alone = mode === 'free' && ev.altKey, c = alone ? null : latch(d, ...d.at), land = c || alone ? null : landing(d, ...d.at);
   d.land = land;
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
-  const rv = c ? null : d.kind === 'inside' ? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
+  const rv = c ? null : d.kind === 'inside' ? insideFold(d.from, hand) ?? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
   let bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : []; let pv = c ? c.pv : rv && !bad.length ? rv : null;
   if (!pv && land) { pv = land.pv; bad = []; }   // так, как держит рука, не согнуть, а рядом есть куда — показываем сразу его
   d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? t('Так не сложить')}</span>` : '';
@@ -1017,7 +1056,7 @@ function toShelf() {
     return endSpread();
   }
   if (!desk.n) { desk.msg = t('Сначала сложи что-нибудь'); return say(); }
-  const was = desk.st, known = FREE.find(id => shapeMatch(was, flatOf(id)) >= WIN), st = known ? posed(was, known) : was;
+  const was = desk.st, known = knownAs(was), st = known ? posed(was, known) : was;
   table.model(st, colors());
   const theirs = desk.by && shapeMatch(was, flatOf(desk.by)) >= WIN ? MODELS[desk.by] : null;   // сложил по рецепту — имя его, а чужую из Net ещё и голос вместо «Выложить»
   desk.spread = { cur: st, known, src: theirs?.src, name: theirs?.name ?? (known ? MODELS[known].name : 'Своя модель') };
@@ -1559,6 +1598,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   tickDesk(dt);
   if (onShelf()) shelf3d?.tick(dt);
+  prepare(dt);
   if (mode === 'menu') { demoTick(dt); table.render(now / 1000); }
   if (mode === 'play' || mode === 'free') { table.render(now / 1000, !desk.drag?.touch); loupe(); }   // ничего не сдвинулось — кадр тот же, не рисуем; лупе нужен свежий
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { line, bbox, stackHeight, THICK, LAYER, mesh, creaseAngles, stiff, guide, anglesAt, levels, standing, stacks, ownersIn, rim, ap, fan } from './paper.js';
 import { fromMesh, setTargets, step as simStep, resample } from './sim.js';
-import { soften, ease, tick as softTick, grab, pack } from './soft.js';
+import { soften, refine, ease, tick as softTick, grab, pack } from './soft.js';
 
 // Узор на бумаге — ровно по краям квадрата листа (лист лежит ромбом): uv = ((x+y), (y−x))·UVK, 2,5 плитки на сторону.
 export const UVK = 1.25;
@@ -404,7 +404,10 @@ export function makeTable(canvas) {
 
   // Готовая фигурка — мягкая бумага (soft.js): сама раскрывается по плану модели, а дальше её расправляет рука. Стоит она на
   // нижней точке, куда бы её ни отогнули; улеглась — не считаем.
-  function loosen(st, S = soften(st)) {
+  let made = null;   // мягкая модель, сделанная заранее (ready); годится один раз — решатель её двигает
+  const ready = (st, last) => { if (!last) refine(mesh(st)); else if (made?.st !== st) made = soften(st); };   // два кадра: сетка, потом модель
+  function loosen(st, S = made?.st === st ? made : soften(st)) {
+    made = null;
     build(st, S.m, S, P.axis, S); P.pair = [st, st]; P.shown = st; regroup(st, S.opening === 1 ? standing(st, S.m, S.x) : undefined);
   }
   // Ползунок «лист — фигурка»: сгибы идут назад по одному, как их складывали (path — состояния от листа до фигурки), и снова
@@ -897,5 +900,5 @@ export function makeTable(canvas) {
     if (!fit || standTo || box.every((v, i) => Math.abs(v - fit[i]) < 0.02)) return;
     fit = box; placeCam(true);
   }
-  return { fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, peek, reframe, relook: () => { mat.material.map = matTexture(); }, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, peek, reframe, relook: () => { mat.material.map = matTexture(); }, ready, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }
