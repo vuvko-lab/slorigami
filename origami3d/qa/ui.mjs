@@ -73,6 +73,34 @@ async function foldOn(p, id) {
   }
 }
 
+// Лист уровня i сразу лежит там, где готовая поделка попадёт в дырку. inHole складывает его там же шагами рецепта; wait — только
+// кладёт. Место ищется пробой: сложить в стороне, найти поворот и сдвиг, при которых силуэт сел, вернуть лист и сдвинуть его так же
+const HOLE = `(() => {
+  const rest = () => { let i = 0; do __tick(1000 / 60); while (++i < 400 && (ori.desk.anim || ori.desk.move)); __tick(16); }, d = ori.desk;
+  const load = i => { ori.go('play', i); document.querySelector('#choose:not([hidden]) .three button')?.click(); rest(); };
+  const put = T => { d.T = T; ori.table.place(T); }, fold = () => { for (let i = 0, f = 0; i < 60 && !d.done; i++) { const s = ori.nexts().find(s => !s.open); if (s) { f = 0; ori.doStep(s); } else if (f++ || ori.pathOf(d.id).length - 1 <= (ori.posOn(d.id) ?? 99)) { if (f > 1) { ori.undo(); rest(); } break; } else ori.doFlip(); rest(); } };   // шагов нет — рецепт ждёт переворота; не помог — сложено
+  const seat = async () => { const P = await import('./paper.js'), mid = q => [0, 1].map(i => (Math.min(...q.flat().map(v => v[i])) + Math.max(...q.flat().map(v => v[i]))) / 2), H = mid(d.hole);
+    for (const k of [0, 1, 2, 3, 4, 5, 6, 7]) { const a = d.T.a + k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a), Q = d.st.facets.map(f => f.poly.map(v => { const [x, y] = P.ap(f.m, v); return [c * x - s * y, s * x + c * y]; })), b = mid(Q), t = [H[0] - b[0], H[1] - b[1]];
+      if (P.fitted(Q.map(q => q.map(v => [v[0] + t[0], v[1] + t[1]])), d.hole)) return { x: t[0], y: t[1], a, k }; } return null; };
+  window.inHole = async (i, wait) => {
+    let a0 = 0, flip = false, T0;
+    for (let go = 0; go < 4; go++) {
+      load(i); put({ x: d.T.x - 9, y: d.T.y, a: a0 }); T0 = d.T; fold(); if (flip) { ori.doFlip(); rest(); }
+      const s = await seat(); if (!s) { if (flip) return 'не садится'; flip = true; continue; }
+      if (s.k) { const odd = (d.hist.filter(h => h[2] === 'flip').length) % 2; a0 += (odd ? -1 : 1) * s.k * Math.PI / 4; continue; }   // переворот меняет сторону поворота
+      const at = { x: T0.x + s.x - d.T.x, y: T0.y + s.y - d.T.y, a: a0 }; load(i); put(at);
+      if (wait) { ori.desk.msg = ''; ori.doFlip(); rest(); ori.undo(); rest(); return 'ok'; }   // лист лёг, стол перерисован
+      fold(); if (flip) { ori.doFlip(); rest(); }
+      return d.done ? 'ok' : 'не засчитан после ' + d.n + ' сгибов';
+    }
+    return 'место не нашлось';
+  };
+  window.undoInHole = async i => {
+    const P = await import('./paper.js'); load(i); put({ x: d.T.x - 9, y: d.T.y, a: 0 }); fold(); const s = await seat(); if (!s) return 'не садится';
+    for (const a of P.keyPoints(d.st)) for (const b of P.foldTargets(d.st, a)) { const n = P.fold(d.st, a, b, { layers: 1 }); if (!n || P.check(n).length) continue; ori.doStep({ from: a, to: b, layers: 1, say: '' }); rest(); put({ x: s.x, y: s.y, a: s.a }); ori.undo(); rest(); rest(); return d.done ? 'ok' : 'не засчитан'; }
+    return 'нечего согнуть';
+  };
+})()`;
 const PARTS = [
 ['уровни', async (open, ok) => {
 let p;
@@ -478,6 +506,48 @@ for (const touch of [false, true]) {
   ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 }
 }],
+// 28.12, отзыв на itch (ZzZetra): сложил прямо в дырке, внизу «Заполнено 100 %», а уровень не засчитан. Это уровень «Внутрь»: угол лёг
+// сверху, силуэт тот же. Объяснение висело 2,6 с под плашкой с процентами. Заодно: «Назад» и прерванный перенос над дыркой не засчитывались
+...[0, 1, 2, 3].map(q => [`сложено прямо в дырке, четверть ${q + 1}`, async (open, ok) => {
+  const p = await open(U + '#play=dog', 1280, 800); await tick(p, 10); await p.ev(HOLE);
+  const res = await p.ev(`(async () => { const { LEVELS } = await import('./models.js'), r = []; for (let i = ${q}; i < LEVELS.length; i += 4) if (ori.pathOf(LEVELS[i]).length > 1) r.push([LEVELS[i], await inHole(i)]); return r; })()`), bad = res.filter(([, v]) => v !== 'ok');
+  ok('лист лежит на месте дырки и там же складывается — засчитан на последнем сгибе', res.length > 8 && !bad.length, bad.map(v => v.join(': ')).join('; ') || `уровней ${res.length}`);
+  ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}]),
+...[false, true].map(touch => [`сложено прямо в дырке, ${touch ? 'палец' : 'мышь'}`, async (open, ok) => {
+  const p = await open(U + '#play=dog', touch ? 390 : 1280, touch ? 844 : 800); if (touch) await p.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await tick(p, 10); await p.ev(HOLE);
+  const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) }), done = () => p.ev('ori.desk.done');
+  const hand = async (s, wait = 100) => {
+    const A = await at(p, s.from), B = await at(p, s.to);
+    if (!touch) return drag(p, A, B, wait);
+    let up = 72, e = Infinity; for (let u = 0; u <= 72; u += 0.5) { const d = Math.abs(72 * Math.min(1, Math.hypot(B[0] - A[0], B[1] + u - A[1]) / 40) - u); if (d < e) { e = d; up = u; } }   // вынос точки над пальцем растёт первые 40 px: на коротком шаге он меньше
+    await T('touchStart', [A]); await tick(p, 1); for (let k = 1; k <= 12; k++) { await T('touchMove', [[A[0] + (B[0] - A[0]) * k / 12, A[1] + (B[1] + up - A[1]) * k / 12]]); await tick(p, 2); } await T('touchEnd', []); await tick(p, wait);
+  };
+  const next = () => p.ev('JSON.parse(JSON.stringify(ori.nexts()[0] ?? null))'), over = id => p.ev(`(async () => { const { LEVELS } = await import('./models.js'); return inHole(LEVELS.indexOf('${id}'), true); })()`);
+  const plate = () => p.ev("(e => (e.hidden ? '' : e.textContent.trim()))(document.querySelector('#fill'))"), says = () => p.ev("document.querySelector('#stepText').textContent + ' / ' + document.querySelector('#tip').textContent");
+  for (const id of ['corner', 'dog', 'cup']) {   // «Угол к углу» — лист заранее повёрнут на 45°
+    await over(id); let n = 0; while (!(await done()) && n++ < 8) { const s = await next(); if (!s?.from) break; await hand(s); }
+    ok(`${id}: сложен жестами прямо в дырке — засчитан`, await done());
+  }
+  await over('inside'); const S = await next();   // жест тот же, а «Внутрь» не включено: угол ложится сверху
+  await hand(S, 400); const seen = [await plate(), await says()]; await shot(p, `in-hole-wrong${touch ? '-phone' : ''}`, touch ? 390 : 1280, touch ? 844 : 800);
+  ok('«Внутрь», угол сверху: 100 % не показано, причина видна и через 7 с', !(await done()) && !/100/.test(seen[0]) && /Влезло, но угол лёг сверху.* \/ «Назад» и включи «Внутрь»/.test(seen[1]) && await p.ev("(e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)(document.querySelector('#tip'))"), seen.join(' | '));
+  await click(p, '[data-act=undo]'); await tick(p, 60); ok('«Назад» — причина убрана', !/Влезло/.test(await says()), await says());
+  await click(p, '[data-act=inside]'); await hand(S, 200); ok('«Внутрь» включено, угол ушёл между слоями — засчитан', await done());
+  for (const id of ['corner', 'dog', 'hex']) {   // лишний сгиб, перенёс в дырку, «Назад»
+    const r = await p.ev(`(async () => { const { LEVELS } = await import('./models.js'); return undoInHole(LEVELS.indexOf('${id}')); })()`);
+    ok(`${id}: лишний сгиб отменён уже в дырке — засчитан`, r === 'ok', r);
+  }
+  if (touch) {   // звонок или второй палец, когда готовый лист уже над дыркой
+    await p.ev("import('./models.js').then(({ LEVELS }) => ori.go('play', LEVELS.indexOf('half')))"); await tick(p, 10); if (await shown(p, '#choose')) await takeSheet(p); await tick(p, 90);
+    await p.ev('ori.doStep(ori.nexts()[0])'); await tick(p, 90); let c = await p.ev(PIECE); for (let i = 0; i < 8 && !c.fits; i++) { await key(p, 'q'); await tick(p, 20); c = await p.ev(PIECE); }
+    await T('touchStart', [c.at]); await tick(p, 1); for (let k = 1; k <= 12; k++) { await T('touchMove', [[c.at[0] + (c.to[0] - c.at[0]) * k / 12, c.at[1] + (c.to[1] - c.at[1]) * k / 12]]); await tick(p, 2); }
+    await p.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); await tick(p, 40);
+    ok('перенос прерван, а лист уже в дырке — засчитан', c.fits && await done());
+  }
+  ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}]),
 ['телефон, коуч, английский, «Поделиться»', async (open, ok) => {
 let p;
 // телефон: всё влезает, жест пальцем складывает

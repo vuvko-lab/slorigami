@@ -46,7 +46,7 @@ custom.forEach((d, k) => { try { register(d, `my${k + 1}`); } catch { /* уро�
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
 // T — где лежит поделка: координаты листа → стол (сдвиг x, y и поворот a). hole — дырка на столе, к листу не привязана.
-const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, target: null, by: null, armed: false, done: false, sheet: 'square', prev: null, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold' };
+const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, target: null, by: null, armed: false, done: false, sheet: 'square', prev: null, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold' };
 const busy = () => desk.anim || desk.drag || desk.move;
 const model = () => MODELS[desk.id];   // undefined — «Свободно»
 const colors = (pp = paper, axis = desk.id ? !!model()?.paper : desk.sheet !== 'square') => ({ front: pp.solid, back: pp.color, tile: pp.tile?.(), axis });
@@ -184,12 +184,12 @@ const fit = (h = 0.02) => desk.hole && coverage(polysOf(desk.st), desk.hole, h);
 const fits = (f = fit(0.01)) => !!f && fitted(polysOf(desk.st), desk.hole, f);   // точно или с допуском в несколько пикселей по контуру (paper.fitted)
 // над дыркой: штриховка там, где лист вылезает, и полоса «Заполнено N %» под доской
 function showFit() {
-  const f = desk.hole && !desk.anim && !desk.done ? fit() : null, el = $('#fill');
+  const f = desk.hole && !desk.anim && !desk.done ? fit() : null, el = $('#fill'), ok = !!f?.inter && f.fill > 0.9 && fits();   // точная мерка — та же, что в rest: по грубой сетке 100 % выходило и там, где уровень не засчитан
   table.over(f?.inter && f.over > 0.003 ? polysOf(desk.st) : null, desk.hole);
-  el.hidden = !f?.inter;
-  if (!f?.inter) return;
+  el.hidden = !f?.inter || (ok && !cooked());   // влезло, но сложено не так — процентов не показываем, почему — сказано в плашке сверху (say)
+  if (el.hidden) return;
   placeFill();   // тут, а не при раскладке: там камера ещё влетает, и плашка вставала поверх названия или за экран
-  const ok = fits(f), pct = ok ? 100 : Math.min(99, Math.floor(f.fill * 100));   // 100 % — только когда засчитается
+  const pct = ok ? 100 : Math.min(99, Math.floor(f.fill * 100));   // 100 % — только когда засчитается
   el.querySelector('i').style.width = pct + '%'; el.querySelector('span').textContent = t('Заполнено {0} %', pct);
   el.classList.toggle('ok', ok);
 }
@@ -198,11 +198,17 @@ function placeFill() {
   const b = boxOf(desk.hole), [x, y] = table.toScreen([(b[0] + b[2]) / 2, b[1] - BOARD], true), r = $('#stage').getBoundingClientRect();
   Object.assign($('#fill').style, { left: `${Math.max(93, Math.min(r.width - 93, x - r.left))}px`, top: `${Math.min(r.height - 38, y - r.top + 4)}px` });   // 93 и 38 — половина ширины и высота плашки
 }
-// Поделка в покое (сгиб лёг, перенесли, повернули): легла в дырку — уровень пройден.
+// Влезть мало, если силуэт от приёма не меняется (exact): лист должен дойти по рецепту до конца
+function cooked(m = model()) {
+  const tr = m.exact && track(desk.id);   // не t: она здесь — перевод
+  return !m.exact || (!!tr && !tr.via && tr.i >= m.steps.filter(s => !s.open).length);
+}
+// Поделка в покое (сгиб лёг или отменён, перенесли, повернули): легла в дырку — уровень пройден.
 function rest() {
   const m = model();
+  desk.wrong = '';
   if (m && !desk.done) {
-    const f = fit(0.01), tr = m.exact && track(desk.id);   // не t: она здесь — перевод
+    const f = fit(0.01);
     if (f && f.inter && !fits(f)) {   // сложено верно, а легло чуть мимо — доезжает само
       const s = magnet(desk.T, PX.settle), T0 = desk.T, T1 = s && { ...T0, x: T0.x + s[0], y: T0.y + s[1] };
       if (s && Math.hypot(...s) > 1e-6 && fitted(polysOf(desk.st, T1), desk.hole)) {
@@ -211,8 +217,8 @@ function rest() {
         return;
       }
     }
-    if (fits(f) && (!m.exact || (tr && !tr.via && tr.i >= m.steps.filter(s => !s.open).length))) return finishLevel(f);
-    if (fits(f)) desk.msg = `<span class="bad">${t(m.stage ? 'Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)' : 'Влезло, но сложено ещё не до конца')}</span>`;
+    if (fits(f) && cooked(m)) return finishLevel(f);
+    if (fits(f)) desk.wrong = desk.msg = `<span class="bad">${t(m.stage && !track(desk.id) ? 'Влезло, но угол лёг сверху, а не внутрь: «Назад» и включи «Внутрь» (I)' : 'Влезло, но сложено ещё не до конца')}</span>`;
   }
   redraw();
 }
@@ -314,6 +320,7 @@ function say() {
   document.body.classList.toggle('spreading', !!desk.spread); $('#dock [data-act=toShelf]').classList.toggle('primary', desk.n > 0 && !desk.spread);
   if (desk.spread) { $('#stepText').textContent = t('Расправь фигурку руками'); $('#tip').textContent = t(desk.spread.flat ? 'Ползунок вправо до конца — снова фигурка' : 'Тяни за бумагу, фон — покрутить · «На полку» — поставить · «Назад» — складывать дальше'); }
   else $('#tip').textContent = desk.done && table.soft ? t('Потяни за бумагу, чтобы расправить') : h || desk.done || desk.co ? '' : t(m ? (desk.n ? (keyed() ? 'Тяни за середину листа — едет. Q, E — повернуть, F — перевернуть' : 'Тяни за середину листа — едет. Повернуть и перевернуть — кнопками внизу') : m.tip || 'Не знаешь как — включи подсказку') : keyed() ? 'Пустой стол — покрутить, колесо — ближе' : 'Двумя пальцами — покрутить и приблизить');
+  if (desk.wrong && !h && !desk.done) { const e = document.createElement('i'); e.innerHTML = desk.wrong; [$('#stepText').textContent, $('#tip').textContent = ''] = e.textContent.split(/[:：。] ?(?=.)/); }   // влезло, но не засчитано — почему, видно, пока так лежит, а не 2,6 с в подсказке
   $('#tip').textContent = bare($('#tip').textContent); fitHint();
   const k = m ? par(m) : 0;
   $('#tokens').innerHTML = Array.from({ length: m ? k + 1 : 0 }, (_, i) => `<i class="${i < desk.n ? 'on' : ''}${i >= k ? ' over' : ''}"></i>`).join('');
@@ -366,8 +373,9 @@ function coach(force = false) {
   if (!v) return null;
   if (v.f || v.k) return { btn: v.f ? 'flip' : v.k > 0 ? 'left' : 'right' };
   // уже как надо: стрелка от середины поделки к середине дырки, в координатах листа — так её рисует table.hint
-  const b = boxOf(desk.hole), l = boxOf(polysOf(desk.st, { x: 0, y: 0, a: 0 })), T = desk.T, c = Math.cos(T.a), sn = Math.sin(T.a), w = [(b[0] + b[2]) / 2 - T.x, (b[1] + b[3]) / 2 - T.y];
-  return { move: true, s: { from: [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2], to: [c * w[0] + sn * w[1], c * w[1] - sn * w[0]], open: true } };
+  const b = boxOf(desk.hole), l = boxOf(polysOf(desk.st, { x: 0, y: 0, a: 0 })), T = desk.T, c = Math.cos(T.a), sn = Math.sin(T.a), w = [(b[0] + b[2]) / 2 - T.x, (b[1] + b[3]) / 2 - T.y], to = [c * w[0] + sn * w[1], c * w[1] - sn * w[0]];
+  if (Math.hypot(to[0] - (l[0] + l[2]) / 2, to[1] - (l[1] + l[3]) / 2) < 1e-6) return null;   // уже на месте: стрелки нулевой длины не бывает
+  return { move: true, s: { from: [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2], to, open: true } };
 }
 // Как повернуть (k раз по 45°, плюс — Q) и перевернуть ли поделку, чтобы она легла в дырку; null — никак. Помнит лист.
 function orient() {
@@ -407,7 +415,7 @@ function ghostOf(st, s) {
 const blank = shape => sheet(piecesOf({ sheet: shape }));
 function start(id, intro = false) {   // id — модель уровня, null — «Свободно»; intro — камера влетает (вошёл в уровень сам)
   const st = id ? pathOf(id)[0] : blank(desk.sheet);   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null, prev: null, rec: null });
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null, prev: null, rec: null });
   markKind(); $('#foldBtn').hidden = true;
   layout(intro); showDesk();
 }
@@ -509,7 +517,7 @@ function undo() {
   if (busy() || desk.done || !desk.hist.length) return;
   if (desk.hist.at(-1)[2] === 'flip') { const h = desk.hist.pop(); desk.n = h[1]; return flipPiece(h); }
   const was = desk.st; [desk.st, desk.n] = desk.hist.pop();
-  desk.msg = ''; say(); table.face(null); animate(desk.st, was, 1, 0, 0.3, redraw);
+  desk.msg = desk.wrong = ''; say(); table.face(null); animate(desk.st, was, 1, 0, 0.3, rest);   // rest: лишний сгиб убрали, а поделка уже в дырке — засчитать
 }
 function toggleHint() {
   if (busy() || desk.done) return;
@@ -706,7 +714,7 @@ $('#stage').addEventListener('pointerdown', ev => { if (ev.target !== tc || !ev.
 // второй палец или прерванный жест: сгиб отменяется, лист лежит как лежал
 // отпустил — фигурка так и стоит; на уровне она уже на полке, поза уходит в её запись
 function letGo() { table.drop(); if (desk.rec) keepPose(desk.rec, table.packed()); }
-function dropDrag() { if (desk.drag?.soft) { desk.drag = null; return letGo(); } if (desk.drag) { desk.drag = desk.preview = null; table.marker(null); table.model(desk.st, colors()); redraw(); } }
+function dropDrag() { if (desk.drag?.soft) { desk.drag = null; return letGo(); } if (desk.drag) { const { move } = desk.drag; desk.drag = desk.preview = null; table.marker(null); if (move) return rest(); table.model(desk.st, colors()); redraw(); } }   // перенос прервали — лист остался, где был
 tc.addEventListener('pointercancel', dropDrag);
 tc.addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) return dropDrag();
