@@ -1,2 +1,15 @@
 node_modules/
 .DS_Store
+# локальное: видео, скриншоты тестеров, PDF Brother (не публиковать)
+*.mp4
+qa/shots/
+ref/brother-crane.pdf
+page/slorigami.zip
+dist/
+.env
+page/img/pdf-*.png
+page/img/p-*.png
+page/img/f-*.png
+!page/img/f-crane.png
+# прежняя папка игры: у кого в ней остались свои файлы, случайно не попадут в коммит
+origami3d/

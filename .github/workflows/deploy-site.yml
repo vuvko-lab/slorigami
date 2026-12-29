@@ -36,21 +36,18 @@ jobs:
       SITE: ${{ secrets.SITE_SSH }}
       GALLERY: ${{ contains(inputs.what, 'gallery') }}
       PAGE: ${{ contains(inputs.what, 'page') }}
-    defaults:
-      run:
-        working-directory: origami3d
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-go@v6
         if: env.GALLERY == 'true'
         with:
-          go-version-file: origami3d/server/go.mod
+          go-version-file: server/go.mod
           cache: false
 
       - name: Test and build the gallery
         if: env.GALLERY == 'true'
-        working-directory: origami3d/server
+        working-directory: server
         run: |
           go vet ./...
           go test ./...

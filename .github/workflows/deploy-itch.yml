@@ -1,4 +1,4 @@
-# Slorigami (origami3d/) -> itch.io.
+# Slorigami -> itch.io.
 # Runs when a push to main contains a commit whose message starts with [DEPLOY]; the head of the push is what ships.
 # Can also be started by hand from the Actions tab ("dry run" builds and lists the files without uploading).
 #
@@ -41,7 +41,6 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Test the engine and level sharing
-        working-directory: origami3d
         run: node --test game.test.js share.test.js
 
       - name: Build
@@ -49,7 +48,7 @@ jobs:
           GALLERY_URL: ${{ vars.GALLERY_URL || secrets.GALLERY_URL }}
         run: |
           echo "VERSION=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
-          sh origami3d/build.sh dist
+          sh build.sh dist
 
       - name: Get butler
         run: |
@@ -63,13 +62,13 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           butler="$RUNNER_TEMP/butler/butler"
-          rm -f origami3d/dist/.little-folds-build
+          rm -f dist/.little-folds-build
           if [ "$DRY_RUN" = "true" ]; then
-            "$butler" push --dry-run origami3d/dist "$TARGET"
+            "$butler" push --dry-run dist "$TARGET"
             exit 0
           fi
           if [ -z "$BUTLER_API_KEY" ]; then
             echo "::error::Add the BUTLER_API_KEY repository secret (itch.io > Settings > API keys)."
             exit 1
           fi
-          "$butler" push origami3d/dist "$TARGET" --userversion "$VERSION" --if-changed
+          "$butler" push dist "$TARGET" --userversion "$VERSION" --if-changed
