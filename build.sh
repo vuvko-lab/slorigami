@@ -15,8 +15,6 @@ sed "s#from './paper.js'#from './paper.js?v=$V'#" points.js > "$D/points.js"
 grep -q "points.js?v=$V" "$D/main.js" && grep -q "paper.js?v=$V" "$D/points.js"
 # адрес галереи — снаружи (GALLERY_URL=https://…/), в репозитории его нет
 if [ -n "$G" ]; then sed "s#__GALLERY_URL__#${G%/}/#" net.js > "$D/net.js"; else echo "GALLERY_URL не задан: в сборке для itch не будет галереи" >&2; fi
-# прототип ещё не вышел: в комментариях сборки его имени быть не должно
-for f in "$D"/*.js "$D/index.html"; do sed 's/«Fold to fit»/прототип/g; s/Fold to fit/прототип/g' "$f" > "$D/tmp"; mv "$D/tmp" "$f"; done
 # всё, что импортируется, есть в сборке
 for m in $(sed -n "s/.*from '\.\/\([^'?]*\)[^']*'.*/\1/p" "$D"/*.js | sort -u); do [ -f "$D/$m" ] || { echo "Нет модуля $m" >&2; exit 1; }; done
 echo "$V $(du -sh "$D" | cut -f1) $D"

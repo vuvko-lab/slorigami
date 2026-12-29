@@ -1,4 +1,4 @@
-// Вид игры: smooth — гладкий, как у «Fold to fit» (фон в полном разрешении, кнопки с загнутыми уголками, шрифт на выбор),
+// Вид игры: smooth — гладкий, как у прототипа (фон в полном разрешении, кнопки с загнутыми уголками, шрифт на выбор),
 // pixel — прежний пиксельный, со своим Tiny5. data-look ставит строчка в <head> index.html: до первой отрисовки.
 const root = globalThis.document?.documentElement;
 const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -89,7 +89,7 @@ export function hang(panel, from, back = false, done = () => {}) {
 }
 export const settle = pop => running.get(pop)?.();   // оборвать на полпути
 
-// Шрифты гладкого вида — те же пять, что в «Fold to fit». Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito
+// Шрифты гладкого вида — те же пять, что в прототипе. Кириллица есть у Nunito и Pixelify Sans; у остальных русские слова берут Nunito
 export const FONTS = [
   { id: 'chakra', name: 'Chakra Petch' },   // первый — по умолчанию; он и Nunito уже подключены в index.html
   { id: 'fredoka', name: 'Fredoka', q: 'Fredoka:wght@400;700' },

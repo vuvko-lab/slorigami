@@ -1,4 +1,4 @@
-// «Настройки» на титуле и в уровне: вид, шрифт, язык, звук, управление и «Об игре» — в одной карточке, как в «Fold to fit».
+// «Настройки» на титуле и в уровне: вид, шрифт, язык, звук, управление и «Об игре» — в одной карточке, как в прототипе.
 // Всё меняется на ходу. relook, relang — перерисовать стол и надписи (main.js). → { open, refresh }
 import { replay, smooth, setLook, FONTS, font, familyOf, loadFont, setFont } from './look.js';
 import { t, lang, setLang } from './i18n.js';

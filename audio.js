@@ -48,7 +48,7 @@ function noise(d, freq, q, gain, at = 0) {
   f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * 0.6, t + d);
   src.connect(f).connect(env(c, gain, t, d)); src.start(t, Math.random() * 0.5, d);
 }
-// звуки — как у Андрея (js/audio.js его «Fold to fit», 22.12 Кирилл: «порежем звуки»): лист — «вжух», шум через полосовой
+// звуки — как в прототипе Андрея (22.12 Кирилл: «порежем звуки»): лист — «вжух», шум через полосовой
 // фильтр, частота взлетает и опадает; остальное — мягкие синус и треугольник вместо квадратной волны
 function swish(d, from, to, gain) {
   const c = ac(); if (!c) return;
