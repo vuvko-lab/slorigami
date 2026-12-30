@@ -65,12 +65,12 @@ function props() {
   const add = (geo, color, [x, y, z], [rx, ry, rz] = [Math.PI / 2, 0, 0], to = g) => {
     const m = new THREE.Mesh(geo, M(color)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; to.add(m); return m;
   };
-  // карандаши: шестигранник, деревянный конус и грифель
+  // карандаши: шестигранник и заточка — один конус, разрезанный на дерево и грифель: у грифеля та же толщина и тот же наклон граней
   [[-2.5, -0.6, 0.3, '#e9b949'], [-2.18, -0.72, 0.15, '#569082']].forEach(([x, y, a, col]) => {   // рядом, не друг в друге
     const p = new THREE.Group(); p.position.set(x, y, 0.043); p.rotation.z = a; g.add(p);   // лежит на грани, а не на ребре
     add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), col, [0, 0, 0], [0, Math.PI / 6, 0], p);
-    add(new THREE.ConeGeometry(0.05, 0.16, 6), '#e8c9a0', [0, 0.63, 0], [0, Math.PI / 6, 0], p);
-    add(new THREE.ConeGeometry(0.018, 0.06, 6), '#331541', [0, 0.72, 0], [0, Math.PI / 6, 0], p);
+    add(new THREE.CylinderGeometry(0.018, 0.05, 0.128, 6), '#e8c9a0', [0, 0.614, 0], [0, Math.PI / 6, 0], p);
+    add(new THREE.ConeGeometry(0.018, 0.072, 6), '#331541', [0, 0.714, 0], [0, Math.PI / 6, 0], p);
     add(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 6), '#cd7a87', [0, -0.6, 0], [0, Math.PI / 6, 0], p);
   });
   // стопка бумаги для следующих фигурок
@@ -243,10 +243,17 @@ export function makeTable(canvas) {
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
   sun.position.set(-2, -3, 6); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 15 });   // поле с доской шире листа
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.006;   // грани почти вдоль света (башня, самоцвет) рябили полосами собственной тени
   scene.add(sun);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 1 }));
-  mat.position.z = -0.05; mat.receiveShadow = true; scene.add(mat);
+  mat.material.onBeforeCompile = sh => {   // вдали стол уходит в темноту фона: край не виден ни с высоты, ни когда камеру опустили к столу
+    sh.uniforms.dark = { value: scene.background.clone() };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 onMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nonMat = position.xy;')
+      .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '0.0'));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 onMat; uniform vec3 dark;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, dark, smoothstep(8.0, 26.0, length(onMat)));')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('directionalLightShadow.shadowBias', '0.0004'));   // стол сам тени не отбрасывает: отступ, нужный бумаге от ряби, ему лишний — от него между вещью и её тенью светилась щель
+  };
+  mat.position.z = -0.02; mat.receiveShadow = true; scene.add(mat);
   const stuff = props(); stuff.position.z = mat.position.z; scene.add(stuff);   // вещи стоят на столе, а он ниже нуля: на нуле — лист
 
   const retro = makeRetro(renderer), draw = shade => retro.draw({ scene, camera, back: [mat, stuff], top: [hintG, spot, dot, ghostM, dotsG, board, overM], paper, mats, shade });   // доска с дыркой — в полном разрешении
@@ -561,13 +568,24 @@ export function makeTable(canvas) {
 
   // Листы, разбросанные по столу вокруг рабочего («Свободно»): часть ретро-фона, как чашка. list — [{ st, colors, at: [x, y, угол] }]
   const looseG = new THREE.Group(); stuff.add(looseG);
+  // Выпуклый лист с тонкой тёмной каймой: розовая бумага сливалась со столом. Кайма — полоски того же листа, а не плоскость поверх: мерцать нечему
+  function rimmed(poly, w = 0.016) {
+    const n = poly.length, turn = Math.sign(poly.reduce((s, [x, y], k) => { const [u, v] = poly[(k + 1) % n]; return s + x * v - u * y; }, 0)), P = turn < 0 ? [...poly].reverse() : poly;   // против часовой: лицом вверх
+    const dir = P.map(([x, y], k) => { const [u, v] = P[(k + 1) % n], l = Math.hypot(u - x, v - y); return [(u - x) / l, (v - y) / l]; });
+    const In = P.map(([x, y], k) => { const a = dir[(k + n - 1) % n], b = dir[k], q = w / (1 + a[0] * b[0] + a[1] * b[1]); return [x - (a[1] + b[1]) * q, y + (a[0] + b[0]) * q]; });
+    const pos = [], col = [], tri = (c, ...ps) => ps.forEach(([x, y]) => { pos.push(x, y, 0); col.push(...c); });
+    P.forEach((a, k) => { const j = (k + 1) % n; tri([0.3, 0.16, 0.26], a, P[j], In[j]); tri([0.3, 0.16, 0.26], a, In[j], In[k]); if (k > 0 && k < n - 1) tri([1, 1, 1], In[0], In[k], In[j]); });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals(); return geo;
+  }
   function scatter(list) {
     for (const o of looseG.children) { o.geometry.dispose(); o.material.dispose(); }
     looseG.clear();
     list?.forEach(({ st, colors, at }, i) => {
-      const f = st.facets[0], geo = new THREE.ShapeGeometry(new THREE.Shape(f.poly.map(p => new THREE.Vector2(...p)))), uv = geo.getAttribute('uv');
-      f.poly.forEach(([x, y], k) => uv.setXY(k, ...(colors.axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK])));
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(colors.tile ? { map: texOf(colors.tile), roughness: 0.92 } : { color: colors.back, roughness: 0.92 }));
+      const geo = rimmed(st.facets[0].poly), p = geo.getAttribute('position'), uv = [];
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k); uv.push(...(colors.axis ? [x * UVK, y * UVK] : [(x + y) * UVK, (y - x) * UVK])); }
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...(colors.tile ? { map: texOf(colors.tile) } : { color: colors.back }) }));
       m.position.set(at[0], at[1], 0.004 + i * 0.002); m.rotation.z = at[2]; m.receiveShadow = m.castShadow = true; m.userData.loose = i; looseG.add(m);
     });
   }

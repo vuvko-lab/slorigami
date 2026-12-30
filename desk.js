@@ -11,14 +11,14 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 function build(tris, lines, papers) {
   const g = new THREE.Group();
   papers.forEach((pp, c) => {
-    const T = tris.filter(t => t.c === c), geo = new THREE.BufferGeometry(), tile = pp.tile?.();
-    if (!T.length) return;
+    const T = tris.filter(t => t.c === c).flatMap(t => [t, { p: [...t.p].reverse(), uv: [...t.uv].reverse() }]), geo = new THREE.BufferGeometry(), tile = pp.tile?.();
+    if (!T.length) return;   // у каждой грани есть изнанка со своей нормалью: у DoubleSide нормаль одна, и внутри башни тень ложилась не туда
     geo.setAttribute('position', new THREE.Float32BufferAttribute(T.flatMap(t => t.p.flat()), 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(T.flatMap(t => t.uv.flat()), 2));
     geo.computeVertexNormals();
     let map = null;
     if (tile) { map = new THREE.CanvasTexture(tile); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.repeat.set(0.7, 0.7 * tile.width / tile.height); }
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : pp.color, map, roughness: 0.9, side: THREE.DoubleSide, flatShading: true }));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : pp.color, map, roughness: 0.9, flatShading: true }));
     m.castShadow = m.receiveShadow = true; g.add(m);
   });
   const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(lines.flat(2), 3));
@@ -43,7 +43,7 @@ function sonobe(V, F, R, papers) {
     const top = m.map((v, i) => v + n[i] * h);
     P.forEach((a, i) => {
       const b = P[(i + 1) % 3], c = col[sides[k][i]], u = e / 2;
-      tris.push({ p: [a, b, top], uv: [[0, 0], [2 * u, 0], [u, u]], c });
+      tris.push({ p: [a, b, top], uv: f[i] < f[(i + 1) % 3] ? [[0, 0], [2 * u, 0], [u, u]] : [[2 * u, 0], [0, 0], [u, -u]], c });   // соседняя половина модуля — по другую сторону общего ребра того же листа: рисунок через сгиб идёт дальше
       lines.push([a, top], [a, b], [top, mix(a, b)]);   // рёбра, перегиб модуля и щель кармана, куда входит соседний
     });
   });

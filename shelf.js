@@ -119,7 +119,7 @@ export function makeShelf(canvas, { figure, name, pick, pad, grabbed, posed }) {
       const c = document.createElement('canvas'), g = c.getContext('2d'), F = `${WEIGHT()}${smooth ? 36 : 44}px ${TITLE()}`; g.font = F;
       let s = text; while (g.measureText(s).width > 330 && s.length > 2) s = s.slice(0, -2).trimEnd() + '…';
       c.width = Math.ceil(g.measureText(s).width) + 28; c.height = 52;
-      g.fillStyle = '#ffeedd'; g.fillRect(0, 0, c.width, 52); g.fillStyle = '#d9b9a6'; g.fillRect(0, 46, c.width, 6); g.fillStyle = '#100b27'; g.font = F; g.textBaseline = 'middle'; g.fillText(s, 14, 24);
+      g.fillStyle = '#ffeedd'; g.fillRect(0, 0, c.width, 52); g.fillStyle = '#d9b9a6'; g.fillRect(0, 46, c.width, 6); g.fillStyle = '#100b27'; g.font = F; g.textBaseline = 'middle'; g.fillText(s, 14, smooth ? 24 : 26);   /* у Tiny5 надстрочные знаки упирались в край */
       const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
       plates.set(key, [new THREE.MeshBasicMaterial({ map: tx }), c.width / 52]);
     }

@@ -213,7 +213,7 @@
     #dock { grid-area: 3 / 2; gap: 5px; } #dock .btn { flex: 0 0 calc(25% - 5px); min-width: 0; height: 38px; padding: 0 2px; flex-direction: column; gap: 1px; font-size: 10px; letter-spacing: 0; } #dock .btn svg { width: 18px; height: 18px; }
     #menu .title { padding-top: 14px; } #menu h1 { font-size: clamp(42px, 7.6vw, 60px); } #menu nav { display: flex; flex-wrap: nowrap; } #menu nav .btn { min-width: 0; padding: 0 clamp(8px, 1.9vw, 18px); font-size: clamp(14px, 2.4vw, 20px); }
     #hud { margin-inline: 0; }
-    #app:has(#win:not([hidden])) #hud, body:has(#win:not([hidden])) #corner { display: none; } #win { inset: auto var(--sr) 8px auto; width: 256px; padding: 0; }
+    #app:has(#win:not([hidden])) :is(#hud, #goal), body:has(#win:not([hidden])) #corner { display: none; } #win { inset: auto var(--sr) 8px auto; width: 256px; padding: 0; }
   }
   #settings { position: fixed; z-index: 40; } #settings .card2 { position: relative; text-align: left; display: flex; flex-direction: column; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); } #settings h2 { padding-right: 40px; }
   #setMain, #about, #keys { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; overflow-y: auto; min-height: 0; padding: 4px; margin: 0 -4px; } #about { gap: 4px; }   /* не flex: после «К настройкам» айфон ставит кнопки не там, где потом ловит нажатие */
@@ -276,9 +276,10 @@
     background: linear-gradient(90deg, rgba(16, 11, 39, .4), transparent 16%, transparent 90%, rgba(255, 221, 203, .28)), repeating-linear-gradient(45deg, rgba(243, 181, 168, .3) 0 1.5px, transparent 1.5px 28.28px), repeating-linear-gradient(-45deg, rgba(243, 181, 168, .3) 0 1.5px, transparent 1.5px 28.28px), var(--grape); }   /* сетка сгибов на изнанке сжимается при перевороте: видно, что полоса поворачивается */
   @keyframes dimIn { from { background-color: transparent; } }
   :root[data-look=smooth] #bubble { background: linear-gradient(to bottom right, transparent 50%, var(--peach) 50%) 0 0 / var(--c) var(--c) no-repeat, linear-gradient(to top left, transparent 50%, var(--peach) 50%) 100% 100% / var(--c) var(--c) no-repeat, var(--cream); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
-  @media (max-width: 760px) { #shelfCard .row { flex-wrap: nowrap; gap: 6px; } #shelf #shelfCard .row button { padding: 0 9px; min-width: 40px; font-size: clamp(12px, 3.7vw, 15px); white-space: nowrap; } }
+  @media (max-width: 760px) { #shelfCard .row { flex-wrap: wrap; justify-content: center; gap: 6px; } #shelf #shelfCard .row button { padding: 0 9px; min-width: 40px; font-size: clamp(12px, 3.7vw, 15px); white-space: nowrap; } }
   :root[data-look=smooth] .lv span { font-size: 16px; } :root[lang=ja][data-look] .lv span { font-size: 13px; letter-spacing: 0; } @media (max-height: 480px), (max-width: 760px) { :root[data-look=smooth] .lv span { font-size: 14.5px; } } :root[data-look=smooth] #hud b { font-size: 20px; }
-  :root[data-look=smooth][lang=ru] .lv { grid-template-columns: 44px 1fr; column-gap: 8px; padding: 8px; } :root[lang=ru] .lv canvas { width: 44px; height: 44px; } :root[data-look=smooth][lang=ru] .lv span { font-size: 13.5px; }   /* «Истребитель» */
+  :root[lang=ru][data-look] .lv { grid-template-columns: 44px 1fr; column-gap: 8px; padding: 8px; } :root[lang=ru] .lv span { font-size: 15px; } :root[lang=ru] .lv canvas { width: 44px; height: 44px; } :root[data-look=smooth][lang=ru] .lv span { font-size: 13.5px; }   /* «Истребитель» */
+  @media (max-width: 380px) { :root[data-look=smooth] #hud b { font-size: 17px; } }   /* «Esquina con esquina» */
   :root[data-look=smooth] .overlay h1 { font-family: var(--title); font-weight: 700 !important; letter-spacing: -.01em; }
   :root[data-look=smooth] #menu h1 { font-size: clamp(48px, 9.5vw, 96px); animation: none; }
   :root[data-look=smooth] #shelf h1 { font-size: 36px; }
