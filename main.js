@@ -580,9 +580,12 @@ function showWays(d, from, to, pv, x, y) {
 function keepWays(from, to, way, pv) {
   if ($('#ways').hidden) return;
   const P = polysOf(pv).flat().map(p => table.toScreen(p, true)), s = $('#stage').getBoundingClientRect(), xs = P.map(p => p[0]), ys = P.map(p => p[1]), el = $('#ways'), w = el.offsetWidth, h = el.offsetHeight;
-  const right = Math.max(...xs) + 20, left = Math.min(...xs) - 20 - w, below = Math.max(...ys) + 16;
-  const spot = right + w < s.right ? [right, (Math.min(...ys) + Math.max(...ys) - h) / 2] : left > s.left ? [left, (Math.min(...ys) + Math.max(...ys) - h) / 2] : [(s.left + s.right - w) / 2, below + h < s.bottom ? below : s.bottom - h - 6];
-  el.classList.add('rest'); el.classList.remove('touch'); el.style.left = `${spot[0]}px`; el.style.top = `${Math.max(s.top + 6, Math.min(s.bottom - h - 6, spot[1]))}px`;
+  // место сбоку от поделки, снизу, сверху или в углу — первое, где картинки не закрывают ни одной точки, за которую берутся
+  const cy = (Math.min(...ys) + Math.max(...ys) - h) / 2, cx = (Math.min(...xs) + Math.max(...xs) - w) / 2, L = s.left + 6, R = s.right - w - 6, U = s.top + 6, D = s.bottom - h - 6, in1 = (v, a, b) => Math.max(a, Math.min(b, v));
+  const keys = keyPoints(pv).map(q => table.toScreen(q)), free = ([x, y]) => !keys.some(([a, b]) => a > x - 24 && a < x + w + 24 && b > y - 24 && b < y + h + 24);
+  const spot = [[Math.max(...xs) + 20, cy], [Math.min(...xs) - 20 - w, cy], [cx, Math.max(...ys) + 26], [cx, Math.min(...ys) - 26 - h], [L, U], [R, U], [L, D], [R, D]].map(([x, y]) => [in1(x, L, R), in1(y, U, D)]).find(free);
+  if (!spot) return hideWays();
+  el.classList.add('rest'); el.classList.remove('touch'); el.style.left = `${spot[0]}px`; el.style.top = `${spot[1]}px`;
   alt = { from, to, way, base: desk.hist.length, until: performance.now() + 7000 };
 }
 function choose(way) {
