@@ -110,7 +110,7 @@
   #ways button { pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 60px; padding: 3px 5px 5px; border: 0; border-radius: 10px; background: var(--cream); color: var(--night); font: 600 12px/1.1 inherit; font-family: inherit; opacity: .92; cursor: pointer; box-shadow: 0 2px 8px rgba(51, 21, 65, .3); }
   #ways button.on { box-shadow: 0 0 0 3px var(--wine), 0 2px 8px rgba(51, 21, 65, .3); opacity: 1; } #ways button.pulse { animation: pulse 1s ease-in-out infinite; }
   #ways canvas { width: 52px; height: 52px; } #ways svg { width: 30px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-  #ways small { font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 8px; background: var(--night); color: var(--cream); opacity: .85; }
+  #ways small { align-self: center; font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 8px; background: var(--night); color: var(--cream); opacity: .85; }
   @media (max-width: 760px), (max-height: 480px) { #ways { gap: 4px; } #ways button { min-width: 50px; padding: 2px 4px 4px; font-size: 11px; } #ways canvas { width: 42px; height: 42px; } #ways svg { width: 26px; height: 42px; } }
   #foldBtn { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); }   /* над тостом с подсказкой */   /* подсказка: нужная кнопка */
   @keyframes pulse { 50% { background: var(--mint); color: var(--night); box-shadow: 0 0 0 4px rgba(134, 193, 163, .45); } }
