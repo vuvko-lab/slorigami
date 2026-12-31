@@ -45,6 +45,8 @@ npm run build      # the files for itch.io, in dist/
 | `page/` | Text and pictures of the itch.io page |
 | `qa/` | Browser checks, and scripts that prepare `poses.js`, `graphs.js` and `softcore.js` |
 
+Have an origami instruction you'd like in the game? Give [docs/import-origami.md](docs/import-origami.md) and the instruction to an AI agent. It returns a code for your shelf.
+
 Detailed development notes, in Russian: [docs/notes.md](docs/notes.md).
 
 ## Deploying
