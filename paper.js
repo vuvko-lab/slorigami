@@ -337,7 +337,7 @@ export function flip(st) {
 // Шаг рецепта: переворот, простой сгиб или составной (расплющивание, лепесток) — несколько сгибов разом.
 export function step(st, s) {
   if (s.flip) return flip(st);
-  if (s.op) return (s.op === 'petal' ? petalAt : squashAt)(st, s.from)?.next ?? null;   // «Раскрыть»: шаг считается по бумаге
+  if (s.op) return opening(st, s)?.next ?? null;   // «Раскрыть»: шаг считается по бумаге
   if (s.open) {   // поза: крылья расправляют, новых складок нет
     return s.puff ? puff({ facets: st.facets, folds: st.folds }, s.puff) : { facets: st.facets, folds: st.folds, soft: s.open.map((k, i) => [st.folds.length + k, Array.isArray(s.angle) ? s.angle[i] : s.angle]) };   // раскрывает мягкая бумага (soft.js): сгибы — до угла, один на все или свой каждому
   }
@@ -712,6 +712,17 @@ export function centres(st) {
   const c = [X / S, Y / S];
   return st.facets.filter(f => covers({ poly: f.poly, m: SYM[0] }, c)).map(f => ap(f.m, c));
 }
+// Середина сложенного: центр площади его выпуклой оболочки. centres — середина самого листа, у сложенного она на краю.
+export function middle(st) {
+  const P = hull(st.facets.flatMap(f => f.poly.map(p => ap(f.m, p)))); let S = 0, X = 0, Y = 0;
+  P.forEach((p, i) => { const q = P[(i + 1) % P.length], w = p[0] * q[1] - q[0] * p[1]; S += w; X += w * (p[0] + q[0]) / 3; Y += w * (p[1] + q[1]) / 3; });
+  return S ? [X / S, Y / S] : null;
+}
+function hull(points) {
+  const pts = [...new Map(points.map(p => [p.map(v => Math.round(v * 1e3)).join(), p])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = l => { const h = []; for (const p of l) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) < 1e-6) h.pop(); h.push(p); } return h.slice(0, -1); };
+  return [...half(pts), ...half([...pts].reverse())];
+}
 // Магниты сгиба: куда может лечь взятая точка from. Углы и середины рёбер; отражения from в прямых через два угла
 // (сгиб по линии между точками, в том числе по старой складке); точки рёбер, куда from кладёт сгиб через угол
 // (край к линии). Точки на самом from — не сгиб.
@@ -721,11 +732,24 @@ export function foldTargets(st, from) {
   const V = [...new Map(segs.map(([a]) => [a.map(v => Math.round(v * 1e4)).join(), a])).values()];
   for (const [a, b] of segs) { add(a); add([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
   for (const c of centres(st)) add(c);
+  const mid = middle(st); if (mid) add(mid);
+  // взяли за край силуэта, хоть в середине, хоть где: он ложится вдоль себя на каждую точку листа — на среднюю линию, на
+  // дальний край, на старую складку (дверцы домика: край к середине сложенного листа, Андрей, 31.12)
+  for (const [a, b] of V.length <= 40 ? rim(st.facets.map(f => f.poly.map(x => ap(f.m, x)))) : []) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(a[1] - b[1]) / L, (b[0] - a[0]) / L], k = (from[0] - a[0]) * n[0] + (from[1] - a[1]) * n[1];
+    if (L < 0.05 || Math.abs(k) > 1e-4 || Math.hypot(from[0] - a[0], from[1] - a[1]) > L + 1e-4 || Math.hypot(from[0] - b[0], from[1] - b[1]) > L + 1e-4) continue;
+    for (const [p, q] of segs) for (const v of [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]]) { const h = (v[0] - from[0]) * n[0] + (v[1] - from[1]) * n[1]; add([from[0] + n[0] * h, from[1] + n[1] * h]); }
+  }
   for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
     const a = V[i], d = [V[j][0] - a[0], V[j][1] - a[1]], L = Math.hypot(d[0], d[1]);
     if (L < 0.05) continue;
     const n = [-d[1] / L, d[0] / L], k = 2 * ((from[0] - a[0]) * n[0] + (from[1] - a[1]) * n[1]);
     add([from[0] - k * n[0], from[1] - k * n[1]]);
+  }
+  // край к средней линии: сгиб через угол силуэта кладёт взятую точку на ось. У сложной модели это всё, что остаётся от «края к линии»
+  if (V.length > 40) for (const ax of new Set([axisOf(st), axisOf(st, [1, 0])])) if (ax) for (const P of hull(V)) {
+    const w = [P[0] - ax.p[0], P[1] - ax.p[1]], t = w[0] * ax.d[0] + w[1] * ax.d[1], h2 = w[0] * w[0] + w[1] * w[1] - t * t, k2 = (from[0] - P[0]) ** 2 + (from[1] - P[1]) ** 2 - h2;
+    if (k2 > -1e-9) for (const e of [-1, 1]) { const u = t + e * Math.sqrt(Math.max(0, k2)); add([ax.p[0] + ax.d[0] * u, ax.p[1] + ax.d[1] * u]); }
   }
   if (V.length <= 40) for (const [a, b] of segs) {   // ponytail: у сложной модели (журавлик) таких точек тысячи — там шаги ведёт рецепт
     const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] * d[0] + d[1] * d[1];
@@ -999,7 +1023,7 @@ const under = (st, p) => st.facets.filter(f => covers(f, p)).sort((a, b) => b.la
 
 // Флап: грань f0 и всё, что пришито к ней не по линии h. Годится, если лежит по одну сторону h и сверху всего, что
 // накрывает, — тогда его можно поднять вокруг h. Линия — любого шва; из подходящих берётся самый маленький флап.
-function flapAt(st, f0) {
+function flapAt(st, f0, covered = false) {   // covered — и такой, на котором лежит чужое
   const F = st.facets, S = seams(st), lines = [];
   for (const [i, , a, b] of S) {
     const l = lineOf(...onTable(st, i, a, b));
@@ -1015,7 +1039,7 @@ function flapAt(st, f0) {
     if (M.size === F.length || (best && M.size >= best.M.size)) continue;
     const d = [...M].flatMap(i => F[i].poly.map(q => dot(ap(F[i].m, q), h.n) - h.c)), s = Math.max(...d) > -Math.min(...d) ? 1 : -1;
     if (d.some(x => s * x < -1e-6)) continue;                                                     // флап по обе стороны линии
-    if (F.some((g, j) => !M.has(j) && [...M].some(i => g.layer > F[i].layer && overlap(g, F[i])))) continue;   // на нём чужой слой
+    if (!covered && F.some((g, j) => !M.has(j) && [...M].some(i => g.layer > F[i].layer && overlap(g, F[i])))) continue;   // на нём чужой слой
     best = { M, h: { n: [s * h.n[0], s * h.n[1]], c: s * h.c } };                                // n смотрит на флап
   }
   return best;
@@ -1024,7 +1048,9 @@ function flapAt(st, f0) {
 // Расплющивание: флап из двух стенок раскрывают, его корешок (шов стенок) ложится на линию флапа h, стенки — по бокам от
 // неё, как кармашек. Обе стенки складываются по биссектрисе угла θ между корешком и h, верхняя перекидывается через h.
 // У вершины четыре складки с углами θ/2 между соседними: тангенсы половин углов сгиба связаны множителем cos(θ/2).
-function squashAt(st, p) {
+// все разные расплющивания за точку p: в углу, где сошлись две дверцы, — обе
+function squashes(st, p, max = 4) {
+  const out = [], seen = new Set();
   for (const f0 of under(st, p)) {
     const fl = flapAt(st, f0);
     if (!fl) continue;
@@ -1049,10 +1075,18 @@ function squashAt(st, p) {
       { from: hp, to: mirrorAt(hp, h), sel: inA },
     ] };
     const next = step(st, s);
-    if (next) return { op: 'squash', ...s, next };
+    if (!next || seen.has(shapeKey(next))) continue;
+    seen.add(shapeKey(next)); out.push({ op: 'squash', ...s, next }); if (out.length === max) break;
   }
-  return null;
+  return out;
 }
+// шаг { op, from, to? }: to — куда уходит кончик, когда у точки сошлись два клапана; без него — верхний, как в старых кодах
+export function opening(st, { op, from, to }) {
+  const l = op === 'petal' ? [petalAt(st, from)].filter(Boolean) : squashes(st, from, to ? 4 : 1), off = o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]);
+  return (to ? l.sort((a, b) => off(a) - off(b)) : l)[0] ?? null;
+}
+// Клапан тут есть, но на нём лежит чужой слой: раскрыть можно, когда тот убрать
+export const buried = (st, p) => { const top = under(st, p); return top.some(f => { const l = flapAt(st, f, true); return l && new Set([...l.M].map(i => st.facets[i].layer)).size > 1; }) && !openings(st, p).length; };
 
 // Край лица на столе: рёбра его граней без общих кусков внутри лица.
 function faceRim(st, face) {
@@ -1148,6 +1182,53 @@ export function tuck(st, from, to, by = fold) {   // by — чем склады�
   }
   return null;
 }
+// Все сгибы, которые выйдут, если точку from положить на to: верхний слой, все, два, три, один из клапанов, чьи кончики
+// сошлись в точке, и клапан внутрь. Одинаковые по итогу — один раз; игра показывает их картинками, выбирает игрок.
+export function ways(st, from, to, by = fold) {
+  const out = [], seen = new Set(), add = (k, v) => { if (!v || check(v).length) return; const s = shapeKey(v); if (!seen.has(s)) { seen.add(s); out.push({ k, v }); } };
+  add('1', by(st, from, to, { layers: 1 })); add('all', by(st, from, to, {}));
+  for (const layers of [2, 3]) add(`${layers}`, by(st, from, to, { layers }));
+  const tips = new Map();
+  for (const f of st.facets) {
+    const P = f.poly.map(p => ap(f.m, p)); if (!P.some(p => Math.hypot(p[0] - from[0], p[1] - from[1]) < 1e-3)) continue;
+    const c = [0, 1].map(k => P.reduce((n, p) => n + p[k], 0) / P.length), L = Math.hypot(c[0] - from[0], c[1] - from[1]) || 1, at = [0, 1].map(k => from[k] + (c[k] - from[k]) / L * Math.min(0.08, L / 2));
+    tips.set(at.map(x => x.toFixed(2)).join(), at);
+  }
+  if (tips.size > 1) for (const [i, at] of [...tips.values()].slice(0, 4).entries()) add(`at${i}`, by(st, from, to, { layers: 1, at }));
+  add('in', tuck(st, from, to, by));
+  return out;
+}
+
+// Ось симметрии силуэта: { p, d } в координатах листа, ближайшая к направлению up; null — силуэт несимметричен.
+// Ось переставляет вершины выпуклой оболочки, поэтому это серединный перпендикуляр двух вершин или прямая через две.
+export function axisOf(st, up = [0, 1]) {
+  const segs = rim(st.facets.map(f => f.poly.map(p => ap(f.m, p)))), pts = [...new Map(segs.flat().map(p => [p.map(v => Math.round(v * 1e3)).join(), p])).values()];
+  const H = hull(pts), all = [];
+  for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+    const a = H[i], b = H[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    all.push({ p: a, d }, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: [-d[1], d[0]] });
+  }
+  const off = (q, [a, b]) => { const e = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * e[0] + (q[1] - a[1]) * e[1]) / (e[0] ** 2 + e[1] ** 2 || 1))); return Math.hypot(a[0] + e[0] * t - q[0], a[1] + e[1] * t - q[1]); };
+  const probe = [...pts, ...segs.map(([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])], tilt = x => 1 - Math.abs(x.d[0] * up[0] + x.d[1] * up[1]);
+  return all.sort((a, b) => tilt(a) - tilt(b)).find(x => probe.every(q => { const m = mirrorIn(x, q); return segs.some(s => off(m, s) < 0.008); })) ?? null;
+}
+export const mirrorIn = ({ p, d }, q) => { const k = 2 * ((q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1]); return [2 * p[0] - q[0] + k * d[0], 2 * p[1] - q[1] + k * d[1]]; };
+// Тот же сгиб с другой стороны оси: one — лист после сгиба s, → { step, next, seq, from, to }, false — сгиб и так на всю ширину, null — не выйдет. from, to — где бумага
+// второй стороны и куда ляжет; seq — клапаны встретятся (или идут внутрь), и складывать их надо по очереди.
+export function otherSide(st, one, s, axis, by = fold) {
+  if (!s?.from || s.parts || s.op) return null;
+  const l = line(s.from, s.to), R = p => mirrorIn(axis, p), k0 = st.folds.length, side = p => (p[0] - axis.p[0]) * axis.d[1] - (p[1] - axis.p[1]) * axis.d[0];
+  const land = one.facets.filter(f => f.hinges.some(h => h >= k0)).map(f => f.poly.map(p => ap(f.m, p)));
+  const back = p => { const k = 2 * (l.n[0] * p[0] + l.n[1] * p[1] - l.c); return [p[0] - k * l.n[0], p[1] - k * l.n[1]]; }, was = land.map(q => q.map(back));
+  const cross = P => { const v = P.flat().map(side); return Math.min(...v) < -2e-3 && Math.max(...v) > 2e-3; };
+  if (!land.length || cross(was)) return false;   // взятая бумага и так по обе стороны оси: второй стороны нет
+  const { say, ...o } = s, m = { ...o, from: R(s.from), to: R(s.to), ...(s.at && { at: R(s.at) }) };
+  let next = by(one, m.from, m.to, m);
+  if (s.place && (!next || check(next).length || next.folds.length !== one.folds.length + 2)) next = tuck(one, m.from, m.to, by);
+  if (!next || check(next).length) return null;
+  return { step: m, next, seq: !!s.place || cross(land), cross: !s.place && cross(land), from: was.map(q => q.map(R)), to: land.map(q => q.map(R)) };
+}
+
 // Выйдет ли op, если взять лист за точку p: 'open' — «Раскрыть», 'inside' — «Внутрь» (уголок уходит внутрь хоть в
 // какую-то сторону: пробы веером к середине листа, на две глубины). Долго, поэтому зовёт её воркер points.js.
 export function canOp(st, op, p) {
@@ -1158,7 +1239,7 @@ export function canOp(st, op, p) {
     return v && !v.thick && v.folds.length === st.folds.length + 2 && !check(v).length;   // две складки: слои разошлись, а не весь угол согнулся
   }));
 }
-export const openings = (st, p) => [squashAt(st, p), petalAt(st, p)].filter(Boolean);
+export const openings = (st, p) => [...squashes(st, p), petalAt(st, p)].filter(Boolean);
 // Точки «Раскрыть» на листе: по одной на каждое раскрытие, и это угол, который поедет. Клапан открывается за любое место,
 // но отмечать их все — путать: у журавлика 36 точек звали на один и тот же сгиб (Андрей, 26.12). Генератор: воркер идёт по шагам,
 // даёт точку или null. Если за сам угол берётся другой клапан, у этого — ближайшая к углу точка, за которую берётся он

@@ -1,6 +1,7 @@
 // Страница с подменёнными часами: кадры идут по команде __tick(мс), картинка не зависит от скорости машины.
+const HOST = `http://127.0.0.1:${process.env.CDP ?? 9333}`;   // порт Chrome
 export async function open(url, W, H, scale = 1, make = null) {   // make — вкладка из своего хранилища (profile)
-  const t = make ? await make() : await (await fetch('http://127.0.0.1:9333/json/new?about:blank', { method: 'PUT' })).json();
+  const t = make ? await make() : await (await fetch(HOST + '/json/new?about:blank', { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
   let id = 0; const pend = new Map(), logs = [];
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } if (d.method === 'Runtime.exceptionThrown') logs.push('EXC ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 500)); if (d.method === 'Runtime.consoleAPICalled' && /error|warn/.test(d.params.type)) logs.push(d.params.type + ' ' + d.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 300)); };
@@ -17,19 +18,19 @@ export async function open(url, W, H, scale = 1, make = null) {   // make — в
     window.__tick = dt => { now += dt; for (const [i, t] of [...timers]) if (t.at <= now) { timers.delete(i); t.cb(); } const q = [...raf.values()]; raf.clear(); q.forEach(cb => cb(now)); }; })()` });
   await send('Page.navigate', { url });
   for (let i = 0; i < 200; i++) { if (await ev('!!(window.ori && ori.desk)').catch(() => false)) break; await new Promise(r => setTimeout(r, 50)); }
-  return { send, ev, logs, close: () => fetch('http://127.0.0.1:9333/json/close/' + t.id) };
+  return { send, ev, logs, close: () => fetch(HOST + '/json/close/' + t.id) };
 }
 
 // Отдельное хранилище (свой localStorage): части проверки идут рядом и не мешают друг другу. → { open, close }
 let root = null;
 const browser = () => root ??= (async () => {
-  const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:9333/json/version')).json(), ws = new WebSocket(webSocketDebuggerUrl), pend = new Map(); let id = 0;
+  const { webSocketDebuggerUrl } = await (await fetch(HOST + '/json/version')).json(), ws = new WebSocket(webSocketDebuggerUrl), pend = new Map(); let id = 0;
   await new Promise(r => { ws.onopen = r; }); ws.onmessage = m => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); pend.delete(d.id); };
   return (method, params = {}) => new Promise((yes, no) => { const i = ++id; pend.set(i, d => (d.error ? no(new Error(method + ': ' + d.error.message)) : yes(d.result))); ws.send(JSON.stringify({ id: i, method, params })); });
 })();
 export async function profile() {
   const send = await browser(), { browserContextId } = await send('Target.createBrowserContext');
-  const make = async () => { const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true }); return { id: targetId, webSocketDebuggerUrl: `ws://127.0.0.1:9333/devtools/page/${targetId}` }; };
+  const make = async () => { const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true }); return { id: targetId, webSocketDebuggerUrl: `ws://${HOST.slice(7)}/devtools/page/${targetId}` }; };
   return { open: (url, W, H, scale = 1) => open(url, W, H, scale, make), close: () => send('Target.disposeBrowserContext', { browserContextId }) };
 }
 // Части — рядом, каждая в своём хранилище; строки части печатаются вместе. Упавшая часть — тоже провал. → число провалов

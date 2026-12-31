@@ -95,7 +95,7 @@ test('PDF: линия сгиба есть у каждого шага и лежи
       const next = step(st, s);
       if (!s.flip && !s.open) for (const p of s.parts ?? [s]) {
         const ls = foldLines(st, next, p); assert.ok(ls.length && ls.every(l => len(l) > 1e-4), `${id} ${i + 1}`);
-        if (id === 'crane' && i === 11) beak = ls.reduce((a, l) => a + len(l), 0);
+        if (id === 'crane' && i === 14) beak = ls.reduce((a, l) => a + len(l), 0);
       }
       st = next;
     });
@@ -110,7 +110,7 @@ test('PDF: у сложения по нескольким линиям — от �
     const d = shelfLevel({ id, paper: 'red' }, 'x'); let st = sheet(piecesOf(d));
     stepsOf(d).forEach((s, i) => {
       const next = step(st, s);
-      if (s.parts && !(id === 'crane' && i === 8)) {   // девятый шаг журавлика — не сложение, а сгиб с двух сторон
+      if (s.parts) {
         const n = netMoves(st, next, s).length; assert.ok(n >= 1 && n <= 4, `${id} ${i + 1}: стрелок ${n}`);
         const { m, x } = halfway(st, next); assert.ok(x.every(Number.isFinite));
         for (const [a, b] of m.tris) { const L = Math.hypot(m.verts[a][0] - m.verts[b][0], m.verts[a][1] - m.verts[b][1]), l = Math.hypot(...[0, 1, 2].map(k => x[a * 3 + k] - x[b * 3 + k])); assert.ok(Math.abs(L - l) < 0.03, `${id} ${i + 1}: ${L} ${l}`); }

@@ -1,7 +1,7 @@
 // Игра мышью, клавишами и касанием в настоящем Chrome: node qa/ui.mjs. Снимки — в qa/shots/ui.
 // Нужен сервер игры на :8765 и Chrome без окна:
 // "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --mute-audio --remote-debugging-port=9333 --no-first-run --use-angle=metal --user-data-dir="$(mktemp -d)" &   # без звука: игра шуршит и щёлкает, а Кирилл рядом
-import { parallel } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS } from '../models.js';
+import { parallel } from './cdp.mjs'; import { writeFileSync, mkdirSync } from 'node:fs'; import { LEVELS, MODELS } from '../models.js';
 // проверки читают русские слова; английский — отдельно, в конце
 const U = `http://127.0.0.1:${process.env.PORT ?? 8765}/index.html?lang=ru`; const SHOTS = `${import.meta.dirname}/shots/ui`; mkdirSync(SHOTS, { recursive: true });
 const tick = async (p, n = 30) => { for (let i = 0; i < n; i++) await p.ev('__tick(1000/60)'); };
@@ -18,7 +18,7 @@ const click = async (p, sel) => { await p.ev(`document.querySelector('${sel}').c
 const takeSheet = (p, k = 1) => click(p, `#choose .three button:nth-child(${k})`);   // перед уровнем: один из трёх листов
 const shown = (p, sel) => p.ev(`!document.querySelector('${sel}').hidden`);
 const shot = async (p, name, width, height) => { const s = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } }); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
-const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open, place: s.place, parts: !!s.parts || !!s.mountain })))))`);
+const steps = (p, id) => p.ev(`import('./models.js').then(m => JSON.parse(JSON.stringify(m.MODELS['${id}'].steps.map(s => ({ from: s.from, to: s.to, flip: !!s.flip, open: !!s.open, place: s.place, parts: !!s.parts || !!s.mountain, sel: !!s.parts, back: !!s.mountain && !s.place, layers: s.layers, at: s.at, mountain: s.mountain })))))`);
 // чистый лист: угол и точка вдали от магнитов (от угла 0,4 по одному краю и 0,15 по другому); gap — от точки до
 // ближайшего угла бумаги
 const offMagnet = p => p.ev(`import('./paper.js').then(({ ap }) => { const f = ori.desk.st.facets[0], q = [0, 1, 3].map(i => ap(f.m, f.poly[i])); return [q[0], [0, 1].map(k => q[0][k] + 0.4 * (q[1][k] - q[0][k]) + 0.15 * (q[2][k] - q[0][k]))]; })`);
@@ -26,15 +26,24 @@ const gap = (p, q) => p.ev(`import('./paper.js').then(({ ap }) => Math.min(...or
 const empty = p => p.ev(`(() => { const c = document.querySelector('#table'), r = c.getBoundingClientRect(); for (let y = r.bottom - 40; y > r.top; y -= 15) for (let x = r.left + 10; x < r.right - 140; x += 15) if (document.elementFromPoint(x, y) === c && !ori.table.pick({ clientX: x, clientY: y })) return [x, y]; })()`);   // пустой стол
 // в «Свободно» тянут за сам кончик, туда, где ему лежать: рецепт начинает шаг чуть в стороне от него
 const tipOf = (p, s) => p.ev(`import('./paper.js').then(P => { const F = ${JSON.stringify(s.from)}, T = ${JSON.stringify(s.to)}, l = P.line(F, T), q = P.keyPoints(ori.desk.st).sort((a, b) => Math.hypot(a[0] - F[0], a[1] - F[1]) - Math.hypot(b[0] - F[0], b[1] - F[1]))[0], k = 2 * (l.n[0] * q[0] + l.n[1] * q[1] - l.c); return [q, [q[0] - k * l.n[0], q[1] - k * l.n[1]]]; })`);
+// один шаг рукой, как в «Песочнице»: расплющить и лепесток — «Раскрыть» (O), внутрь — «Внутрь» (I), назад — переверни, сложи
+// к себе и переверни; взялось не столько слоёв — нажать картинку нужного сгиба
+async function byHand(p, s) {
+  if (s.sel) { await key(p, 'o'); await drag(p, await at(p, s.from), await at(p, s.to), 110); return; }
+  if (s.back) { const m = q => q && [-q[0], q[1]]; await key(p, 'f'); await tick(p, 60); await byHand(p, { ...s, from: m(s.from), to: m(s.to), at: m(s.at), back: false, mountain: false }); await key(p, 'f'); return tick(p, 60); }
+  if (s.place) await key(p, 'i');
+  const want = await p.ev(`import('./paper.js').then(P => P.shapeKey(P.step(ori.desk.st, ${JSON.stringify({ from: s.from, to: s.to, layers: s.layers, at: s.at, place: s.place })})))`), { q, to } = await p.ev(`import('./paper.js').then(P => { const F = ${JSON.stringify(s.from)}, T = ${JSON.stringify(s.to)}, l = P.line(F, T), hit = P.keyPoints(ori.desk.st).filter(q => l.n[0] * q[0] + l.n[1] * q[1] > l.c + 0.02).sort((a, b) => Math.hypot(a[0] - F[0], a[1] - F[1]) - Math.hypot(b[0] - F[0], b[1] - F[1])).slice(0, 12).map(q => { const k = 2 * (l.n[0] * q[0] + l.n[1] * q[1] - l.c); return { q, to: [q[0] - k * l.n[0], q[1] - k * l.n[1]] }; }); return hit.find(h => P.ways(ori.desk.st, h.q, h.to).some(w => P.shapeKey(w.v) === ${JSON.stringify(want)})) ?? { q: F, to: T }; })`);   // угол, за который этот сгиб выйдет
+  await drag(p, await at(p, q), await at(p, to), 100);
+  if (await p.ev(`import('./paper.js').then(P => P.shapeKey(ori.desk.st) === ${JSON.stringify(want)})`)) return;
+  const w = await p.ev(`import('./paper.js').then(P => { const b = ori.desk.hist.at(-1)?.[0], a = [...document.querySelectorAll('#ways button[data-way]')].map(e => e.dataset.way); if (!b) return null; const l = P.ways(b, ${JSON.stringify(q)}, ${JSON.stringify(to)}); const k = l.find(w => P.shapeKey(w.v) === ${JSON.stringify(want)})?.k; return a.includes(k) ? k : null; })`);
+  if (w) { const [x, y] = await p.ev(`(() => { const r = document.querySelector('#ways button[data-way="${w}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await mouse(p, 'mousePressed', x, y, 1); await mouse(p, 'mouseReleased', x, y); await tick(p, 100); }
+}
 // сложить модель одними жестами, как игрок без подсказки: от начала шага до его конца, переворот — клавишей F
 async function foldAll(p, id, from = 0, to = Infinity) {
   for (const s of (await steps(p, id)).slice(from, to)) {
     if (s.open) break;
     if (s.flip) { await key(p, 'f'); await tick(p, 60); continue; }
-    if (s.parts && !s.place && await p.ev("document.body.classList.contains('free')")) { await p.ev('ori.doStep(ori.nexts().find(s => (s.parts || s.mountain) && !s.place))'); await tick(p, 100); continue; }   // в «Свободно» рука рецепта не угадывает
-    if (s.place) await key(p, 'i');   // обратный сгиб — чипом «Внутрь», как игрок
-    if (s.place && await p.ev("document.body.classList.contains('free')")) { const [q, to] = await tipOf(p, s); await drag(p, await at(p, q), await at(p, to), 100); continue; }
-    await drag(p, await at(p, s.from), await at(p, s.to), s.from && Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) > 0.6 ? 100 : 90);
+    await byHand(p, s);
   }
 }
 // Положить поделку в дырку, как игрок: поворачивать по 45° (Q), если не выходит — перевернуть (F), и тащить за
@@ -67,9 +76,8 @@ async function foldOn(p, id) {
   const all = await steps(p, id);
   for (let i = await p.ev(`ori.posOn('${id}')`), was = -1; i != null && i !== was && i < all.length && !all[i].open; was = i, i = await p.ev(`ori.posOn('${id}')`)) {
     if (all[i].flip) { await key(p, 'f'); await tick(p, 60); continue; }
-    if (all[i].place) await key(p, 'i');   // обратный сгиб — чипом
-    const s = await p.ev('JSON.parse(JSON.stringify(ori.nexts()[0]))');
-    await drag(p, await at(p, s.from), await at(p, s.to), 100);
+    const s = await p.ev('(s => s && JSON.parse(JSON.stringify({ ...s, sel: !!s.parts, back: !!s.mountain && !s.place })))(ori.nexts()[0])'); if (!s) break;
+    await byHand(p, s);
   }
 }
 
@@ -171,7 +179,7 @@ await p.ev("ori.go('levels')"); await click(p, '#levels .lv'); await tick(p, 90)
   await takeSheet(p, 2); await tick(p, 80);
   ok('перед уровнем — три разных листа на выбор; взял второй — он и лежит', open && new Set(names).size === 3 && !(await shown(p, '#choose')) && (await p.ev('ori.desk.id')) === 'turn' && (await p.ev('ori.paper().name')) === names[1], names.join(', '));
 }
-ok('уровень: вид не крутится и не приближается', await p.ev('!ori.table.controls.enabled'));
+ok('уровень: вид свой, пока игрок его не тронул', await p.ev('ori.table.controls.enabled && !ori.table.loose'));
 const hole0 = await p.ev('JSON.stringify(ori.desk.hole)');
 await shot(p, 'turn', 1280, 800);
 await key(p, 'f'); await tick(p, 45); await key(p, 'f'); await tick(p, 45);
@@ -216,14 +224,14 @@ ok('лист берётся и цифрой', !(await shown(p, '#choose')));
 await drag(p, await at(p, [-K, K]), await at(p, [K, -K]), 120);
 ok('«Угол к углу» другой диагональю, поворот и перенос — победа', (await toHole(p)) && await shown(p, '#win'));
 
-// мимо всех магнитов — сгиба нет, жетон цел
+// мимо всех магнитов — лист ложится, где отпустил, как в «Песочнице»; «Назад» возвращает жетон
 await p.ev(`ori.go('play', ${LEVELS.indexOf('zmey')})`); await tick(p, 20);
 const L0 = await at(p, [-1, 0]), Q0 = await at(p, [0, Math.SQRT2 - 1]);
 await drag(p, L0, [Q0[0] + 14, Q0[1] + 14], 100);
 ok('«Змей»: угол к средней линии с промахом 20 px — ровно по рецепту', (await p.ev("ori.posOn('zmey')")) === 1);
 await key(p, 'z'); await tick(p, 30);
 await drag(p, await at(p, [1, 0]), [L0[0] + 40, L0[1] + 160], 60);
-ok('сгиб мимо всех магнитов не делается и не тратит жетон', (await p.ev('ori.desk.n')) === 0 && (await p.ev('ori.desk.msg')).includes('Не прилипло'));
+{ const n = await p.ev('ori.desk.n'), off = await p.ev("ori.posOn('zmey')"); await key(p, 'z'); await tick(p, 60); ok('сгиб мимо всех магнитов ложится, где отпустили, «Назад» возвращает жетон', n === 1 && off === null && (await p.ev('ori.desk.n')) === 0 && (await p.ev("ori.posOn('zmey')")) === 0); }
 
 // назад и подсказка
 await p.ev(`ori.go('play', ${LEVELS.indexOf('blintz')})`); await tick(p, 20);
@@ -293,18 +301,73 @@ await drag(p, await at(p, [-0.5, -0.5]), await at(p, [0, Hp]), 90);
 await drag(p, await at(p, [0.5, -0.5]), await at(p, [0, Hp]), 90);
 await drag(p, await at(p, [0, 0]), await at(p, [0, 2 * Hp]), 90);
 const kite = [await p.ev("ori.posOn('crane')"), await p.ev('ori.desk.n')];
-await drag(p, await at(p, [0, -1]), await at(p, [0, 2 * Hp + 1]), 150);
+await key(p, 'o'); await drag(p, await at(p, [0, -1]), await at(p, [0, 2 * Hp + 1]), 150);
 ok('змей и верх вниз перед лепестком — всё ещё рецепт, лепесток с него складывается', kite.join() === `5,${n0}` && (await p.ev("ori.posOn('crane')")) === 6 && (await p.ev('ori.desk.n')) === n0 + 1, `${kite} → ${await p.ev("ori.posOn('crane')")}`);
 await p.close();
 p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
-await foldAll(p, 'crane', 0, 13); await key(p, 'f'); await tick(p, 60);
+await foldAll(p, 'crane', 0, 16); await key(p, 'f'); await tick(p, 60);
 { await key(p, 'h'); await key(p, 'h'); await tick(p, 30); const s = await p.ev('ori.hintAt().s'); await drag(p, await at(p, s.from), await at(p, s.to), 90); }
 await key(p, 'f'); await tick(p, 60);
 {
   const pos = await p.ev("ori.posOn('crane')"), placed = await toHole(p); await tick(p, 200);
-  ok('заднее крыло переворотом и долиной — рецепт на месте, крылья готовы', pos === 14 && placed && await shown(p, '#win'), `шаг ${pos}`);
+  ok('заднее крыло переворотом и долиной — рецепт на месте, крылья готовы', pos === 17 && placed && await shown(p, '#win'), `шаг ${pos}`);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}],
+['выбор сгиба и обе стороны', async (open, ok) => {
+// 31.12: рецепт за игрока не складывает; что выйдет из сгиба — картинками у руки, зеркальный — той же рукой (B)
+const p = await open(U + '#play=crane', 1280, 800); await tick(p, 10);
+const C = await steps(p, 'crane'), pos = () => p.ev("ori.posOn('crane')"), n = () => p.ev('ori.desk.n');
+await foldAll(p, 'crane', 0, 2); const st2 = await p.ev("import('./paper.js').then(P => P.shapeKey(ori.desk.st))");
+await drag(p, await at(p, C[2].from), await at(p, C[2].to), 100);
+ok('на уровне обычный хват — обычный сгиб: карман сам не расплющивается', (await pos()) !== 3); await key(p, 'z'); await tick(p, 60);
+ok('«Назад» вернул лист', (await p.ev("import('./paper.js').then(P => P.shapeKey(ori.desk.st))")) === st2);
+await foldAll(p, 'crane', 2, 8); const n0 = await n();
+await key(p, 'b'); await tick(p, 3);
+{ const [q, to] = await tipOf(p, C[8]); await drag(p, await at(p, q), await at(p, to), 100); }
+ok('«Обе стороны»: обе ноги спереди одним движением, за один сгиб', (await pos()) === 10 && (await n()) === n0 + 1, `шаг ${await pos()}`);
+await key(p, 'z'); await tick(p, 90); ok('«Назад» разгибает обе', (await pos()) === 8 && (await n()) === n0);
+{ const [q, to] = await tipOf(p, C[8]); await drag(p, await at(p, q), await at(p, to), 100); await key(p, 'f'); await tick(p, 60); const [r, w] = [q, to].map(v => [-v[0], v[1]]); await drag(p, await at(p, r), await at(p, w), 100); await key(p, 'f'); await tick(p, 60); }
+ok('и сзади — после переворота', (await pos()) === 12, `шаг ${await pos()}`);
+{ const [q, to] = await tipOf(p, C[12]), A = await at(p, q), B = await at(p, to);   // «Внутрь» — уже на ходу, без чипа
+  await mouse(p, 'mouseMoved', ...A); await mouse(p, 'mousePressed', ...A, 1);
+  for (let i = 1; i <= 16; i++) { await mouse(p, 'mouseMoved', A[0] + (B[0] - A[0]) * i / 16, A[1] + (B[1] - A[1]) * i / 16, 1); await tick(p, 2); }
+  const seen = await p.ev("[...document.querySelectorAll('#ways button')].map(b => b.dataset.way ?? 'both')"); await shot(p, 'ways', 1280, 800);
+  ok('пока тянут шею, рядом картинки: и «Внутрь», и обе стороны', seen.includes('in') && seen.includes('both'), seen.join());
+  await key(p, 'i'); await tick(p, 5); await mouse(p, 'mouseReleased', ...B); await tick(p, 200); }
+ok('шея и хвост ушли внутрь разом', (await pos()) === 14, `шаг ${await pos()}`);
+await key(p, 'b'); await tick(p, 3); await foldOn(p, 'crane'); const placed = await toHole(p); await tick(p, 200);
+ok('журавлик парами сложен и влез, три звезды', placed && await shown(p, '#win') && (await p.ev("document.querySelectorAll('#winStars .on').length")) === 3);
+await p.close();
+const q = await open(U + '#free', 1280, 800); await tick(q, 10);
+await foldAll(q, 'crane', 0, 8); await key(q, 'b'); await tick(q, 3);
+{ const [a, b] = await tipOf(q, C[8]); await drag(q, await at(q, a), await at(q, b), 100); }
+await q.ev(`ori.share.add(${JSON.stringify(await q.ev('ori.share.code()'))})`); await tick(q, 30);
+ok('сложенное парой едет в коде двумя обычными шагами', (await q.ev('ori.desk.id')) === 'my1' && (await q.ev("ori.pathOf('my1').length")) === 11, `${await q.ev("ori.pathOf('my1').length")}`);
+await q.ev("localStorage.removeItem('origami.custom')");
+ok('ошибок в консоли нет', !p.logs.length && !q.logs.length, p.logs[0] ?? q.logs[0]); await q.close();
+}],
+// каждый уровень оригами складывается одной рукой: сгибы, картинки, «Внутрь», «Раскрыть», переворот — без шагов рецепта
+...[0, 1, 2, 3].map(q => [`рукой ${q + 1}: каждый уровень`, async (open, ok) => {
+  for (const id of LEVELS.filter(l => !MODELS[l].hole).filter((l, i) => (process.env.ONLY ? q === 0 && process.env.ONLY.split(',').includes(l) : i % 4 === q))) {
+    const p = await open(U + `#play=${id}`, 1280, 800); await tick(p, 10); if (await p.ev('ori.desk.id') !== id) { ok(`${id}: уровень открылся`, false); await p.close(); continue; }
+    await foldOn(p, id); const i = await p.ev(`ori.posOn('${id}')`), S = MODELS[id].steps, end = S.findIndex(s => s.open);
+    ok(`${id}: сложен рукой`, i === (end < 0 ? S.length : end) && !p.logs.length, `шаг ${i} из ${S.length}${p.logs[0] ?? ''}`); await p.close();
+  }
+}]),
+['вид: два пальца и двойное нажатие', async (open, ok) => {
+for (const id of ['#free', '#play=dog']) {
+  const p = await open(U + id, 390, 844); await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await tick(p, 10); if (await shown(p, '#choose')) await takeSheet(p); await tick(p, 150);
+  const T = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) }), where = async () => [await at(p, [0, 1]), await at(p, [0, -1])], gone = (a, b) => Math.max(...a.flat().map((v, i) => Math.abs(v - b.flat()[i])));
+  const two = async (a, b) => { await T('touchStart', [a[0]]); await T('touchStart', [a[0], b[0]]); for (let k = 1; k <= 8; k++) { await T('touchMove', [a, b].map(([s, e]) => s.map((v, i) => v + (e[i] - v) * k / 8))); await tick(p, 1); } await T('touchEnd', [a[1]]); await T('touchEnd', []); await tick(p, 15); };
+  const w0 = await where(), len = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  await two([[150, 400], [185, 430]], [[250, 400], [285, 430]]); const w1 = await where();
+  await two([[150, 400], [100, 400]], [[250, 400], [300, 400]]); const w2 = await where();
+  ok(`${id}: два пальца двигают и приближают, лист не согнут`, gone(w0, w1) > 20 && len(w2) > len(w1) * 1.6 && (await p.ev('ori.desk.n')) === 0 && await shown(p, '#recenter'));
+  for (let i = 0; i < 2; i++) { await T('touchStart', [[200, 600]]); await T('touchEnd', []); } await tick(p, 150);
+  ok(`${id}: двойное нажатие вернуло вид`, gone(w0, await where()) < 3 && !(await shown(p, '#recenter')), `${gone(w0, await where()).toFixed(1)} px`);
+  ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
+}
 }],
 ['раскрытие и расправка', async (open, ok) => {
 // Кирилл, 22.12: «все ещё нельзя открыть фигуры, например слон тупо сплющенный»
@@ -325,7 +388,8 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
 {
   const C = await steps(p, 'crane');
   let hijack = 0;   // обычное перетаскивание вдоль стрелки особого шага рецепта — всё равно обычный сгиб
-  for (const s of C.slice(0, 9)) {
+  for (const s of C.slice(0, 12)) {
+    if (s.from && !s.sel) { await byHand(p, s); continue; }
     if (s.flip) { await key(p, 'f'); await tick(p, 60); continue; }
     if (!s.parts) { await drag(p, await at(p, s.from), await at(p, s.to), 100); continue; }
     const was = await p.ev('ori.posOn("crane")'); await drag(p, await at(p, s.from), await at(p, s.to), 100);
@@ -338,9 +402,9 @@ p = await open(U + '#free', 1280, 800); await tick(p, 10);
   const all = await p.ev("import('./paper.js').then(P => P.keyPoints(ori.desk.st).length)");
   ok('«Внутрь» показывает точки, за которые сработает, — не все подряд', calls.length > 2 && calls.length < all, `${calls.length} из ${all}`);
   const lit = await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')");
-  const [tip, goal] = await tipOf(p, C[9]);
+  const [tip, goal] = await tipOf(p, C[12]);
   await drag(p, await at(p, tip), await at(p, goal), 120);
-  ok('«Внутрь» в «Свободно»: шея журавлика выворачивается без рецепта, чип потом гаснет', lit && (await p.ev("ori.posOn('crane')")) === 10 && !(await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')")), `шаг ${await p.ev("ori.posOn('crane')")}`);
+  ok('«Внутрь» в «Свободно»: шея журавлика выворачивается без рецепта, чип потом гаснет', lit && (await p.ev("ori.posOn('crane')")) === 13 && !(await p.ev("document.querySelector('[data-act=inside]').classList.contains('on')")), `шаг ${await p.ev("ori.posOn('crane')")}`);
 }
 ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.close();
 // «Раскрыть» (22.12): база птицы чипом O, как руками, без шагов рецепта; потом клапан, которого нет ни в одной модели
@@ -416,7 +480,7 @@ let p;
 p = await open(U, 1280, 800); await p.ev("localStorage.setItem('origami.shelf', JSON.stringify([{ id: 'dog', name: 'Пёс', paper: 'momiji', t: 1 }]))"); await p.close();
 p = await open(U + '#free', 1280, 800); await tick(p, 10);
 await foldAll(p, 'crane');
-ok('в «Свободно» журавлик складывается жестами до конца', (await p.ev("ori.posOn('crane')")) === 14, `шаг ${await p.ev("ori.posOn('crane')")}`);
+ok('в «Свободно» журавлик складывается жестами до конца', (await p.ev("ori.posOn('crane')")) === 17, `шаг ${await p.ev("ori.posOn('crane')")}`);
 const was = 1;   // на полке уже стоит пёс
 // крыло — грань последнего сгиба, видная сверху: pick в её середине попадает в неё же
 const WING = `(() => { const S = ori.table.soft, V = [...new Set(S.m.tris.filter(t => ori.desk.spread.cur.facets[t[3]].hinges.at(-1) === ori.desk.spread.cur.folds.length - 1).flatMap(t => t.slice(0, 3)))], P = i => [S.x[i * 3], S.x[i * 3 + 1], S.x[i * 3 + 2]];
@@ -434,7 +498,7 @@ ok('«На полку»: журавлик встал, его можно расп
   await shot(p, 'free-spread', 1280, 800);
 }
 await click(p, '[data-act=undo]'); await tick(p, 30);
-ok('«Назад» из расправления — складывать дальше, журавлик цел', !(await p.ev('ori.desk.spread')) && (await p.ev("ori.posOn('crane')")) === 14);
+ok('«Назад» из расправления — складывать дальше, журавлик цел', !(await p.ev('ori.desk.spread')) && (await p.ev("ori.posOn('crane')")) === 17);
 await click(p, '[data-act=toShelf]'); await tick(p, 120);
 { const { at } = await p.ev(WING); await drag(p, at, [at[0], at[1] - 60], 60); }
 const packed = await p.ev('ori.table.packed()');   // расправлена рукой — такой фигурка и должна встать на полку
@@ -457,7 +521,7 @@ await click(p, '[data-act=restart]'); await tick(p, 10);
   const [rec, whole] = await p.ev("(() => { const x = JSON.parse(localStorage.getItem('origami.shelf'))[0]; return [{ id: x.id, n: x.fold?.steps.length, pose: x.pose, img: !!x.img }, JSON.stringify(x).length]; })()");
   await p.ev("ori.go('shelf')"); await tick(p, 40); await new Promise(r => setTimeout(r, 300)); await tick(p, 5); await shot(p, 'shelf', 1280, 800);
   const d = await p.ev("(() => { const s = ori.shelf3d(), x = JSON.parse(localStorage.getItem('origami.shelf')), own = s.geo(x[0]), std = s.geo({ id: 'crane', paper: 'red' }); return Math.abs(own.r - std.r) + Math.abs(own.foot - std.foot); })()");
-  ok('полка помнит, как сложено и расправлено: шаги и поза, не картинка', rec.id === 'crane' && rec.n >= 14 && rec.pose === packed && d > 0.01 && !rec.img && whole < 8000, `шагов ${rec.n}, запись ${whole} байт, форма против рецепта ${d.toFixed(3)}`);
+  ok('полка помнит, как сложено и расправлено: шаги и поза, не картинка', rec.id === 'crane' && rec.n >= 17 && rec.pose === packed && d > 0.01 && !rec.img && whole < 8000, `шагов ${rec.n}, запись ${whole} байт, форма против рецепта ${d.toFixed(3)}`);
   const S = () => p.ev('ori.shelf3d().state()'), c = await p.ev('ori.shelf3d().screen(0)');
   await mouse(p, 'mouseMoved', ...c); await mouse(p, 'mousePressed', ...c, 1); await mouse(p, 'mouseReleased', ...c); await tick(p, 40);
   await drag(p, [640, 380], [560, 330], 30);

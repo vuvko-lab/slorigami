@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff, line, openPoints, tuck, creaseTargets, covers } from './paper.js';
+import { sheet, fold, flip, step, area, bbox, point3, foldError, ap, check, guide, shapeKey, shapeMatch, onPath, turn, SYM, foldTargets, keyPoints, coverage, fitted, deviation, SLACK, pull, rim, recipeGraph, openAs, clash, anglesAt, openings, stiff, line, openPoints, tuck, creaseTargets, covers, ways, axisOf, otherSide, buried } from './paper.js';
 import { MODELS, LEVELS, sayTurned, sayFlipped, par, difficulty } from './models.js';
 import { DICT } from './i18n.js';
 import { GRAPHS } from './graphs.js';
@@ -343,7 +343,7 @@ test('готовая фигурка, отпущенная мимо на 3–12 p
 });
 
 test('допуск: сложенное верно к соседней точке — влезло, недоделанное — нет', () => {
-  const crane = pathOf(MODELS.crane), H = laid(doneFlat(MODELS.crane)), no11 = MODELS.crane.steps.slice(0, -1).reduce((a, s, i) => (i === 11 ? a : a && step(a, s)), crane[0]);
+  const crane = pathOf(MODELS.crane), H = laid(doneFlat(MODELS.crane)), no11 = MODELS.crane.steps.slice(0, -1).reduce((a, s, i) => (i === 14 ? a : a && step(a, s)), crane[0]);
   const f = coverage(laid(no11), H, 0.01);
   assert.ok(f.fill > 0.98 && f.over < 0.02, 'журавлик без сгиба почти совпал по площади — потому допуск и не в процентах');
   assert.ok(!fitted(laid(no11), H), 'но не засчитан');
@@ -416,4 +416,40 @@ test('«Внутрь» по готовой складке: квадратная 
     }
     st = step(st, { flip: true });
   }
+});
+
+test('выбор сгиба: каждый шаг уровня складывается рукой — одной из картинок, «Внутрь» или «Раскрыть»', () => {
+  for (const id of LEVELS) {
+    let st = pathOf(MODELS[id])[0];
+    for (const [i, s] of MODELS[id].steps.entries()) {
+      const next = step(st, s);
+      if (!s.flip && !s.open && !s.parts) {
+        const back = s.mountain && !s.place, m = p => (back ? [-p[0], p[1]] : p), l = ways(back ? step(st, { flip: true }) : st, m(s.from), m(s.to)).map(w => shapeKey(back ? step(w.v, { flip: true }) : w.v));
+        assert.ok(l.includes(shapeKey(next)), `${id}, шаг ${i + 1}: ${s.say}`); assert.ok(l.length <= 5); assert.equal(new Set(l).size, l.length);
+      }
+      st = next;
+    }
+  }
+});
+
+test('обе стороны: ноги, шея и хвост журавлика складываются парой в тот же лист, что и по одному', () => {
+  const C = MODELS.crane.steps, path = pathOf(MODELS.crane);
+  for (const i of [8, 10, 12]) {
+    const ax = axisOf(path[i]), o = otherSide(path[i], path[i + 1], C[i], ax);
+    assert.ok(Math.abs(ax.d[0]) < 1e-6, 'ось вертикальна'); assert.equal(o.seq, i === 12); assert.equal(shapeKey(o.next), shapeKey(path[i + 2]), `шаги ${i + 1} и ${i + 2}`);
+  }
+  const s = sheet();   // ромб: ось — ближайшая к вертикали экрана, пополам по ней — без второй стороны
+  assert.ok(Math.abs(axisOf(s, [1, 0]).d[1]) < 1e-6);
+  const half = { from: [0, 1], to: [0, -1] }; assert.equal(otherSide(s, step(s, half), half, axisOf(s)), false);
+  const one = step(s, { from: [1, 0], to: [0.2, 0.3], layers: 1 }); assert.equal(axisOf(one), null);
+});
+
+test('домик: дверцы липнут к середине за любое место края, раскрываются обе, прикрытая говорит, что прикрыта', () => {
+  const d = (u, v) => [(u - v) / 2, (u + v) / 2], half = step(sheet(), { from: d(-1, 1), to: d(-1, -1) });
+  for (const v of [-1, -0.7, -0.5, -0.2, 0]) assert.ok(foldTargets(half, d(-1, v)).some(t => Math.hypot(t[0] - d(0, v)[0], t[1] - d(0, v)[1]) < 1e-6), `край, взятый на ${v}`);
+  const doors = [-1, 1].reduce((st, x) => fold(st, d(x, -0.5), d(0, -0.5), { layers: 1 }), half), both = openings(doors, d(0, 0));
+  assert.deepEqual(both.map(o => o.op), ['squash', 'squash']);
+  for (const o of both) assert.equal(shapeKey(step(doors, { op: o.op, from: o.from, to: o.to })), shapeKey(o.next));
+  const over = [[-1, 0.06], [1, -0.06]].reduce((st, [x, t]) => fold(st, d(x, -0.5), d(t, -0.5), { layers: 1 }), half);   // правая дверца легла на левую
+  assert.ok(buried(over, d(-0.4, -0.5))); assert.ok(!buried(over, d(0.4, -0.5))); assert.ok(!buried(half, d(0, -0.5)));
 });

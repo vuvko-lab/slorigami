@@ -104,6 +104,14 @@
   #loupe canvas { width: 100%; height: 100%; image-rendering: pixelated; }
   #loupe::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -9px; border: 2px solid var(--cream); border-radius: 50%; box-shadow: 0 0 0 2px var(--night); }
   #loupe span { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 1px 6px; background: var(--mint); color: var(--night); font: 800 11px Nunito, sans-serif; white-space: nowrap; }
+  #recenter { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; padding: 9px; border: 0; border-radius: 50%; background: var(--night); color: var(--cream); opacity: .85; cursor: pointer; } #recenter[hidden] { display: none; } #recenter svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* что выйдет из этого сгиба: картинки у руки; отпустил — их можно нажать */
+  #ways { position: fixed; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; max-width: min(440px, calc(100vw - 12px)); pointer-events: none; } #ways[hidden] { display: none; } #ways.touch { max-width: 228px; }
+  #ways button { pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 60px; padding: 3px 5px 5px; border: 0; border-radius: 10px; background: var(--cream); color: var(--night); font: 600 12px/1.1 inherit; font-family: inherit; opacity: .92; cursor: pointer; box-shadow: 0 2px 8px rgba(51, 21, 65, .3); }
+  #ways button.on { box-shadow: 0 0 0 3px var(--wine), 0 2px 8px rgba(51, 21, 65, .3); opacity: 1; } #ways button.pulse { animation: pulse 1s ease-in-out infinite; }
+  #ways canvas { width: 52px; height: 52px; } #ways svg { width: 30px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  #ways small { font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 8px; background: var(--night); color: var(--cream); opacity: .85; }
+  @media (max-width: 760px), (max-height: 480px) { #ways { gap: 4px; } #ways button { min-width: 50px; padding: 2px 4px 4px; font-size: 11px; } #ways canvas { width: 42px; height: 42px; } #ways svg { width: 26px; height: 42px; } }
   #foldBtn { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); }   /* над тостом с подсказкой */   /* подсказка: нужная кнопка */
   @keyframes pulse { 50% { background: var(--mint); color: var(--night); box-shadow: 0 0 0 4px rgba(134, 193, 163, .45); } }
   .card2 h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 700; }
@@ -321,6 +329,8 @@
     <label id="unfold" hidden><span>Лист</span><input id="unfoldAt" type="range" min="0" max="1000" value="1000" aria-label="Развернуть фигурку до листа"><span>Фигурка</span></label>
     <div id="toast" role="status"></div>
     <div id="loupe" hidden><canvas width="240" height="240"></canvas><span>примагничено</span></div>
+    <button id="recenter" data-act="recenter" hidden title="Вернуть вид (0 или двойное нажатие по столу)" aria-label="Вернуть вид"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+    <div id="ways" hidden></div>
     <button id="foldBtn" class="btn primary" data-act="doFold" hidden>Сложить</button>
     <canvas id="fx"></canvas>
     <div id="win" class="pop" hidden><div class="card2">
@@ -366,9 +376,9 @@
     <button class="btn" data-set="about">Об игре и авторах</button>
   </div>
   <div id="keys" hidden>
-    <section id="keysTouch"><h3>Пальцем</h3><dl><dt>Тяни угол или край</dt><dd>сложить</dd><dt>Нажми угол, потом место</dt><dd>сложить без протяжки: проверь и нажми «Сложить»</dd><dt>Тяни середину листа</dt><dd>подвинуть лист к дырке</dd><dt>Два пальца</dt><dd>крутить и приближать вид в «Песочнице»</dd><dt>Тяни готовую фигурку</dt><dd>расправить её руками</dd></dl></section>
-    <section id="keysMouse"><h3>Мышью</h3><dl><dt>Тяни угол или край</dt><dd>сложить</dd><dt>Тяни середину листа</dt><dd>подвинуть лист к дырке</dd><dt>Alt + тяни</dt><dd>сложить без прилипания, только в «Песочнице»</dd><dt>Тяни пустой стол</dt><dd>крутить вид в «Песочнице»</dd><dt>Колесо</dt><dd>ближе и дальше в «Песочнице»</dd><dt>Тяни готовую фигурку</dt><dd>расправить её руками</dd></dl></section>
-    <section id="keysKeys"><h3>Клавиши: складывание</h3><dl><dt><kbd>Z</kbd></dt><dd>отменить</dd><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>повернуть лист на 45° влево и вправо</dd><dt><kbd>F</kbd></dt><dd>перевернуть лист</dd><dt><kbd>M</kbd></dt><dd>«Двигать»: лист едет, а не складывается</dd><dt><kbd>I</kbd></dt><dd>«Внутрь»: угол уходит между слоями</dd><dt><kbd>O</kbd></dt><dd>«Раскрыть»: расплющить клапан или поднять лепесток</dd><dt><kbd>H</kbd></dt><dd>подсказка; вторая ступень показывает стрелку и стоит звезду</dd><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>выбрать лист перед уровнем</dd><dt><kbd>Esc</kbd></dt><dd>закрыть окно или выйти к уровням</dd></dl></section>
+    <section id="keysTouch"><h3>Пальцем</h3><dl><dt>Тяни угол или край</dt><dd>сложить</dd><dt>Нажми угол, потом место</dt><dd>сложить без протяжки: проверь и нажми «Сложить»</dd><dt>Нажми картинку у сгиба</dt><dd>сложить иначе: больше слоёв, внутрь, обе стороны</dd><dt>Тяни середину листа</dt><dd>подвинуть лист к дырке</dd><dt>Два пальца</dt><dd>двигать, приближать и крутить вид</dd><dt>Тяни пустой стол</dt><dd>наклонить и повернуть вид</dd><dt>Нажми стол дважды</dt><dd>вернуть вид</dd><dt>Тяни готовую фигурку</dt><dd>расправить её руками</dd></dl></section>
+    <section id="keysMouse"><h3>Мышью</h3><dl><dt>Тяни угол или край</dt><dd>сложить</dd><dt>Тяни середину листа</dt><dd>подвинуть лист к дырке</dd><dt>Alt + тяни</dt><dd>сложить без прилипания</dd><dt>Тяни пустой стол</dt><dd>наклонить и повернуть вид</dd><dt>Тяни колесом</dt><dd>двигать вид</dd><dt>Колесо</dt><dd>ближе и дальше</dd><dt>Нажми стол дважды</dt><dd>вернуть вид</dd><dt>Тяни готовую фигурку</dt><dd>расправить её руками</dd></dl></section>
+    <section id="keysKeys"><h3>Клавиши: складывание</h3><dl><dt><kbd>Z</kbd></dt><dd>отменить</dd><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>повернуть лист на 45° влево и вправо</dd><dt><kbd>F</kbd></dt><dd>перевернуть лист</dd><dt><kbd>M</kbd></dt><dd>«Двигать»: лист едет, а не складывается</dd><dt><kbd>I</kbd></dt><dd>«Внутрь»: угол уходит между слоями</dd><dt><kbd>O</kbd></dt><dd>«Раскрыть»: расплющить клапан или поднять лепесток</dd><dt><kbd>Пробел</kbd></dt><dd>пока тянешь: другой сгиб из показанных</dd><dt><kbd>B</kbd></dt><dd>обе стороны сразу: сгиб повторится за линией</dd><dt><kbd>H</kbd></dt><dd>подсказка; вторая ступень показывает стрелку и стоит звезду</dd><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>выбрать лист перед уровнем</dd><dt><kbd>Esc</kbd></dt><dd>закрыть окно или выйти к уровням</dd></dl></section>
     <section id="keysShelf"><h3>Клавиши: полка</h3><dl><dt><kbd>Стрелки</kbd></dt><dd>выбрать фигурку, а взятую — покрутить</dd><dt><kbd>Enter</kbd></dt><dd>взять</dd><dt><kbd>Esc</kbd></dt><dd>поставить на место, ещё раз — в меню</dd></dl></section>
     <button class="btn" data-set="back">К настройкам</button>
   </div>

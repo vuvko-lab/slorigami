@@ -2,15 +2,15 @@
 // PDF-инструкцией, а потом обратно уровнем, где дырка — силуэт готовой фигурки. Уровень — шаги paper.step с листа sheet().
 // Без DOM: проверяется в node (share.test.js).
 import { MODELS, SHEETS } from './models.js';
-import { turn, SYM, sheet, step, openings, ap, mesh, creaseAngles, guide, anglesAt, stacks, levels } from './paper.js';
+import { turn, SYM, sheet, step, opening, ap, mesh, creaseAngles, guide, anglesAt, stacks, levels } from './paper.js';
 import { fromMesh, setTargets, step as simStep } from './sim.js';
 const FORMAT = 'shape-up-fold', MARK = 'SHAPE-UP-FOLD ', OWN = new Set(Object.keys(MODELS));   // OWN — модели игры; свои уровни (my1…) добавляются позже и у другого их нет
 
 // Составной шаг (расплющить, лепесток) выбирает куски бумаги функцией sel, в JSON она не едет. Такой шаг пишется
 // ссылкой на шаг рецепта и поворот { ref: [модель, шаг, g, gs] }: turn отдаёт его из кэша тем же объектом, поэтому
-// узнаётся по ссылке на parts. «Раскрыть» вне рецепта (paper.openings) — { op, from }: куски считаются по бумаге заново.
+// узнаётся по ссылке на parts. «Раскрыть» вне рецепта (paper.openings) — { op, from, to }: куски считаются по бумаге заново.
 export function pack(s) {
-  if (s.op) return { op: s.op, from: s.from };
+  if (s.op) return { op: s.op, from: s.from, ...(s.to && { to: s.to }) };
   if (!s.parts?.some(p => p.sel)) return s;
   const N = SYM.length;
   for (const id in MODELS) for (const [i, m] of MODELS[id].steps.entries())
@@ -29,7 +29,7 @@ export const piecesOf = ({ sheet: id = 'square' }) => { if (String(id)[0] === '@
 export function stepsOf(data) {
   let st = sheet(piecesOf(data));
   return data.steps.map(x => {
-    const u = unpack(x), s = u?.op ? openings(st, u.from).find(o => o.op === u.op) : u;
+    const u = unpack(x), s = u?.op ? opening(st, u) : u;
     if (!s || !(st = step(st, s)) || st.facets.length > 2000) throw new Error('not a level');   // журавлик — около сотни кусков; чужая схема не повесит вкладку
     return s;
   });

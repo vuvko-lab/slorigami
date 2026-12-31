@@ -233,9 +233,9 @@ export function makeTable(canvas) {
   const camera = new THREE.PerspectiveCamera(35, 1, LAYER.near, 60);
   camera.up.set(0, 0, 1); camera.position.set(0, -2.6, 4.6); camera.lookAt(0, 0, 0);
   const controls = new OrbitControls(camera, canvas);
-  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-  controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
-  controls.enablePan = false; controls.minDistance = 2; controls.maxDistance = 9;
+  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+  controls.touches = { ONE: null, TWO: null };   // два пальца — свои (fingers): сдвиг, щипок и поворот сразу
+  controls.screenSpacePanning = false; controls.minDistance = 1.2; controls.maxDistance = 14;
   controls.maxPolarAngle = Math.PI / 2 - 0.05;   // вид крутится во все стороны, но не под стол
   controls.enableDamping = true;
 
@@ -256,7 +256,7 @@ export function makeTable(canvas) {
   mat.position.z = -0.02; mat.receiveShadow = true; scene.add(mat);
   const stuff = props(); stuff.position.z = mat.position.z; scene.add(stuff);   // вещи стоят на столе, а он ниже нуля: на нуле — лист
 
-  const retro = makeRetro(renderer), draw = shade => retro.draw({ scene, camera, back: [mat, stuff], top: [hintG, spot, dot, ghostM, dotsG, board, overM], paper, mats, shade });   // доска с дыркой — в полном разрешении
+  const retro = makeRetro(renderer), draw = shade => retro.draw({ scene, camera, back: [mat, stuff], top: [hintG, axisG, spot, dot, ghostM, dotsG, board, overM], paper, mats, shade });   // доска с дыркой — в полном разрешении
 
   const fiber = noiseTexture();
   // Поделка: лист и всё, что нарисовано на нём (подсказка, точки, призрак), едут и крутятся по столу вместе.
@@ -365,6 +365,23 @@ export function makeTable(canvas) {
     edge.needsUpdate = true;
   }
 
+  // Сдвиг веера — вдоль самой бумаги: у поднятого клапана сдвиг по столу протыкал нижним слоем верхний (светлое пятно на
+  // клапане). Нормаль вершины — сумма нормалей её треугольников; на складке, где они спорят, точка не сдвигается вовсе —
+  // она в двух плоскостях сразу.
+  function slide(y, x, fan) {
+    const N = P.nrm ??= new Float64Array(x.length), K = P.nrmK ??= new Uint8Array(x.length / 3); N.fill(0); K.fill(0);
+    for (const [a, b, c] of P.m.tris) {
+      const A = a * 3, B = b * 3, C = c * 3, ux = x[B] - x[A], uy = x[B + 1] - x[A + 1], uz = x[B + 2] - x[A + 2], vx = x[C] - x[A], vy = x[C + 1] - x[A + 1], vz = x[C + 2] - x[A + 2];
+      const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n) || 1;
+      for (const v of [A, B, C]) { K[v / 3]++; for (let k = 0; k < 3; k++) N[v + k] += n[k] / l; }
+    }
+    for (let v = 0; v < x.length; v += 3) {
+      const i = v / 1.5, fx = fan[i], fy = fan[i + 1]; if (!fx && !fy) continue;
+      const l2 = N[v] ** 2 + N[v + 1] ** 2 + N[v + 2] ** 2, w = Math.min(1, (Math.sqrt(l2) / K[v / 3] - 0.98) * 50); if (w <= 0) continue;
+      const d = (N[v] * fx + N[v + 1] * fy) / l2; y[v] += w * (fx - N[v] * d); y[v + 1] += w * (fy - N[v + 1] * d); y[v + 2] -= w * N[v + 2] * d;
+    }
+  }
+
   // Кадр физики: цели складок между prev и next по t, рука — поза движка на t.
   function simulate() {
     if (un) unroll();
@@ -402,7 +419,8 @@ export function makeTable(canvas) {
     let mv = 0; for (let i = 0; i < S.v.length; i++) mv = Math.max(mv, Math.abs(S.v[i]));
     P.still = mv < 1e-6 ? P.still + 1 : 0;
     const x = S.x, y = P.out ??= new Float64Array(x.length); y.set(x);
-    for (let i = 0; i < P.fan.length; i += 2) { P.fan[i] += (P.fanTo[i] - P.fan[i]) * 0.25; P.fan[i + 1] += (P.fanTo[i + 1] - P.fan[i + 1]) * 0.25; y[i * 1.5] += P.fan[i]; y[i * 1.5 + 1] += P.fan[i + 1]; }
+    for (let i = 0; i < P.fan.length; i += 2) { P.fan[i] += (P.fanTo[i] - P.fan[i]) * 0.25; P.fan[i + 1] += (P.fanTo[i + 1] - P.fan[i + 1]) * 0.25; }
+    slide(y, x, P.fan);
     skin(P.geo, P.m, blend(y));
     // флап уходит под лист (гора, выворот, переворот) — рука приподнимает модель, сквозь стол бумага не идёт
     let low = 0; for (let i = 2; i < x.length; i += 3) low = Math.min(low, x[i]);
@@ -679,6 +697,14 @@ export function makeTable(canvas) {
     piece.matrixWorldNeedsUpdate = true;
   }
 
+  // «Обе стороны»: ось, за которой сгиб повторится, — штрихпунктир через весь лист и чуть дальше
+  const axisG = new THREE.Group(), axisM = new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, opacity: 0.8 }); axisG.renderOrder = 1; hintG.parent.add(axisG);
+  function axis(st, a) {
+    for (const o of axisG.children) o.geometry.dispose();
+    axisG.clear(); if (!st || !a) return;
+    const q = st.facets.flatMap(f => f.poly.map(p => ap(f.m, p))).map(p => (p[0] - a.p[0]) * a.d[0] + (p[1] - a.p[1]) * a.d[1]), lo = Math.min(...q) - 0.16, hi = Math.max(...q) + 0.16, z = (stackHeight(st) + 2) * THICK + 0.003;
+    for (let t = lo, i = 0; t < hi; t += i++ % 2 ? 0.05 : 0.11) { const w = i % 2 ? 0.016 : 0.08, m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.013), axisM); m.position.set(a.p[0] + a.d[0] * (t + w / 2), a.p[1] + a.d[1] * (t + w / 2), z); m.rotation.z = Math.atan2(a.d[1], a.d[0]); axisG.add(m); }
+  }
   function marker(p, land = null) {   // land — где угол ляжет, если отпустить сейчас: бледное кольцо
     spot.visible = !!land; if (land) { spot.position.set(land[0], land[1], 0.06); spot.scale.setScalar(u); }
     dot.visible = !!p;
@@ -691,7 +717,7 @@ export function makeTable(canvas) {
   let fit = null;
   function frame(box, intro = false) {
     // новый уровень: показ прошлой фигурки и недолёт камеры — в прошлом, иначе влёт возьмёт целью позу показа
-    fit = box; zoomAt = null; u = 1; controls.enabled = !box; glide = null; stand = standTo = 0;
+    fit = box; zoomAt = null; u = 1; glide = null; stand = standTo = 0; setLoose(false);
     if (!box) stuff.arrange(null);
     placeCam();
     if (box && intro) { const pos = camera.position.clone(), aim = controls.target.clone(); camera.position.set(pos.x + pos.z * 0.45, pos.y - pos.z * 0.5, pos.z * 0.62); camera.lookAt(aim); glide = { pos, aim, k: 0.2 }; }
@@ -701,8 +727,36 @@ export function makeTable(canvas) {
   let zoomAt = null, glide = null;
   const TILT = 0.25;   // уровень: камера чуть наклонена к игроку — видна толщина бумаги и тени, но дырка читается, как сверху
   const camH = () => { const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360); return Math.max((y1 - y0) / 2 / t, (x1 - x0) / 2 / (t * camera.aspect)) * 1.08; };   // запас по краям — по 4 %: ближний край наклон увеличивает
+  // Вид крутят, двигают и приближают везде, и на уровне: loose — игрок взял камеру, сама она больше не едет (ни к подсказке, ни за
+  // листом), пока вид не вернут (recenter: двойное нажатие) или не начнут заново
+  let loose = false, onView = () => {};
+  const setLoose = on => { if (on !== loose) { loose = on; onView(on); } };
+  function recenter(home = [0, -2.6, 4.6]) {
+    if (!loose || standTo) return;
+    setLoose(false); reach = null; controls.enableDamping = false; controls.update(); controls.enableDamping = true;
+    if (fit) placeCam(true); else goal = new THREE.Vector3(...home);
+  }
+  // Два пальца: точка стола под ними остаётся под ними — сдвиг, щипок приближает, поворот крутит
+  const tips = new Map(), look0 = new THREE.Vector3(), arm = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const ground = (x, y) => { camera.updateMatrixWorld(); aim({ clientX: x, clientY: y }); const d = ray.ray.direction, o = ray.ray.origin; return d.z < -0.08 ? [o.x - d.x * o.z / d.z, o.y - d.y * o.z / d.z] : null; };
+  const pair = () => { const [a, b] = [...tips.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, l: Math.max(20, Math.hypot(b[0] - a[0], b[1] - a[1])), a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+  canvas.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch') return; if (ev.isPrimary) tips.clear(); tips.set(ev.pointerId, [ev.clientX, ev.clientY]); if (tips.size === 2) { controls.touches.ONE = null; canvas.setPointerCapture(ev.pointerId); goal = glide = reach = null; if (!standTo) setLoose(true); } });
+  canvas.addEventListener('pointermove', ev => {
+    if (!tips.has(ev.pointerId)) return;
+    const was = tips.size === 2 && pair(); tips.set(ev.pointerId, [ev.clientX, ev.clientY]); if (!was) return;
+    const now = pair(), hold = standTo ? null : ground(was.x, was.y); let da = now.a - was.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+    arm.copy(camera.position).sub(controls.target); arm.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, arm.length() * was.l / now.l))).applyAxisAngle(Z, da);
+    camera.position.copy(controls.target).add(arm); camera.lookAt(controls.target);
+    const at = hold && ground(now.x, now.y); if (!at) return;
+    look0.set(hold[0] - at[0], hold[1] - at[1], 0); if (look0.length() > 1) look0.setLength(1);
+    const c = fit ? [(fit[0] + fit[2]) / 2, (fit[1] + fit[3]) / 2] : [0, 0], T = controls.target; look0.x = Math.max(c[0] - 4, Math.min(c[0] + 4, T.x + look0.x)) - T.x; look0.y = Math.max(c[1] - 4, Math.min(c[1] + 4, T.y + look0.y)) - T.y;   // стол не теряется
+    T.add(look0); camera.position.add(look0);
+  });
+  const lift = ev => { const two = tips.size === 2; tips.delete(ev.pointerId); if (two) onView(loose); };
+  for (const e of ['pointerup', 'pointercancel']) canvas.addEventListener(e, lift);
   function placeCam(smooth = false) {
     if (!fit || standTo) return;
+    controls.maxDistance = Math.max(14, camH() * 1.6); if (loose) return;
     const [x0, y0, x1, y1] = fit, t = Math.tan(camera.fov * Math.PI / 360), H = camH(), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const z = zoomAt ?? { x: cx, y: cy, k: 1 }, h = H / z.k, pos = new THREE.Vector3(z.x, z.y - h * Math.sin(TILT), h * Math.cos(TILT)), aim = new THREE.Vector3(z.x, z.y, 0);
     goal = null;
@@ -714,6 +768,7 @@ export function makeTable(canvas) {
     camera.updateMatrixWorld();   // toScreen верен ещё до первого кадра
   }
   function zoom(z) {   // до hint, ghost и dots: значки рисуются в размер нового вида
+    if (loose) z = null;   // вид у игрока: значки обычного размера, камера не едет
     if (z) z.k = Math.min(z.k, camH() / (LAYER.near * 1.4));   // ближе ближней плоскости камеры стол пропадает; запас — на поднятую бумагу
     u = 1 / (z?.k ?? 1);
     if (JSON.stringify(z) === JSON.stringify(zoomAt)) return;
@@ -761,7 +816,7 @@ export function makeTable(canvas) {
   }
   // Повернул вид сам, пока камера летела, — дальше он хозяин: полёт брошен, доводится только расстояние (reach)
   let reach = null, was = 0;
-  controls.addEventListener('start', () => { if (!goal) return; reach = goal.distanceTo(standTo ? aimAt.set(PT.x, PT.y, aimZ) : rest); goal = null; });
+  controls.addEventListener('start', () => { glide = null; if (!standTo) setLoose(true); if (!goal) return; reach = goal.distanceTo(standTo ? aimAt.set(PT.x, PT.y, aimZ) : rest); goal = null; });
   canvas.addEventListener('wheel', () => { reach = null; }, { passive: true });
   canvas.addEventListener('pointerdown', ev => { if (!ev.isPrimary) reach = null; });   // два пальца — расстояние тоже его
   canvas.addEventListener('webglcontextrestored', () => { stale = true; });
@@ -784,7 +839,7 @@ export function makeTable(canvas) {
       if (spinning) spin += 0.005 * n;
       piece.matrix.makeRotationZ(PT.a * (1 - stand) + (face + spin) * stand).setPosition(PT.x, PT.y, 0); piece.matrixWorldNeedsUpdate = true;
       controls.target.lerp(aimAt.set(PT.x, PT.y, stand * aimZ), by(0.08));
-    } else if (!fit) { if (un) controls.target.lerp(rest, by(0.08)); else controls.target.set(0, 0, 0); }
+    } else if (!fit) { if (un) controls.target.lerp(rest, by(0.08)); else if (!loose) { if (controls.target.length() > 1e-3) controls.target.lerp(rest.set(0, 0, 0), by(0.1)); else controls.target.set(0, 0, 0); } }
     if (glide && fit && !standTo) {   // подсказка приближает или отпускает место: камера едет, глядя строго вниз
       camera.position.lerp(glide.pos, by(glide.k ?? 0.14)); controls.target.lerp(glide.aim, by(glide.k ?? 0.14)); camera.lookAt(controls.target);
       if (camera.position.distanceTo(glide.pos) < 1e-3) { camera.position.copy(glide.pos); controls.target.copy(glide.aim); camera.lookAt(glide.aim); glide = null; }
@@ -797,7 +852,8 @@ export function makeTable(canvas) {
     heat.value = P?.hotOn ? 0.45 + 0.15 * Math.sin(t * 9) : P?.flash > 0 ? P.flash : 0;
     if (P?.flash > 0) P.flash = Math.max(0, P.flash - 0.05 * n);
     glow.value = Math.max(0, glow.value - 0.025 * n);
-    if (!fit || standTo) controls.update();   // уровень: камера стоит
+    controls.maxPolarAngle = standTo ? Math.PI / 2 - 0.05 : 1.15;   // складывать с самого края стола незачем: лист превращается в полоску
+    if (!fit || standTo || loose) controls.update();   // уровень: камера стоит, пока её не взяли
     changed();
     if (lazy && !stale && !seen.moved && t - drawnAt < 1) return false;
     draw(stale || seen.shade || !lazy); stale = false; drawnAt = t;
@@ -819,7 +875,7 @@ export function makeTable(canvas) {
   }
 
   function resetView(pos = [0, -2.6, 4.6]) {
-    goal = null; stand = standTo = 0; aimZ = 0.5;
+    goal = null; stand = standTo = 0; aimZ = 0.5; setLoose(false);
     if (fit) { if (!glide) placeCam(); return; }   // влёт уровня (frame intro) не обрываем
     controls.enableDamping = false; controls.update(); controls.enableDamping = true;   // без остатка вращения, иначе стол доедет сам
     camera.position.set(...pos); controls.target.set(0, 0, 0); controls.update();
@@ -829,7 +885,7 @@ export function makeTable(canvas) {
   // rot — поворот фигурки в плоскости листа (самолёт кладётся носом вбок); foot — нижняя точка после поворота.
   // frame — камера по размеру фигурки (она занимает ~60 % ширины) и смотрит ниже её середины: снизу карточка «Готово».
   function showcase(st, rot = 0, frame = false, still = false, fly = true, back = null) {   // still — не крутится: её расправляют руками; fly — камера летит к ней (на титуле — нет, там облёт)
-    turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5; spinning = !still;
+    turn = rot; standTo = 1; foot = Infinity; aimZ = 0.5; spinning = !still; setLoose(false);
     const x = Float64Array.from(P.S.x), n = x.length / 3; let hi = -Infinity, r = 0, c = [0, 0, 0];
     for (let i = 0; i < x.length; i += 3) {
       const h = x[i] * Math.sin(rot) + x[i + 1] * Math.cos(rot); foot = Math.min(foot, h); hi = Math.max(hi, h);
@@ -911,12 +967,12 @@ export function makeTable(canvas) {
     return ray.ray.intersectPlane(tp, hit) ? onTri(hit, g.W, g.S) : null;
   }
   // левая кнопка над пустым столом крутит вид (на тачпаде правой не накрутишь), над бумагой — складывает
-  const leftRotates = on => { on &&= !fit || !!standTo; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
+  const leftRotates = (on, touch = false) => { controls.rotateSpeed = touch ? 0.45 : 0.8; controls.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : null; controls.touches.ONE = on ? THREE.TOUCH.ROTATE : null; };
 
   // Лист уехал за край (лежит на дырке, угол торчит): поле шире — камера плавно отъезжает; вернулся — подъезжает обратно
   function reframe(box) {
     if (!fit || standTo || box.every((v, i) => Math.abs(v - fit[i]) < 0.02)) return;
     fit = box; placeCam(true);
   }
-  return { fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, peek, reframe, relook: () => { mat.material.map = matTexture(); }, ready, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
+  return { axis, recenter, get loose() { return loose; }, watch: f => { onView = f; }, fan: on => { if (on !== fanOn && P) P.still = Math.min(P.still, 60); fanOn = on; }, peek, reframe, relook: () => { mat.material.map = matTexture(); }, ready, model, pose: setPose, hold, drag, drop, unfold, unhand: () => { un = null; }, get unfolding() { return un && un.at / (un.path.length - 1); }, packed: () => (un || P?.soft ? pack(un?.S ?? P.soft) : null), get soft() { return P?.soft ?? null; }, floor: () => (board.visible ? board : mat).position.z, hint, ghost, dots, face: setFace, hole, scatter, pickLoose, over, toWorld, onTable, local, toScreen, marker, place, frame, zoom, scale, resize, render, controls, camera, resetView, showcase, lieDown, flyTo, flashAll, look, pick, snap, screenOf, onPlane, leftRotates, get z() { return P?.mesh.position.z ?? 0; }, get sim() { return P; } };
 }

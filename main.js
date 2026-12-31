@@ -2,7 +2,7 @@
 // модели — подсказка. Цель — дырка в доске рядом с листом, как у Андрея: сложи, поверни, переверни и положи в неё.
 import { makeTable, UVK } from './table.js';
 import { POSES } from './poses.js';
-import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey, line, centres, tuck, creaseTargets } from './paper.js';
+import { sheet, step as step0, fold as fold0, foldError, keyPoints, foldTargets, ap, check, ownersIn, shapeMatch, onPath, turn, SYM, unturn, coverage, fitted, pull, rim, guide, point3, recipeGraph, openAs, openings, stiff, fan, covers, shapeKey, line, centres, tuck, creaseTargets, ways, axisOf, otherSide, middle, buried } from './paper.js';
 import { MODELS, LEVELS, SHEETS, par, sayTurned, sayFlipped } from './models.js';
 import { GRAPHS } from './graphs.js';
 import { PAPERS, GROUPS, paperById, patternIn, cover, threeOf, bright } from './papers.js';
@@ -46,7 +46,7 @@ custom.forEach((d, k) => { try { register(d, `my${k + 1}`); } catch { /* уро�
 let mode = 'menu', level = 0, paper = paperById(store.get('origami.paper', 'red')), toastT = 0, shown = '', freeDesk = null;
 
 // T — где лежит поделка: координаты листа → стол (сдвиг x, y и поворот a). hole — дырка на столе, к листу не привязана.
-const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, target: null, by: null, armed: false, done: false, sheet: 'square', prev: null, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold' };
+const desk = { id: null, st: null, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, target: null, by: null, armed: false, done: false, sheet: 'square', prev: null, T: { x: 0, y: 0, a: 0 }, hole: null, holeSnaps: null, kind: 'fold', both: false };
 const busy = () => desk.anim || desk.drag || desk.move;
 const model = () => MODELS[desk.id];   // undefined — «Свободно»
 const colors = (pp = paper, axis = desk.id ? !!model()?.paper : desk.sheet !== 'square') => ({ front: pp.solid, back: pp.color, tile: pp.tile?.(), axis });
@@ -356,6 +356,8 @@ function redraw() {
   for (const b of ['undo', 'left', 'right']) $(`[data-act="${b}"]`).classList.toggle('pulse', co?.btn === b);
   $('[data-act="flip"]').classList.toggle('pulse', !!s?.flip || co?.btn === 'flip');   // переворот по подсказке — кнопкой, она мигает
   $('[data-act="inside"]').classList.toggle('pulse', !!s?.place && desk.kind !== 'inside');
+  $('[data-act="open"]').classList.toggle('pulse', !!s?.parts && desk.kind !== 'open');
+  table.axis(desk.st, desk.both && !desk.done && !desk.spread ? axis() : null);
   showFit(); say();
 }
 // Коуч без текста (разбор критика, п. 12): первый проход уровней 1–6 — мигают точка и место шага (бесплатно, как первая
@@ -368,6 +370,7 @@ function coach(force = false) {
   const t = track(desk.id);
   if (!t) return { btn: 'undo' };
   const s = nextStep(desk.id, t);
+  if (s?.mountain && !s.parts && !s.place) return { btn: 'flip' };   // складка назад — как у подсказки: переверни и сложи к себе
   if (s && !s.open) return s.flip ? { btn: 'flip' } : { s };
   const v = orient();
   if (!v) return null;
@@ -415,7 +418,8 @@ function ghostOf(st, s) {
 const blank = shape => sheet(piecesOf({ sheet: shape }));
 function start(id, intro = false) {   // id — модель уровня, null — «Свободно»; intro — камера влетает (вошёл в уровень сам)
   const st = id ? pathOf(id)[0] : blank(desk.sheet);   // глава начинается со сложенного листа
-  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', pick: null, spread: null, prev: null, rec: null });
+  Object.assign(desk, { id, st, hist: [], n: 0, anim: null, drag: null, move: null, preview: null, msg: '', wrong: '', hint: 0, help: false, armed: false, done: false, kind: 'fold', both: false, pick: null, spread: null, prev: null, rec: null });
+  hideWays();
   markKind(); $('#foldBtn').hidden = true;
   layout(intro); showDesk();
 }
@@ -428,8 +432,7 @@ function showDesk() {
 }
 // Лист в покое: принятый сгиб засчитан, даже если бумага ещё не легла, недотянутый — отменён.
 function settle() {
-  const a = desk.anim; desk.anim = null;
-  if (a?.t1 === 1) a.done();
+  while (desk.anim) { const a = desk.anim; desk.anim = null; if (a.t1 === 1) a.done(); }   // за сгибом может ехать вторая сторона
   dropDrag();
 }
 // шаг prev → next: рука ведёт лист от доли t0 до t1 (у составного шага сгибов несколько, все разом)
@@ -451,6 +454,7 @@ function tickDesk(dt) {
     d.shown += (d.goal.t - d.shown) * (1 - Math.exp(-dt * 20));
     table.pose(desk.st, d.goal.next, d.shown);
   }
+  if (alt && (desk.done || mode === 'menu' || desk.spread || performance.now() > alt.until)) hideWays();
   if (!a) return;
   a.t += dt;
   const e = Math.min(1, a.t / a.dur), k = a.t0 ? 1 - (1 - e) ** 3 : e * e * (3 - 2 * e);   // с места — плавный разгон
@@ -478,7 +482,7 @@ let finding = null;
 function livePoints(op) {
   const st = desk.st, c = livesAt.get(st) ?? livesAt.set(st, {}).get(st);
   if (!c[op]) {
-    c[op] = op === 'inside' ? variants().filter(s => s.place && !s.flip).map(s => s.from) : [];
+    c[op] = variants().filter(s => !s.flip && (op === 'inside' ? s.place : s.parts && !openings(st, s.from).length)).map(s => s.from);   // сложить всё разом («низ к середине, углы в стороны») сама бумага не подскажет
     finding = { id: (finding?.id ?? 0) + 1, st, op, c }; finder.postMessage({ id: finding.id, st, op });
   }
   return c[op];
@@ -498,6 +502,111 @@ function commit(next, t0, dur, folded = true) {
     rest();
   });
 }
+// «Обе стороны» (B): сгиб повторяется зеркально — по оси силуэта, ближней к вертикали экрана (другая ось — поверни лист).
+// Для истории это два обычных сгиба: ими фигурка и выкладывается, а «Назад» и счёт сгибов берут их за один.
+const axisAt = new WeakMap(), pairAt = new WeakMap();
+function axis() {
+  const st = desk.st, c = axisAt.get(st); if (c?.a === desk.T.a) return c.v;
+  const v = axisOf(st, [Math.sin(desk.T.a), Math.cos(desk.T.a)]); axisAt.set(st, { a: desk.T.a, v }); return v;
+}
+function pairOf(pv) {   // pv — лист после сгиба рукой; → { next, step, seq, … } или null
+  const ax = pv && axis(); if (!ax) return null;
+  const c = pairAt.get(pv); if (c?.ax === ax) return c.v;
+  const s = made.get(pv), v = otherSide(desk.st, pv, s, ax, fold);
+  if (v && !v.seq) { const { say, ...one } = s, all = step0(desk.st, { from: s.from, to: s.to, parts: [one, v.step] }); if (all) { made.set(all, v.step); v.next = all; } else v.seq = true; }
+  pairAt.set(pv, { ax, v }); return v;
+}
+// что показать под рукой и чем кончить: обе стороны, если включены и выйдут разом
+const shape = pv => { const p = desk.both && pairOf(pv); return p && !p.seq ? p.next : pv; };
+function commitMove(pv, t0, dur) {
+  const p = desk.both ? pairOf(pv) : false;
+  if (!p) { commit(pv, t0, dur); if (desk.both && p !== false) toast(t(axisAt.get(desk.st)?.v ? 'Вторая сторона так не сложится' : 'Лист несимметричен — сложена одна сторона')); return; }
+  const st = desk.st, n = desk.n;
+  if (!p.seq) { commit(p.next, t0, dur); desk.hist.push([pv, n, 'pair']); return; }
+  commit(pv, t0, dur);
+  desk.anim.done = () => {   // клапаны встретятся — второй ложится следом
+    desk.hist.push([pv, n, 'pair', true]); desk.st = pv; table.model(p.next, colors());
+    animate(pv, p.next, 0, 1, Math.max(0.5, dur), () => { desk.st = p.next; rest(); });
+  };
+}
+function toggleBoth() {
+  if (desk.done || desk.spread || desk.move || !desk.st) return;
+  desk.both = !desk.both; sfx.tap();
+  if (desk.drag) return choose(desk.drag.way ?? null);
+  if (alt && !desk.anim) return choose(alt.way);
+  if (desk.both && !axis()) toast(t('Лист несимметричен: зеркалить не по чему'));
+  else toast(t(desk.both ? 'Обе стороны: сгиб повторится за линией' : 'Обе стороны: выключено'));
+  redraw();
+}
+
+// ---------- выбор сгиба: картинки у руки ----------
+// Одно и то же движение бумага понимает по-разному: согнуть верхний слой, все, увести клапан внутрь, повторить на второй
+// стороне. Пока тянут, рядом с рукой картинки того, что выйдет; Пробел — следующая, I — внутрь, B — обе стороны, палец —
+// нажатием. Отпустил — картинки ещё висят рядом: нажал другую — сгиб ляжет так.
+let alt = null, stripKey = '', stripAt = 0;   // alt — уже сделанный сгиб, который можно переложить: { from, to, way, next, until }
+const waysAt = new WeakMap();
+function waysOf(from, to) {
+  if (!waysAt.has(desk.st)) waysAt.set(desk.st, new Map());
+  const c = waysAt.get(desk.st), k = [...from, ...to].map(v => v.toFixed(4)).join(); if (!c.has(k)) { if (c.size > 60) c.clear(); c.set(k, ways(desk.st, from, to, fold)); }
+  return c.get(k);
+}
+const wayOf = (from, to, k) => waysOf(from, to).find(w => w.k === k)?.v ?? null;
+const usual = (kind, from, to) => (kind === 'inside' ? insideFold(from, to) : foldBest(from, to));
+const hideWays = () => { alt = null; stripKey = ''; $('#ways').hidden = true; };
+function showWays(d, from, to, pv, x, y) {
+  const el = $('#ways'), list = pv && !model()?.hole ? waysOf(from, to) : [], twin = pv && !model()?.hole ? pairOf(pv) : null, pair = twin && (desk.both || !twin.cross) ? twin : null;   // клапаны лягут друг на друга — не предлагаем, но по B можно
+  if (list.length < 2 && !pair) { stripKey = ''; el.hidden = true; return; }
+  const now = shapeKey(pv), show = d && shownStep(), want = show?.to && !show.flip && !show.parts && Math.hypot(show.from[0] - from[0], show.from[1] - from[1]) < 0.02 && step(desk.st, show), wish = want && shapeKey(want);
+  const key = [from, to, now, desk.both, desk.T.a].join();
+  if (key !== stripKey) {
+    stripKey = key;
+    el.replaceChildren(...(list.length < 2 ? [] : list).map(w => {
+      const b = document.createElement('button'), c = Object.assign(document.createElement('canvas'), { width: 104, height: 104 }), n = document.createElement('span'), k = shapeKey(w.v);
+      drawState(c.getContext('2d'), shape(w.v), [8, 8, 88, 88], { angle: desk.T.a, axis: colors().axis, layers: 5 });
+      n.textContent = w.k === 'in' ? t('Внутрь') : w.k === 'all' ? t('Все слои') : layerCount(from, to, w.v); b.dataset.way = w.k; b.title = n.textContent;
+      b.classList.toggle('on', k === now); b.classList.toggle('pulse', k === wish && k !== now); b.append(c, n); return b;
+    }), ...(pair ? [Object.assign(document.createElement('button'), { className: `both${desk.both ? ' on' : ''}`, title: t('Обе стороны (B)'), innerHTML: `<svg viewBox="0 0 24 24"><path d="M12 3v3M12 9v3M12 15v3M12 21v0"/><path d="M9 7 3 17h6zM15 7l6 10h-6z"/></svg><span>${t('Обе стороны')}</span>` })] : []));
+    const both = el.querySelector('.both'); if (both) both.setAttribute('aria-pressed', String(desk.both));
+    const keys = document.createElement('small'); keys.textContent = [list.length > 1 && t('Пробел — другой сгиб'), pair && t('B — обе стороны')].filter(Boolean).join(' · '); if (keyed()) el.append(keys);
+  }
+  el.hidden = false; el.classList.toggle('rest', !d);
+  el.classList.toggle('touch', !!d?.touch);
+  const s = $('#stage').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight; if (d?.touch) { el.style.left = `${s.left + 6}px`; el.style.top = `${s.top + 6}px`; return; }   // под пальцем и у бумаги тесно: картинки в углу, напротив лупы
+  const side = x + 46 + w < s.right - 6 ? x + 46 : x - 46 - w;   // не под рукой: сбоку и чуть выше
+  el.style.left = `${Math.max(s.left + 6, Math.min(s.right - w - 6, side))}px`;
+  el.style.top = `${Math.max(s.top + 6, Math.min(s.bottom - h - 6, y - h - 14))}px`;
+}
+// После сгиба картинки уходят с бумаги вбок, чтобы не мешать следующему хвату
+function keepWays(from, to, way, pv) {
+  if ($('#ways').hidden) return;
+  const P = polysOf(pv).flat().map(p => table.toScreen(p, true)), s = $('#stage').getBoundingClientRect(), xs = P.map(p => p[0]), ys = P.map(p => p[1]), el = $('#ways'), w = el.offsetWidth, h = el.offsetHeight;
+  const right = Math.max(...xs) + 20, left = Math.min(...xs) - 20 - w, below = Math.max(...ys) + 16;
+  const spot = right + w < s.right ? [right, (Math.min(...ys) + Math.max(...ys) - h) / 2] : left > s.left ? [left, (Math.min(...ys) + Math.max(...ys) - h) / 2] : [(s.left + s.right - w) / 2, below + h < s.bottom ? below : s.bottom - h - 6];
+  el.classList.add('rest'); el.classList.remove('touch'); el.style.left = `${spot[0]}px`; el.style.top = `${Math.max(s.top + 6, Math.min(s.bottom - h - 6, spot[1]))}px`;
+  alt = { from, to, way, base: desk.hist.length, until: performance.now() + 7000 };
+}
+function choose(way) {
+  const d = desk.drag;
+  if (d) { d.way = way; for (const c of d.cands) c.pv = undefined; d.cand = null; stripKey = ''; if (d.ev) dragFold(d.ev); return; }
+  if (!alt) return;
+  const { from, to } = alt;
+  if (desk.anim) settle();
+  if (busy() || desk.done || !desk.hist.length) return hideWays();
+  let h; do h = desk.hist.pop(); while (h[2] === 'pair' && desk.hist.length);
+  [desk.st, desk.n] = h;
+  const pv = way ? wayOf(from, to, way) : foldBest(from, to); if (!pv) { hideWays(); return redraw(); }
+  sfx.tap(); showWays(null, from, to, pv, 0, 0); keepWays(from, to, way, shape(pv)); commitMove(pv, 0, 0.5);
+}
+function nextWay() {
+  const d = desk.drag, src = d ? d.now : alt; if (!src) return;
+  const ks = waysOf(src.from, src.to), pv = d ? d.now.pv : null; if (ks.length < 2 && !alt) return;
+  const i = ks.findIndex(w => (pv ? shapeKey(w.v) === shapeKey(pv) : w.k === (alt.way ?? ks[0].k))); choose(ks[(i + 1) % ks.length].k);
+}
+$('#ways').addEventListener('pointerdown', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (b.classList.contains('both')) toggleBoth(); else choose(b.dataset.way);
+});
 function doStep(s, t0 = 0) {
   if (s.flip) return flipPiece();
   if (s.unvia) {   // шаг со змея: змей распрямляется (его сгибы уходят из истории), потом сам шаг с той же базы
@@ -512,11 +621,14 @@ function doStep(s, t0 = 0) {
 const doFlip = () => { if (!busy() && !desk.done && desk.st) flipPiece(); };
 function undo() {
   if (desk.spread) return busy() || endSpread();   // расправляли фигурку — назад к складыванию
+  hideWays();
   if (desk.anim) settle();   // сгиб или откат ещё катится: Z не теряется, сгиб засчитывается и сразу отменяется
   if (!busy() && !desk.done && !desk.hist.length && desk.prev) return oldSheet();
   if (busy() || desk.done || !desk.hist.length) return;
   if (desk.hist.at(-1)[2] === 'flip') { const h = desk.hist.pop(); desk.n = h[1]; return flipPiece(h); }
-  const was = desk.st; [desk.st, desk.n] = desk.hist.pop();
+  const was = desk.st, last = desk.hist.pop(), [st0, n0] = last[2] === 'pair' ? desk.hist.pop() : last;
+  desk.st = st0; desk.n = n0;
+  if (last[3]) { desk.msg = desk.wrong = ''; say(); table.face(null); return animate(last[0], was, 1, 0, 0.25, () => { table.model(last[0], colors()); animate(st0, last[0], 1, 0, 0.25, rest); }); }   // складывались по очереди — и расходятся так же
   desk.msg = desk.wrong = ''; say(); table.face(null); animate(desk.st, was, 1, 0, 0.3, rest);   // rest: лишний сгиб убрали, а поделка уже в дырке — засчитать
 }
 function toggleHint() {
@@ -527,11 +639,11 @@ function toggleHint() {
 }
 
 // Магниты. Хват липнет к углу или середине ребра, а при промахе мимо бумаги у самой кромки — на кромку.
-// На уровне сгиб — только к магниту (точка к точке или край к линии, candidates): отпустил дальше R пикселей от любого —
-// сгиба нет. В «Свободно» сгиб где угодно: магниты там ближе, мимо них угол ложится, где отпустил; Alt — совсем без
-// магнитов. Радиусы — в пикселях экрана.
+// Сгиб где угодно, и на уровне, и в «Песочнице» — уровень учит складывать, а не угадывать сгиб рецепта (Андрей, 31.12).
+// Рядом с магнитом (точка к точке или край к линии, candidates) угол ложится на него, мимо — где отпустил; Alt — совсем
+// без магнитов. На уровне они ловят дальше: дырке нужна точность. Радиусы — в пикселях экрана.
 const edgesOf = st => st.facets.flatMap(f => { const q = f.poly.map(x => ap(f.m, x)); return q.map((a, i) => [a, q[(i + 1) % q.length]]); });
-const PX = { grab: 22, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, mid: 8, latch: 18, latchTouch: 26 };   // sure — насколько магнит рецепта главнее соседних
+const PX = { grab: 22, grabPlay: 32, grabEdge: 12, body: 16, fold: 48, foldTouch: 64, freeFold: 20, freeTouch: 28, move: 14, moveTouch: 24, settle: 24, sure: 14, mid: 8, latch: 18, latchTouch: 26 };   // sure — насколько магнит рецепта главнее соседних
 const foldR = touch => (mode === 'free' ? (touch ? PX.freeTouch : PX.freeFold) : touch ? PX.foldTouch : PX.fold);
 function perPx(p, onTable = false) {   // единиц стола на пиксель экрана у точки p
   const w = onTable ? p : onTab(p), s0 = table.toScreen(w, true), s1 = table.toScreen([w[0] + 0.05, w[1]], true), s2 = table.toScreen([w[0], w[1] + 0.05], true);
@@ -542,25 +654,17 @@ function grabSnap(p, edge) {
   const u = perPx(p), segs = edgesOf(desk.st);
   let best = null, e = 1;
   const at = (q, r) => { const k = Math.hypot(q[0] - p[0], q[1] - p[1]) / (r * u); if (k < e) { e = k; best = q; } };
-  for (const [a, b] of segs) { at(a, PX.grab); at([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], PX.grab); }
+  for (const [a, b] of segs) { at(a, mode === 'play' ? PX.grabPlay : PX.grab); at([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], PX.grab); }
   if (!best && edge) for (const [a, b] of segs) at(near(p, a, b), PX.grabEdge);
   return best || p;
 }
-// На уровне рука, взявшая бумагу в RING пикселях от начала шага, берёт сам угол: иначе она держит точку края рядом с ним, места
-// по рецепту для неё нет, и угол, доведённый ровно до цели, ложится к соседней точке (пёс, первое ухо — отзыв на itch, 26.12).
-// Ближний угол листа (PX.grab) главнее; за тело листа — перенос, если только коуч не показывает этот шаг.
+// Рука рядом с точкой, которую игра сейчас показывает (подсказка, коуч), берёт её саму. Остальные углы на уровне ловят
+// дальше, чем в «Песочнице» (PX.grabPlay): промах мимо угла держал бы точку края (пёс, первое ухо — отзыв на itch, 26.12).
 const shownStep = () => hintAt()?.s ?? (desk.co && !desk.co.move ? desk.co.s : null);
 const sameStep = (a, b) => !!a?.from && !!b?.from && Math.hypot(a.from[0] - b.from[0], a.from[1] - b.from[1], a.to[0] - b.to[0], a.to[1] - b.to[1]) < 1e-6;
-function startNear(ev, g) {
-  if (mode === 'free' || moving || desk.kind === 'open') return null;
-  const show = shownStep(), body = g.h && !atEdge(g.p), key = grabSnap(g.p);
-  let best = null, e = RING;
-  for (const s of variants()) {
-    if (!!s.place !== (desk.kind === 'inside') || (body && !sameStep(s, show)) || (key !== g.p && Math.hypot(key[0] - s.from[0], key[1] - s.from[1]) > 1e-3)) continue;
-    const q = table.toScreen(s.from), k = Math.hypot(q[0] - ev.clientX, q[1] - ev.clientY);
-    if (k < e) { e = k; best = s.from; }
-  }
-  return best;
+function startNear(ev) {
+  const s = shownStep(); if (mode === 'free' || moving || desk.kind === 'open' || !s?.from || !!s.place !== (desk.kind === 'inside')) return null;
+  const q = table.toScreen(s.from); return Math.hypot(q[0] - ev.clientX, q[1] - ev.clientY) < RING ? s.from : null;
 }
 // У точки или края силуэта рука складывает, по телу листа дальше PX.body от них — переносит поделку.
 function atEdge(p) {
@@ -574,22 +678,21 @@ const variants = () => recipes().flatMap(id => tracks(id).flatMap(t => {
   if (t.via) return !s?.unvia ? [s, { ...turn(MODELS[id].steps[t.i], t.g, t.gs), unvia: t.via }] : [s];
   return t.flip ? [s] : nextKs(id, t).map(k => turn(MODELS[id].steps[k], t.g, t.gs));   // любой шаг, что можно сделать сейчас: нос раньше ушей
 })).filter(s => s?.from && !s.open);
-// Куда можно положить взятую точку: магниты листа (paper.foldTargets), точки дырки и простые шаги рецепта, начатые у
-// этой точки (шаг ложится точно, со своими слоями). Места на экране считаются один раз: пока тянешь, всё стоит.
+// Куда можно положить взятую точку: магниты листа (paper.foldTargets), точки дырки и линии рецепта. Рецепт за игрока не
+// складывает — только место: куда ляжет взятый угол, если согнуть по его линии. Слои берёт рука, как при любом сгибе, и
+// другой сгиб рядом ничем не хуже (Андрей, 25.12 и 31.12).
 function candidates(from) {
-  const out = foldTargets(desk.st, from).map(to => ({ from, to }));
+  const out = foldTargets(desk.st, from).map(to => ({ from, to })), show = shownStep();
   for (const q of desk.holeSnaps ?? []) out.push({ from, to: table.local(q) });
-  // «Свободно»: рецепт за игрока не складывает — только подсказывает место: куда ляжет взятый угол, если согнуть по линии
-  // рецепта. Слои берёт рука, как при любом сгибе, и другой сгиб рядом ничем не хуже (Андрей, 25.12)
-  if (mode === 'free') for (const s of variants()) {
-    if (s.flip || !s.to || (desk.kind === 'inside' ? !s.place : special(s)) || Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) > 0.3) continue;
-    const { n, c } = line(s.from, s.to), k = 2 * (n[0] * from[0] + n[1] * from[1] - c), to = [from[0] - k * n[0], from[1] - k * n[1]];
-    if (!out.some(o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]) < 1e-3)) out.push({ from, to });
-  } else for (const s of variants()) if (!special(s) && Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) < 0.12) out.push({ from: s.from, to: s.to, s, shown: sameStep(s, shownStep()) });
+  for (const s of variants()) {
+    if (s.flip || !s.to || (desk.kind === 'inside' ? !s.place : s.parts) || Math.hypot(s.from[0] - from[0], s.from[1] - from[1]) > 0.3) continue;
+    const { n, c } = line(s.from, s.to), k = 2 * (n[0] * from[0] + n[1] * from[1] - c), to = [from[0] - k * n[0], from[1] - k * n[1]], old = out.find(o => Math.hypot(o.to[0] - to[0], o.to[1] - to[1]) < 1e-3);
+    if (old) Object.assign(old, { goal: true, shown: old.shown || sameStep(s, show) }); else out.push({ from, to, goal: true, shown: sameStep(s, show) });
+  }
   // середину листа и готовую складку ищут чаще всего — в тесноте они главнее соседей
-  const mid = mode === 'free' ? [...centres(desk.st), ...creaseTargets(desk.st, from)] : [];
-  for (const q of mid.slice(0)) if (Math.hypot(q[0] - from[0], q[1] - from[1]) > 0.02 && !out.some(o => Math.hypot(o.to[0] - q[0], o.to[1] - q[1]) < 1e-3)) out.push({ from, to: q });
-  return out.map(c => ({ ...c, at: table.toScreen(c.to), mid: mid.some(q => Math.hypot(q[0] - c.to[0], q[1] - c.to[1]) < 1e-3) }));
+  const c0 = middle(desk.st), mid = [...centres(desk.st), ...(c0 ? [c0] : []), ...creaseTargets(desk.st, from)];
+  for (const q of mid) if (Math.hypot(q[0] - from[0], q[1] - from[1]) > 0.02 && !out.some(o => Math.hypot(o.to[0] - q[0], o.to[1] - q[1]) < 1e-3)) out.push({ from, to: q });
+  return out.map(c => ({ ...c, at: table.toScreen(c.to), mid: (c.goal && mode === 'play') || mid.some(q => Math.hypot(q[0] - c.to[0], q[1] - c.to[1]) < 1e-3) }));   // на уровне место рецепта ловит не слабее старой складки рядом
 }
 const spoiled = st => !st || check(st).length;
 function foldBest(from, to) {   // рука берёт верхний слой, пришитая к нему бумага едет следом; верхний один не согнуть — всё, что под рукой
@@ -601,10 +704,15 @@ function foldBest(from, to) {   // рука берёт верхний слой, 
 // ближайший к руке магнит, по которому сгиб возможен; рецепт при равенстве важнее, а место, которое игра сейчас показывает
 // кольцом, — первым: промах мимо него не уводит угол к соседней точке. На саму соседнюю точку положить можно — её ловит latch
 const insideFold = (from, to) => tuck(desk.st, from, to, fold);   // свой fold помнит шаг — иначе фигурку не выложить
+// положил ровно туда, куда игра сейчас показывает, — выйдет показанный сгиб, со своими слоями; другие — картинками рядом
+function asShown(c) {
+  const s = shownStep(), want = s && !s.parts && !s.mountain && step(desk.st, s), k = want && shapeKey(want);
+  return k ? waysOf(c.from, c.to).find(w => shapeKey(w.v) === k)?.v ?? null : null;
+}
 function pickCand(d, x, y, R) {
-  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.s ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => !!b[1].shown - !!a[1].shown || a[0] - b[0]);
+  const list = d.cands.map(c => [Math.hypot(c.at[0] - x, c.at[1] - y) - (c.shown ? PX.sure : c.mid ? PX.mid : 0), c]).filter(([e]) => e < R).sort((a, b) => !!b[1].shown - !!a[1].shown || a[0] - b[0]);
   for (const [, c] of list.slice(0, 8)) {
-    if (c.pv === undefined) c.pv = (d.kind === 'inside' ? !c.s && insideFold(c.from, c.to) : c.s ? step(desk.st, c.s) : foldBest(c.from, c.to)) || null;
+    if (c.pv === undefined) c.pv = (d.way && wayOf(c.from, c.to, d.way)) || (c.shown && !d.way && asShown(c)) || usual(d.kind, c.from, c.to);
     if (c.pv) return c;
   }
   return null;
@@ -614,16 +722,15 @@ function pickCand(d, x, y, R) {
 const latchR = (d, c) => {
   const touch = d.touch, r = mode === 'free' ? foldR(touch) : touch ? PX.latchTouch : PX.latch;
   if (c.gap === undefined) c.gap = d.cands.reduce((m, o) => { const l = Math.hypot(o.at[0] - c.at[0], o.at[1] - c.at[1]); return l > 6 && l < m ? l : m; }, Infinity);
-  return Math.max(c.s || c.mid ? (touch ? 24 : 18) : touch ? 12 : 8, Math.min(r, c.gap / 3));   // место по рецепту ловит и в тесноте
+  return Math.max(c.shown || c.mid ? (touch ? 24 : 18) : touch ? 12 : 8, Math.min(r, c.gap / 3));   // показанное место ловит и в тесноте
 };
 function latch(d, x, y) {
   const off = c => Math.hypot(c.at[0] - x, c.at[1] - y);
   const home = Math.hypot(d.home[0] - x, d.home[1] - y), near = d.cands.filter(c => off(c) < latchR(d, c) && off(c) < home);   // угол вернули к началу — отлип
-  const own = near.some(c => c.s) && pickCand({ ...d, cands: near.filter(c => c.s) }, x, y, Infinity);   // место по рецепту перебивает соседей
-  if (own) return own;
-  const mid = near.filter(c => c.mid && near.every(o => off(c) - PX.mid <= off(o))), m = mid.length && pickCand({ ...d, cands: mid }, x, y, Infinity);
+  // середина и старая складка ловят вперёд соседей, но не точку, что уже прямо под рукой: в мелкой модели они рядом
+  const mid = near.filter(c => c.mid && near.every(o => off(c) - (off(o) < 4 ? 0 : PX.mid) <= off(o))), m = mid.length && pickCand({ ...d, cands: mid }, x, y, Infinity);
   if (m) return m;
-  if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home) return d.cand;
+  if (d.cand && off(d.cand) < latchR(d, d.cand) * 1.5 && off(d.cand) < home && !near.some(o => off(o) < off(d.cand) - 4)) return d.cand;   // держит, пока соседний магнит не стал заметно ближе
   return pickCand({ ...d, cands: near }, x, y, Infinity);
 }
 // Куда угол ляжет, если отпустить: радиус щедрее, чем у latch, иначе палец кладёт сгиб чуть мимо. Ближе к началу, чем к магниту, — передумал, не сгиб
@@ -632,12 +739,14 @@ function landing(d, x, y) {
   return c && Math.hypot(c.at[0] - x, c.at[1] - y) < Math.hypot(d.home[0] - x, d.home[1] - y) ? c : null;
 }
 // «Сгибается слоёв: 1 из 4» — в стопке под взятым углом; лист в один слой — ничего
-function layersOf(from, to, next) {
+const layersOf = (from, to, next) => { const [n, all] = layersIn(from, to, next); return n ? t('Сгибается слоёв: {0} из {1}', n, all) : ''; };
+const layerCount = (from, to, next) => { const n = layersIn(from, to, next)[0] || 1; return `${n} ${plural(n, 'слой', 'слоя', 'слоёв')}`; };
+function layersIn(from, to, next) {
   const L = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, p = [from[0] + (to[0] - from[0]) / L * 0.03, from[1] + (to[1] - from[1]) / L * 0.03];
   const inside = (f, q) => covers({ poly: f.poly, m: [1, 0, 0, 1, 0, 0] }, q), all = desk.st.facets.filter(f => covers(f, p));
-  if (all.length < 2) return '';
+  if (all.length < 2) return [0, all.length];
   const n = all.filter(f => { const m = f.m, k = m[0] * m[3] - m[1] * m[2], x = p[0] - m[4], y = p[1] - m[5], q = [(m[3] * x - m[1] * y) / k, (m[0] * y - m[2] * x) / k], g = next.facets.find(o => inside(o, q)); return g && g.m.some((v, i) => Math.abs(v - m[i]) > 1e-6); }).length;
-  return n ? t('Сгибается слоёв: {0} из {1}', n, all.length) : '';
+  return [n, all.length];
 }
 const limit = () => par(model()) + 1;   // лимит сгибов на уровне: норма и один про запас
 // Перенос: тянешь за тело — поделка едет за рукой, её углы и середины краёв липнут к таким же точкам дырки.
@@ -673,6 +782,8 @@ function progress(d, s) {
   return Math.max(0, Math.min(1, (v[0] * w[0] + v[1] * w[1]) / (v[0] * v[0] + v[1] * v[1])));
 }
 
+// «Раскрыть» за точку p: что даёт сама бумага, и шаги рецепта, где складывается всё разом (бабочка, лягушка) или со змея
+const opensAt = p => { const l = variants().filter(s => s.parts && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3); return [...l.filter(s => s.unvia), ...openings(desk.st, p), ...l.filter(s => !s.unvia)]; };
 const tc = $('#table');
 // Где рука взяла лист: точка в раскладке (у плоского листа это координаты стола). Берётся по 3D-сетке, поэтому
 // поднятый флап хватается там, где его видно, а не по столу под ним; дальше рука идёт по плоскости взятой бумаги.
@@ -704,13 +815,21 @@ function overPaper(ev) {
   return keyPoints(desk.st).some(k => Math.hypot(k[0] - w[0], k[1] - w[1]) < 0.09) || grabSnap(w, true) !== w;   // у кромки — тоже бумага
 }
 // решаем при нажатии, до OrbitControls (он слушает сам холст): на тачскрине наведения не бывает
+// Двойное нажатие (пальцем или мышью) по столу или по телу листа возвращает вид; кнопка для этого видна, только пока вид сдвинут
+let tapAt = null, tapped = null;
+$('#stage').addEventListener('pointerdown', ev => { tapAt = ev.target === tc && ev.isPrimary && !ev.button ? { x: ev.clientX, y: ev.clientY, t: ev.timeStamp } : null; }, true);
+$('#stage').addEventListener('pointerup', ev => {
+  const a = tapAt; tapAt = null; if (!a || ev.timeStamp - a.t > 500 || Math.hypot(ev.clientX - a.x, ev.clientY - a.y) > 10 || desk.armed) return void (tapped = null);
+  if (tapped && a.t - tapped.up < 350 && Math.hypot(a.x - tapped.x, a.y - tapped.y) < 40) { tapped = null; if (table.loose) { table.recenter(TOP); sfx.tap(); } } else tapped = { ...a, up: ev.timeStamp };
+});
+table.watch(on => { $('#recenter').hidden = !on; hideWays(); showFit(); });
 let downAt = null;   // нажали по пустому столу: отпустили там же — это лист на столе (newSheet), а не поворот вида
 // Встроенный браузер (Telegram на iPhone) — окно, которое закрывают, потянув вниз: лист тащат к дырке, а едет всё окно.
 // touch-action от этого не спасает, поэтому касания стола и полки гасим сами; кнопкам нужен click — у них только сдвиг
 const still = ev => { if (ev.cancelable && !ev.target.closest('.pop, input, textarea')) ev.preventDefault(); };   // окна со списками листаются
 for (const id of ['#table', '#shelfCv']) for (const e of ['touchstart', 'touchmove']) $(id).addEventListener(e, still, { passive: false });
 for (const id of ['#app', '#shelfCard']) $(id).addEventListener('touchmove', still, { passive: false });
-$('#stage').addEventListener('pointerdown', ev => { if (ev.target !== tc || !ev.isPrimary) return; const on = overPaper(ev); downAt = on || desk.pick ? null : [ev.clientX, ev.clientY]; table.leftRotates(!on); }, true);
+$('#stage').addEventListener('pointerdown', ev => { if (ev.target !== tc || !ev.isPrimary) return; const on = overPaper(ev); downAt = on || desk.pick ? null : [ev.clientX, ev.clientY]; table.leftRotates(!on, ev.pointerType === 'touch'); }, true);
 // второй палец или прерванный жест: сгиб отменяется, лист лежит как лежал
 // отпустил — фигурка так и стоит; на уровне она уже на полке, поза уходит в её запись
 function letGo() { table.drop(); if (desk.rec) keepPose(desk.rec, table.packed()); }
@@ -721,6 +840,7 @@ tc.addEventListener('pointerdown', ev => {
   if (table.soft && ev.button === 0 && table.controls.mouseButtons.LEFT == null) { if (table.hold(ev)) { desk.drag = { soft: true }; tc.setPointerCapture(ev.pointerId); sfx.grab(); } return; }
   if (ev.button !== 0 || busy() || !desk.st || desk.done) return;
   if (desk.pick) return pickTarget(ev);
+  hideWays();
   if (desk.armed) {   // сгиб двумя нажатиями: кольцо подсказки уже нажато, теперь — куда класть угол
     const w = table.toWorld(ev), s = hintAt()?.s;
     desk.armed = false;
@@ -731,7 +851,7 @@ tc.addEventListener('pointerdown', ev => {
   // у кольца подсказки — шаг рецепта целиком, любой, не только особый: бумага идёт за рукой ровно по нему
   const ring = atRing(ev), g = ring ? { p: ring.from, w: ring.from, z: table.z } : grabAt(ev);
   if (!g) return;
-  const start = ring ? null : startNear(ev, g), p = ring ? ring.from : start ?? grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? openings(desk.st, p) : null;
+  const start = ring ? null : startNear(ev), p = ring ? ring.from : start ?? grabSnap(g.p, !g.h), at = table.toScreen(p), ops = desk.kind === 'open' && !ring && !moving ? opensAt(p) : null;
   if (!ring && !start && !ops?.length && (moving || folded() || !atEdge(g.p))) {   // по телу листа (сложенную или с «Двигать» — за что угодно) — перенос, мимо бумаги и краёв — ничего
     if (!g.h && !atEdge(g.p)) return;
     const w = table.onTable(ev);
@@ -741,16 +861,15 @@ tc.addEventListener('pointerdown', ev => {
     return;
   }
   if (desk.id && desk.n >= limit()) { desk.msg = `<span class="bad">${t('Сгибы кончились: «Назад» или «Заново»')}</span>`; sfx.miss(); return say(); }
-  if (ops && !ops.length) { desk.msg = `<span class="bad">${WHY.open()}</span>`; sfx.miss(); return say(); }
+  if (ops && !ops.length) { desk.msg = `<span class="bad">${buried(desk.st, p) ? WHY.under() : WHY.open()}</span>`; sfx.miss(); return say(); }
   desk.drag = {
     from: p, home: at, grab: g, ring, shown: 0, x0: ev.clientX, y0: ev.clientY, off: [at[0] - ev.clientX, at[1] - ev.clientY], cands: ops ? [] : candidates(p), kind: desk.kind,
-    // особый шаг рецепта жестом по его стрелке; выворот — только с включённым «Внутрь», и тогда только он.
-    // «Песочница»: обычный хват — всегда обычный сгиб, «Внутрь» — любой выворот: рецепт руку не перехватывает; по его стрелке — только за кольцо подсказки
-    recs: ring ? [ring] : ops ?? (mode === 'free' ? [] : variants()).filter(s => special(s) && !!s.place === (desk.kind === 'inside') && Math.hypot(p[0] - s.from[0], p[1] - s.from[1]) < 0.3),
+    // шаг целиком жестом по его стрелке — только за кольцо подсказки или с включённым «Раскрыть»: рецепт руку не перехватывает
+    recs: ring ? [ring] : ops ?? [],
   };
   desk.msg = ''; say();
   tc.setPointerCapture(ev.pointerId); sfx.grab();
-  table.hint(ops ? desk.st : null, ops?.at(-1)); table.ghost(null); table.marker(p); table.dots(null); table.face(null);   // «Раскрыть»: сразу видно, куда тянуть
+  table.hint(ops ? desk.st : null, ops?.at(-1)); hideWays(); table.ghost(null); table.marker(p); table.dots(null); table.face(null);   // «Раскрыть»: сразу видно, куда тянуть
 });
 // второй тап: цель — ближайший магнит (палец толстый — радиус как у касания), в «Свободно» без него — точка тапа;
 // тот же угол ещё раз — передумал
@@ -758,9 +877,9 @@ function pickTarget(ev) {
   const d = desk.pick, at = table.toScreen(d.from);
   if (Math.hypot(at[0] - ev.clientX, at[1] - ev.clientY) < 24) return unpick();
   let c = pickCand(d, ev.clientX, ev.clientY, foldR(true));
-  if (!c && mode === 'free') { const to = handAt(ev, d.grab), pv = to && (d.kind === 'inside' ? insideFold(d.from, to) : foldBest(d.from, to)); if (pv) c = { from: d.from, to, pv }; }
-  if (!c) { sfx.miss(); desk.msg = `<span class="bad">${t(mode === 'free' ? 'Так не сложить' : 'Не прилипло: нажми на точку или край')}</span>`; return say(); }
-  sfx.tap(); d.cand = c; table.model(c.pv, colors()); table.pose(desk.st, c.pv, LIFT / Math.PI); table.marker(c.to);   // почти лёг, как под рукой
+  if (!c) { const to = handAt(ev, d.grab), pv = to && usual(d.kind, d.from, to); if (pv) c = { from: d.from, to, pv }; }
+  if (!c) { sfx.miss(); desk.msg = `<span class="bad">${t('Так не сложить')}</span>`; return say(); }
+  const pv = shape(c.pv); sfx.tap(); d.cand = c; table.model(pv, colors()); table.pose(desk.st, pv, LIFT / Math.PI); table.marker(c.to);   // почти лёг, как под рукой
   $('#foldBtn').hidden = false; desk.msg = t('Проверь и нажми «Сложить»'); say();
 }
 function unpick() {
@@ -771,12 +890,13 @@ function foldPicked() {
   const c = desk.pick?.cand;
   if (!c) return;
   desk.pick = null; $('#foldBtn').hidden = true; table.marker(null);
-  return c.s ? doStep(c.s, LIFT / Math.PI) : commit(c.pv, LIFT / Math.PI, 0.3);
+  showWays(null, c.from, c.to, c.pv, 0, 0); keepWays(c.from, c.to, null, shape(c.pv)); commitMove(c.pv, LIFT / Math.PI, 0.3);
 }
 const WHY = {
   thick: n => t('Слишком толсто: на сгибе {0} {1}, бумага не согнётся', n, plural(n, 'слой', 'слоя', 'слоёв')), tear: () => t('Так бумага порвётся'),
   pierce: () => t('Складка проткнёт слой бумаги'), cross: () => t('Складки пройдут сквозь слои'),
   none: () => t('Линия сгиба мимо бумаги или сдвигает весь лист'), flap: () => t('Внутрь уходит только клапан в два слоя со сгибом по краю'),
+  under: () => t('На этом клапане лежит другой: сначала раскрой или отогни верхний'),
   open: () => t('Тут нечего раскрыть: нужен клапан из двух слоёв или угол верхнего слоя'),
 };
 tc.addEventListener('pointermove', ev => {
@@ -784,6 +904,10 @@ tc.addEventListener('pointermove', ev => {
   if (!d || !ev.isPrimary) return;
   if (d.move) return dragMove(d, ev);
   if (d.soft) return table.drag(ev);
+  dragFold(ev);
+});
+function dragFold(ev) {
+  const d = desk.drag; d.ev = { clientX: ev.clientX, clientY: ev.clientY, pointerType: ev.pointerType, altKey: ev.altKey };
   // за кольцо бумага и так идёт ровно по стрелке: палец ведут прямо по ней, а вынос на 72 px уводил короткий шаг вбок
   const e = d.ring ? ev : lifted(ev, d), hand = handAt(e, d.grab);
   if (!hand) return;
@@ -792,12 +916,11 @@ tc.addEventListener('pointermove', ev => {
   d.touch = ev.pointerType === 'touch'; d.at = [e.clientX + d.off[0] * slip, e.clientY + d.off[1] * slip];
   const v = [hand[0] - d.from[0], hand[1] - d.from[1]], far = Math.hypot(...v) > 0.05;
   d.to = hand;
-  // рука у конца простого шага рецепта — он, а не особый шаг другой модели по той же стрелке (нос пса — не «задний
-  // клапан» стакана)
-  const atSimple = !d.ring && d.cands.some(c => c.s && Math.hypot(c.at[0] - d.at[0], c.at[1] - d.at[1]) < foldR(d.touch));
-  const rec = far && !atSimple && d.recs.find(s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w) > (d.ring ? 0.5 : 0.8); });
+  // из того, что раскроется за эту точку, — то, куда тянут; тянут кто вбок, кто по дуге, поэтому угол щедрый
+  const cos = s => { const w = [s.to[0] - s.from[0], s.to[1] - s.from[1]]; return (v[0] * w[0] + v[1] * w[1]) / Math.hypot(...v) / Math.hypot(...w); };
+  const rec = far && d.recs.map(s => [cos(s) + (s.unvia ? 0.02 : 0), s]).filter(([c]) => c > 0.45).sort((a, b) => b[0] - a[0])[0]?.[1];
   if (rec) {   // тянет по стрелке шага рецепта: бумага идёт за рукой по этому шагу
-    if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : rec.next ?? step(desk.st, rec); if (d.next) table.model(d.next, colors()); }
+    if (d.rec !== rec) { d.rec = rec; d.next = rec.unvia ? null : rec.next ?? step(desk.st, rec); d.one = d.next; if (d.next && !rec.parts && !rec.op) d.next = shape(d.next); if (d.next) table.model(d.next, colors()); }
     d.t = progress(d, rec) * 0.92; d.goal = d.next && { next: d.next, t: d.t };
     table.marker(null); table.hint(desk.st, rec.op ? rec : null);
     if (desk.msg) { desk.msg = ''; say(); }
@@ -807,25 +930,27 @@ tc.addEventListener('pointermove', ev => {
   d.rec = null;
   // магнит у руки — сгиб ровно к нему, маркер прыгает со щелчком; без магнита лист идёт за рукой. Отпустишь — ляжет
   // к магниту поблизости (land), он отмечен кольцом; в «Свободно» без магнита рядом — так, как держит рука
-  const alone = mode === 'free' && ev.altKey, c = alone ? null : latch(d, ...d.at), land = c || alone ? null : landing(d, ...d.at);
+  const alone = ev.altKey, c = alone ? null : latch(d, ...d.at), land = c || alone ? null : landing(d, ...d.at);
   d.land = land;
   if (c?.to !== d.cand?.to) { if (c) sfx.tap(); d.cand = c; }
-  const rv = c ? null : d.kind === 'inside' ? insideFold(d.from, hand) ?? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
+  const rv = c ? null : d.way && wayOf(d.from, hand, d.way) ? wayOf(d.from, hand, d.way) : d.kind === 'inside' ? insideFold(d.from, hand) ?? fold(desk.st, d.from, hand, { place: 'inside' }) : foldBest(d.from, hand) ?? fold(desk.st, d.from, hand, { layers: 1 });
   let bad = c ? [] : rv ? check(rv) : far ? [{ k: d.kind === 'inside' ? 'flap' : 'none' }] : []; let pv = c ? c.pv : rv && !bad.length ? rv : null;
   if (!pv && land) { pv = land.pv; bad = []; }   // так, как держит рука, не согнуть, а рядом есть куда — показываем сразу его
   d.why = bad.length ? `<span class="bad">${WHY[bad[0].k]?.(bad[0].n) ?? t('Так не сложить')}</span>` : '';
-  d.free = mode === 'free' && far && pv;
+  d.free = far && pv; const goal = pv && c?.to || (pv === land?.pv && land?.to) || hand; d.now = pv && far ? { from: d.from, to: goal, pv } : null;
   table.marker(c ? c.to : d.touch ? hand : null, land?.to);   // на телефоне точка видна всегда: палец её закрывает
   if (c) d.at = c.at;
   table.hint(desk.st, bad.length && far ? { from: d.from, to: hand, bad: true } : null);
   desk.preview = pv;
+  const twin = desk.both && pv && far ? pairOf(pv) : null; table.ghost(twin?.seq ? desk.st : null, twin);   // вторая сторона ляжет следом — пока видно, куда
+  if (!d.now) { stripKey = ''; $('#ways').hidden = true; } else if (c || land || performance.now() - stripAt > 120) { stripAt = performance.now(); showWays(d, d.from, goal, pv, ...d.at); }
   const lay = pv && far ? layersOf(d.from, hand, pv) : '';   // стопка: сколько слоёв берёт рука
   if (lay !== (d.lay ?? '')) { d.lay = lay; $('#tip').textContent = lay; fitHint(); }
   if (d.kind === 'inside') $('[data-act="inside"]').classList.toggle('no', far && !pv);   // этот клапан внутрь не уйдёт — чип серый
-  table.model(pv || desk.st, colors());
-  if (pv) d.goal = { next: pv, t: LIFT / Math.PI };
+  const face = pv && shape(pv); table.model(face || desk.st, colors());
+  if (pv) d.goal = { next: face, t: LIFT / Math.PI };
   else { d.goal = null; d.shown = 0; table.pose(desk.st, desk.st, 1); }   // такой сгиб невозможен — лист лежит
-});
+}
 tc.addEventListener('pointerup', ev => {
   if (!ev.isPrimary) return;
   const d = desk.drag, pv = desk.preview, ring = hintAt()?.s;
@@ -839,20 +964,23 @@ tc.addEventListener('pointerup', ev => {
   }
   if (d.kind === 'open' && !d.rec && !d.ring) { desk.msg = t('Тяни по стрелке'); return redraw(); }
   if (d.rec) {
-    if (progress(d, d.rec) > 0.5 || foldError(d, d.rec) < 1) return doStep(d.rec, d.shown);   // дальше половины стрелки — шаг сделан
+    hideWays();
+    if (progress(d, d.rec) > 0.5 || foldError(d, d.rec) < 1) return d.one && !d.rec.parts && !d.rec.op && desk.both ? commitMove(d.one, d.shown, 0.6 * (1 - d.shown)) : doStep(d.rec, d.shown);   // дальше половины стрелки — шаг сделан
     sfx.miss(); desk.msg = `<span class="bad">${t('Тяни дальше, до конца стрелки')}</span>`;
     return d.next ? animate(desk.st, d.next, d.shown, 0, 0.3, redraw) : redraw();
   }
   const to = d.cand ?? d.land;
-  if (to) { if (!d.cand) sfx.tap(); return to.s ? doStep(to.s, d.shown) : commit(to.pv, d.shown, 0.3); }
-  if (d.free) return commit(pv, d.shown, 0.3);
+  const lay = (pv, q) => { showWays(d, d.from, q, pv, ...d.at); keepWays(d.from, q, d.way ?? (d.kind === 'inside' ? 'in' : null), shape(pv)); commitMove(pv, d.shown, 0.3); };
+  if (to) { if (!d.cand) sfx.tap(); return lay(to.pv, to.to); }
+  if (d.free) return lay(pv, d.now.to);
+  hideWays();
   // телефон: тап по углу без протяжки — угол выбран; дальше тап туда, куда его положить, и «Сложить»
   if (ev.pointerType === 'touch' && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 8) {
     desk.pick = { ...d, cand: null }; desk.msg = t('Теперь нажми туда, куда положить угол'); sfx.grab(); redraw(); return table.marker(d.from);
   }
   // не прилипло (или в «Свободно» так не сложить): лист ложится обратно, сгиб не тратится
-  if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 8 && (d.why || mode !== 'free')) { sfx.miss(); desk.msg = d.why || `<span class="bad">${t('Не прилипло: веди угол к точке или к краю')}</span>`; }
-  if (pv) return animate(desk.st, pv, d.shown, 0, 0.25, redraw);
+  if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 8 && d.why) { sfx.miss(); desk.msg = d.why; }
+  if (pv) return animate(desk.st, shape(pv), d.shown, 0, 0.25, redraw);
   redraw();
 });
 addEventListener('keydown', ev => {
@@ -865,7 +993,12 @@ addEventListener('keydown', ev => {
   if (!$('#choose').hidden && /^[123]$/.test(k)) return $('#choose .three').children[k - 1].click();
   if (!$('#choose').hidden && k !== 'escape') return;
   if (k === 'escape' && !$('#papers').hidden) return act.papersClose();
+  if ((desk.drag?.cands || alt) && k === ' ') { ev.preventDefault(); return nextWay(); }
+  if (desk.drag?.cands && (k === 'i' || k === 'ш')) { const l = desk.drag.now && waysOf(desk.drag.now.from, desk.drag.now.to); if (l?.some(w => w.k === 'in')) choose(desk.drag.way === 'in' ? '1' : 'in'); return; }
+  if (k === 'b' || k === 'и') return toggleBoth();
+  if (alt && !['shift', 'alt', 'control', 'meta'].includes(k)) hideWays();
   if (k === 'escape') act.levels();
+  else if (k === '0') table.recenter(TOP);
   else if (k === 'z' || k === 'я') undo();
   else if (k === 'f' || k === 'а') doFlip();
   else if (k === 'q' || k === 'й') spinPiece(1);
@@ -1435,7 +1568,7 @@ async function makePdf(data) {
 const act = {
   levels: () => go(mode === 'play' ? 'levels' : mode === 'free' && desk.by ? (MODELS[desk.by].src ? 'net' : 'shelf') : 'menu'), restart: () => (mode === 'free' ? start(null) : startLevel(level)), again: () => startLevel(level), shelf: () => go('shelf'),
   next: () => (nextLevel() < 0 ? go('shelf') : startLevel(nextLevel(), true)),
-  undo, flip: doFlip, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
+  recenter: () => table.recenter(TOP), undo, flip: () => { hideWays(); doFlip(); }, left: () => spinPiece(1), right: () => spinPiece(-1), hint: toggleHint, inside: () => toggleKind('inside'), open: () => toggleKind('open'), move: toggleMove, toShelf,
   photo: () => { const a = document.createElement('a'); a.href = table.snap(640, 'image/png'); a.download = `${t(model()?.name ?? 'origami')}.png`; a.click(); },
   sound: () => { sfx.toggle(); markSound(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), settings: () => settings.open(), lang: () => { setLang(next()); relang(); }, doFold: foldPicked,
   share: openShare, publish, pdf: () => exportPdf(), code: copyCode, openFile: () => $('#ioFile').click(), paste: () => importText($('#ioCode').value),
@@ -1526,7 +1659,7 @@ function relang() {
 const settings = makeSettings($('#settings'), { relang, relook: () => { table.relook(); if (mode === 'shelf') buildShelf(); else if (mode === 'net') buildNet(); }, sound: () => { sfx.toggle(); markSound(); } });
 langButton();
 $('#menu [data-go="net"]').hidden ||= !net.online;
-document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
+document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; if (el.dataset.act !== 'doFold') unpick(); if (!['undo', 'doFold'].includes(el.dataset.act)) hideWays(); if (el.dataset.act !== 'sound') sfx.tap(); act[el.dataset.act]?.(); });
 for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => { sfx.tap(); go(el.dataset.go); };
 new ResizeObserver(() => { table.resize(); placeFill(); if (mode === 'play' || mode === 'free') table.render(performance.now() / 1000); }).observe($('#stage'));
 new ResizeObserver(() => { if (onShelf()) { shelf3d?.resize(); shelf3d?.tick(0); } }).observe($('#shelfCv'));   // кадр сразу: после setSize холст пуст до следующего кадра — стол мигал
