@@ -375,10 +375,20 @@ function coach(force = false) {
   const v = orient();
   if (!v) return null;
   if (v.f || v.k) return { btn: v.f ? 'flip' : v.k > 0 ? 'left' : 'right' };
-  // уже как надо: стрелка от середины поделки к середине дырки, в координатах листа — так её рисует table.hint
-  const b = boxOf(desk.hole), l = boxOf(polysOf(desk.st, { x: 0, y: 0, a: 0 })), T = desk.T, c = Math.cos(T.a), sn = Math.sin(T.a), w = [(b[0] + b[2]) / 2 - T.x, (b[1] + b[3]) / 2 - T.y], to = [c * w[0] + sn * w[1], c * w[1] - sn * w[0]];
-  if (Math.hypot(to[0] - (l[0] + l[2]) / 2, to[1] - (l[1] + l[3]) / 2) < 1e-6) return null;   // уже на месте: стрелки нулевой длины не бывает
-  return { move: true, s: { from: [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2], to, open: true } };
+  // уже как надо: стрелка — ровно на сколько лист не доехал до дырки. Обе рамки на столе, у листа — уже повёрнутого: у
+  // треугольника середина рамки до поворота лежит на длинном крае, и стрелка вела ниже дырки (отзыв на itch, 31.12)
+  const b = boxOf(desk.hole), l = boxOf(polysOf(desk.st)), d = [(b[0] + b[2] - l[0] - l[2]) / 2, (b[1] + b[3] - l[1] - l[3]) / 2], T = desk.T, c = Math.cos(T.a), sn = Math.sin(T.a), own = ([x, y]) => [c * x + sn * y, c * y - sn * x];
+  if (Math.hypot(...d) < 1e-6) return null;   // уже на месте: стрелки нулевой длины не бывает
+  const from = holdAt(own([(l[0] + l[2]) / 2 - T.x, (l[1] + l[3]) / 2 - T.y])), go = own(d);   // table.hint рисует в координатах листа
+  return { move: true, s: { from, to: [from[0] + go[0], from[1] + go[1]], open: true } };
+}
+// За что вести лист: m — середина рамки; если там стол или край бумаги — место на бумаге рядом с ней, но не у края.
+function holdAt(m) {
+  const loc = polysOf(desk.st, { x: 0, y: 0, a: 0 }), edges = rim(loc), [x0, y0, x1, y1] = boxOf(loc), dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const deep = p => (desk.st.facets.some(f => covers(f, p)) ? Math.min(0.12, ...edges.map(([a, b]) => dist(p, near(p, a, b)))) : -1), worth = p => 10 * deep(p) - dist(p, m);
+  let best = m;
+  if (deep(m) < 0.12) for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) { const p = [x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * j / 24]; if (worth(p) > worth(best)) best = p; }
+  return best;
 }
 // Как повернуть (k раз по 45°, плюс — Q) и перевернуть ли поделку, чтобы она легла в дырку; null — никак. Помнит лист.
 function orient() {
@@ -1065,7 +1075,7 @@ function toast(html) {
 // выбранной; полка «сложить ещё раз» — в той, что на снимке (nextPaper). В «Свободно» — снова выбранная игроком.
 // лицо листа не розовое (горошек, стрелы): на розовом столе лист пропадает
 const LOOK = { turn: 'teal', over: 'plum', half: 'stripes', corner: 'foliage', ell: 'check', house: 'stars', strip: 'waves', double: 'shippo', hex: 'kikko',
-  blintz: 'dragon', inside: 'carpet', crease: 'dots', base: 'asanoha', bell: 'sakura', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
+  blintz: 'dragon', inside: 'red', crease: 'dots', base: 'asanoha', bell: 'sakura', squash: 'koch', petal: 'eucalyptus', zmey: 'julia', tulip: 'sakura', dog: 'momiji', cat: 'stripes',
   cup: 'teal', gull: 'waves', hat: 'check', plane: 'stars', swan: 'koch', crane: 'red', dart: 'asanoha', glider: 'sasa', whale: 'newton',
   penguin: 'koch', kabuto: 'shippo', cicada: 'ginkgo', popper: 'fern', flapper: 'plum', elephant: 'dots', fighter: 'yagasuri', heart: 'red',
   fish: 'koi', lion: 'shippo', panda: 'ink', butterfly: 'sunset', frog: 'teal', mantis: 'kikko' };

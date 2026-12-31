@@ -57,7 +57,7 @@ const PIECE = `import('./paper.js').then(P => {
   let body = null, best = -1;   // точка листа дальше всех от углов и краёв
   for (const q of loc) for (let i = 0; i <= 6; i++) for (let j = 0; i + j <= 6; j++) {
     const w = [i / 6, j / 6], p = [0, 1].map(k => q[0][k] + (q[1][k] - q[0][k]) * w[0] + (q[q.length - 1][k] - q[0][k]) * w[1]);
-    const e = Math.min(...kp.map(k => Math.hypot(k[0] - p[0], k[1] - p[1])), ...rim.map(([u, v]) => near(p, u, v)));
+    const e = Math.min(...kp.map(k => Math.hypot(k[0] - p[0], k[1] - p[1])), ...rim.map(([u, v]) => near(p, u, v)), ...q.map((u, k) => near(p, u, q[(k + 1) % q.length])));   // и от кромки своей грани: край, закрытый другим слоем наполовину, в rim не попадает
     if (e > best) { best = e; body = p; }
   }
   return { fits: f.fill > 0.98 && f.over < 0.01, from: ori.toScreen(body), by: [b[0] - a[0], b[1] - a[1]], at: ori.toScreen(on(body), true), to: ori.toScreen([on(body)[0] + b[0] - a[0], on(body)[1] + b[1] - a[1]], true) };
@@ -691,7 +691,7 @@ ok('ошибок в консоли нет', !p.logs.length, p.logs[0]); await p.
       const co = await p.ev('ori.coach()');
       if (!co) break;
       if (co.btn) { acts.push(co.btn); await click(p, `[data-act=${co.btn}]`); await tick(p, 50); }
-      else if (co.move) { acts.push('move'); const c = await p.ev(PIECE); await drag(p, c.at, c.to, 120, 24); await tick(p, 30); }   // за тело листа по стрелке
+      else if (co.move) { acts.push('move'); await drag(p, await at(p, co.s.from), await at(p, co.s.to), 120, 24); await tick(p, 30); }   // ровно от кружка до конца стрелки
       else { acts.push('fold'); await drag(p, await at(p, co.s.from), await at(p, co.s.to), 100); await tick(p, 20); }
     }
     await tick(p, 60);
